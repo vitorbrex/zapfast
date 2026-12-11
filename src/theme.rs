@@ -253,7 +253,7 @@ impl Palette {
     /// showcase keeps it apart from its neutral accent; other themes use
     /// their accent.
     pub fn brand(&self) -> Color32 {
-        if *self == Self::dark() {
+        if self.showcase_dark() {
             Color32::from_rgb(0x21, 0xc0, 0x63)
         } else if *self == Self::light() {
             Color32::from_rgb(0x1d, 0xaa, 0x61)
@@ -265,13 +265,30 @@ impl Palette {
     /// Whether this is one of the showcase themes measured from the
     /// reference (the `vitrine` branch replaces Light and Dark).
     pub fn showcase(&self) -> bool {
-        *self == Self::dark() || *self == Self::light()
+        self.showcase_dark() || self.same_family(&Self::light())
+    }
+
+    /// Whether this is the dark showcase or a palette derived from it, such
+    /// as [`Palette::on_bubble`]'s: a bubble's contents keep the showcase's
+    /// rules (no raised edge, no shadow) though their greys moved.
+    pub fn showcase_dark(&self) -> bool {
+        self.same_family(&Self::dark())
+    }
+
+    /// Same theme, give or take the greys [`Palette::on_bubble`] adjusts.
+    fn same_family(&self, theme: &Self) -> bool {
+        self.dark == theme.dark
+            && self.bubbles == theme.bubbles
+            && self.chat == theme.chat
+            && self.bubble_in == theme.bubble_in
+            && self.bubble_out == theme.bubble_out
+            && self.window == theme.window
     }
 
     /// A menu row's hover and the line between menu groups: on the dark
     /// showcase, white at 10 % over the menu's fill.
     pub fn menu_hover(&self) -> Color32 {
-        if *self == Self::dark() {
+        if self.showcase_dark() {
             Color32::from_rgb(0x34, 0x36, 0x36)
         } else {
             self.surface_hover
@@ -281,7 +298,7 @@ impl Palette {
     /// A hovered or open row's card: on the dark showcase, white at 10 %
     /// over whatever lies under it (WDS `surface-highlight`).
     pub fn highlight(&self) -> Color32 {
-        if *self == Self::dark() {
+        if self.showcase_dark() {
             Color32::from_white_alpha(26)
         } else {
             self.surface_hover
@@ -291,7 +308,7 @@ impl Palette {
     /// A row's card while the pointer presses it: on the dark showcase,
     /// white at 20 % (WDS `surface-pressed`).
     pub fn pressed(&self) -> Color32 {
-        if *self == Self::dark() {
+        if self.showcase_dark() {
             Color32::from_white_alpha(51)
         } else {
             self.surface_active
@@ -301,7 +318,7 @@ impl Palette {
     /// Secondary text and icons: on the dark showcase, white at 60 % over
     /// whatever lies under it (WDS `content-deemphasized`).
     pub fn deemphasized(&self) -> Color32 {
-        if *self == Self::dark() {
+        if self.showcase_dark() {
             Color32::from_white_alpha(153)
         } else {
             self.dim
@@ -311,7 +328,7 @@ impl Palette {
     /// The hairline between the rail, the list and the conversation: on the
     /// dark showcase, the same white at 10 % as the menu's lines.
     pub fn pane_edge(&self) -> Color32 {
-        if *self == Self::dark() {
+        if self.showcase_dark() {
             Color32::from_rgb(0x34, 0x36, 0x36)
         } else {
             self.outline
@@ -401,6 +418,16 @@ impl Palette {
     /// on the outgoing bubble. Works for custom themes as well.
     pub fn on_bubble(&self, own: bool) -> Self {
         let fill = if own { self.bubble_out } else { self.bubble_in };
+        if self.showcase_dark() {
+            // WDS `bubble-meta`: time, ticks and secondary text in white at
+            // 60 % on either bubble; read ticks in `icon-ack`.
+            return Self {
+                secondary: self.deemphasized(),
+                dim: self.deemphasized(),
+                read: Color32::from_rgb(0x53, 0xbd, 0xeb),
+                ..*self
+            };
+        }
         // Buttons and icons inside a bubble tint it with the accent, which in
         // Messages is the bubble's own blue: draw them white on your own.
         let own_messages = own && self.bubbles == BubbleStyle::Messages;
@@ -525,6 +552,22 @@ impl Palette {
 
     /// Group-sender color derived from the avatar hue.
     pub fn sender(&self, hue: f32) -> Color32 {
+        if self.showcase_dark() {
+            // WDS profile palette, content tones: green, orange, pink,
+            // purple, red, sky blue, teal, yellow.
+            const NAMES: [Color32; 8] = [
+                Color32::from_rgb(0x25, 0xd3, 0x66),
+                Color32::from_rgb(0xfc, 0x97, 0x75),
+                Color32::from_rgb(0xff, 0x72, 0xa1),
+                Color32::from_rgb(0xa7, 0x91, 0xff),
+                Color32::from_rgb(0xfb, 0x50, 0x61),
+                Color32::from_rgb(0x53, 0xbd, 0xeb),
+                Color32::from_rgb(0x42, 0xc7, 0xb8),
+                Color32::from_rgb(0xff, 0xd2, 0x79),
+            ];
+            let index = (hue.rem_euclid(360.0) / 360.0 * NAMES.len() as f32) as usize;
+            return NAMES[index.min(NAMES.len() - 1)];
+        }
         if self.dark {
             hsl(hue, 0.6, 0.68)
         } else {

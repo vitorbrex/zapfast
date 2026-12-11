@@ -32,6 +32,7 @@ const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
 /// (`CKUIBehaviorMac.balloonNonContiguousSpace` and
 /// `balloonContiguousSpace`).
 const RUN_GAP: f32 = 5.0;
+const SHOWCASE_RUN_GAP: f32 = 10.0;
 /// How much of the transcript's width a bubble may take in the Messages
 /// style (`CKUIBehaviorMac.balloonMaxWidthPercent`), and in WhatsApp's.
 const MESSAGES_WIDTH_SHARE: f32 = 0.65;
@@ -600,6 +601,12 @@ fn glass(palette: &Palette, rect: Rect, radius: f32) -> egui::Shape {
 
 fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
     let palette = app.palette;
+    // The showcase draws the header's icons in WDS `icon`: white at 60 %.
+    let header_icon = if palette.showcase_dark() {
+        palette.deemphasized()
+    } else {
+        palette.secondary
+    };
     let title = app.chat_title(chat);
     let rect = egui::Panel::top("chat-header")
         .show_separator_line(false)
@@ -612,7 +619,12 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 } else {
                     palette.panel
                 })
-                .inner_margin(Margin::symmetric(14, 8)),
+                // The showcase's header is 64 tall with 16 at the sides.
+                .inner_margin(if palette.showcase_dark() {
+                    Margin::symmetric(16, 10)
+                } else {
+                    Margin::symmetric(14, 8)
+                }),
         )
         .show(ui, |ui| {
             // The chat list, expanded or collapsed, clears the traffic lights.
@@ -839,7 +851,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         ui,
                         Icon::Ellipsis,
                         18.0,
-                        palette.secondary,
+                        header_icon,
                         palette.text,
                         &crate::i18n::gettext(app.locale, "More"),
                     );
@@ -994,7 +1006,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             (
                                 crate::i18n::gettext(app.locale, "Voice call").into_owned(),
                                 Icon::Phone,
-                                palette.secondary,
+                                header_icon,
                                 Action::StartCall(chat.id.clone()),
                             )
                         };
@@ -1029,7 +1041,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                 ui,
                                 Icon::Video,
                                 18.0,
-                                palette.secondary,
+                                header_icon,
                                 palette.text,
                                 &tip,
                             );
@@ -1060,7 +1072,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             if searching {
                                 palette.accent
                             } else {
-                                palette.secondary
+                                header_icon
                             },
                             palette.text,
                             &tip,
@@ -1088,7 +1100,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                 ui,
                                 Icon::Users,
                                 18.0,
-                                palette.secondary,
+                                header_icon,
                                 palette.text,
                                 &comm_tip,
                             );
@@ -1122,7 +1134,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             ui,
                             Icon::ArrowLeft,
                             18.0,
-                            palette.secondary,
+                            header_icon,
                             palette.text,
                             &back_label,
                         )
@@ -1988,6 +2000,11 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 // the send button is in the right one.
                 ui.add_space((line / 2.0 - PLUS_EDGE / 2.0).max(0.0));
                 if app.editing.is_none() {
+                    let composer_icon = if palette.showcase_dark() {
+                        palette.deemphasized()
+                    } else {
+                        palette.secondary
+                    };
                     let tools = last_line(ui, line, |ui| theme::icon_button(
                         ui,
                         Icon::Plus,
@@ -1995,7 +2012,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         if app.composer_tools_open {
                             palette.accent
                         } else {
-                            palette.secondary
+                            composer_icon
                         },
                         palette.text,
                         &crate::i18n::gettext(app.locale, "Attach"),
@@ -2011,7 +2028,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         if app.picker.is_some() {
                             palette.accent
                         } else {
-                            palette.secondary
+                            composer_icon
                         },
                         palette.text,
                         crate::i18n::gettext(app.locale, "Emoji, GIFs, and stickers").as_ref(),
@@ -2382,7 +2399,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         button_width,
                         fill,
                         hover,
-                        palette.secondary,
+                        if palette.showcase_dark() { palette.text } else { palette.secondary },
                         crate::i18n::gettext(app.locale, "Record a voice message").as_ref(),
                     )
                     .tab_stop(Stop::Send)
@@ -2415,7 +2432,10 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             },
                     );
                 });
-            theme::focus_outline(ui, id, pill.response.rect, f32::from(COMPOSER_RADIUS));
+            // WhatsApp Web draws no ring around its always-focused composer.
+            if !palette.showcase_dark() {
+                theme::focus_outline(ui, id, pill.response.rect, f32::from(COMPOSER_RADIUS));
+            }
             ui.ctx()
                 .data_mut(|data| data.insert_temp(composer_pill_id(), pill.response.rect));
             if (send_key || send_click)
@@ -2590,6 +2610,22 @@ fn composer_pill(palette: &Palette) -> Frame {
         })
 }
 
+/// One row of the plus menu. The showcase colors each icon from the
+/// WhatsApp Web name palette (the per-item mapping is not measured).
+fn attach_item(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    icon: Icon,
+    tint: Color32,
+    label: &str,
+) -> bool {
+    if palette.showcase_dark() {
+        widgets::menu_item_tinted(ui, palette, icon, tint, label)
+    } else {
+        widgets::menu_item(ui, palette, Some(icon), label)
+    }
+}
+
 /// The plus menu beside the composer: send files, take a photo, send
 /// documents or a location, or create a poll.
 fn composer_tools_menu(app: &mut App, chat: &Chat, plus: &egui::Response) {
@@ -2612,27 +2648,57 @@ fn composer_tools_menu(app: &mut App, chat: &Chat, plus: &egui::Response) {
             .frame(widgets::menu_frame(&app.palette))
             .show(|ui| {
                 let send_files = crate::i18n::gettext(app.locale, "Send files");
-                if widgets::menu_item(ui, &app.palette, Some(Icon::Paperclip), &send_files) {
+                if attach_item(
+                    ui,
+                    &app.palette,
+                    Icon::Paperclip,
+                    Color32::from_rgb(0x53, 0xbd, 0xeb),
+                    &send_files,
+                ) {
                     app.actions.push(Action::Attach { documents: false });
                 }
                 // The camera opens over the window, its photo staged here.
                 let take_photo = crate::i18n::gettext(app.locale, "Take photo");
-                if widgets::menu_item(ui, &app.palette, Some(Icon::Camera), &take_photo) {
+                if attach_item(
+                    ui,
+                    &app.palette,
+                    Icon::Camera,
+                    Color32::from_rgb(0xff, 0x72, 0xa1),
+                    &take_photo,
+                ) {
                     app.actions.push(Action::OpenCamera);
                 }
                 // Pictures picked here keep their own bytes instead of
                 // becoming compressed photos.
                 let document = crate::i18n::gettext(app.locale, "Send as document");
-                if widgets::menu_item(ui, &app.palette, Some(Icon::FileText), &document) {
+                if attach_item(
+                    ui,
+                    &app.palette,
+                    Icon::FileText,
+                    Color32::from_rgb(0xa7, 0x91, 0xff),
+                    &document,
+                ) {
                     app.actions.push(Action::Attach { documents: true });
                 }
                 let send_location = crate::i18n::gettext(app.locale, "Send location");
-                if widgets::menu_item(ui, &app.palette, Some(Icon::MapPin), &send_location) {
+                if attach_item(
+                    ui,
+                    &app.palette,
+                    Icon::MapPin,
+                    Color32::from_rgb(0x42, 0xc7, 0xb8),
+                    &send_location,
+                ) {
                     app.actions
                         .push(Action::ShowDialog(Dialog::SendLocation(chat.id.clone())));
                 }
                 let create_poll = crate::i18n::gettext(app.locale, "Create poll");
-                if widgets::menu_item(ui, &app.palette, Some(Icon::ListChecks), &create_poll) {
+                if attach_item(
+                    ui,
+                    &app.palette,
+                    Icon::ListChecks,
+                    Color32::from_rgb(0xff, 0xd2, 0x79),
+                    &create_poll,
+                ) {
                     app.actions
                         .push(Action::ShowDialog(Dialog::CreatePoll(chat.id.clone())));
                 }
@@ -4086,7 +4152,13 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                     first_in_run
                                 };
                                 if first_in_run && !new_day && previous.is_some() {
-                                    ui.add_space(RUN_GAP);
+                                    // WhatsApp Web leaves 12 px under a run's last
+                                    // message: 10 here plus the list's spacing.
+                                    ui.add_space(if palette.showcase_dark() {
+                                        SHOWCASE_RUN_GAP
+                                    } else {
+                                        RUN_GAP
+                                    });
                                 }
                                 let flash = jump
                                     .as_ref()
@@ -6179,6 +6251,14 @@ fn opens_with_box(message: &Message) -> bool {
 fn text_margin(palette: &Palette) -> Margin {
     if palette.bubbles == theme::BubbleStyle::Messages {
         MESSAGES_BUBBLE_MARGIN
+    } else if palette.showcase_dark() {
+        // WDS `chat-bubble-padding-horizontal` and `-vertical`.
+        Margin {
+            left: 12,
+            right: 12,
+            top: 8,
+            bottom: 8,
+        }
     } else {
         // As much room below the text as above it. WhatsApp's point more on
         // top read as top-heavy: with equal room a capital sits in the middle
@@ -6379,6 +6459,13 @@ fn bubble_frame(
         }
     });
     if fill != Color32::TRANSPARENT && ui.is_rect_visible(inner.response.rect) {
+        // The showcase lays white at 8 % over the bubble under the pointer
+        // (WDS `message-bubble-state-layer`).
+        let fill = if palette.showcase_dark() && ui.rect_contains_pointer(inner.response.rect) {
+            fill.lerp_to_gamma(Color32::WHITE, 0.08)
+        } else {
+            fill
+        };
         ui.painter().set(
             backdrop,
             widgets::bubble_shape(
@@ -12823,7 +12910,13 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
             let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
             let light = if listening {
                 let pulse = 0.55 + 0.45 * (elapsed.as_secs_f32() * 3.0).sin().abs();
-                palette.danger.gamma_multiply(pulse)
+                // The showcase takes WhatsApp Web's ptt-draft-button-stop.
+                let red = if palette.showcase_dark() {
+                    Color32::from_rgb(0xff, 0x3b, 0x30)
+                } else {
+                    palette.danger
+                };
+                red.gamma_multiply(pulse)
             } else {
                 palette.secondary.gamma_multiply(0.5)
             };
@@ -12843,13 +12936,19 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
             let pitch = 3.0;
             let count = (rect.width() / pitch).floor() as usize;
             let shown = &levels[levels.len().saturating_sub(count)..];
+            // The showcase takes ptt-waveform-preview-played (white at 60%).
+            let wave = if palette.showcase_dark() {
+                palette.deemphasized()
+            } else {
+                palette.accent
+            };
             for (index, level) in shown.iter().enumerate() {
                 let height = 2.0_f32 + (level * 4.0).min(1.0) * 24.0;
                 let x = rect.right() - (shown.len() - index) as f32 * pitch + 1.0;
                 ui.painter().rect_filled(
                     Rect::from_center_size(egui::pos2(x, rect.center().y), vec2(2.0, height)),
                     1.0,
-                    palette.accent,
+                    wave,
                 );
             }
             if theme::circle_button(

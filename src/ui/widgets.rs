@@ -763,6 +763,43 @@ pub fn menu_item_focusable(
     enabled: bool,
     focusable: bool,
 ) -> egui::Response {
+    menu_item_row(
+        ui, palette, icon, None, label, accessible, enabled, focusable,
+    )
+}
+
+/// A menu row whose icon keeps its own color, as the attach menu's.
+pub fn menu_item_tinted(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    tint: Color32,
+    label: &str,
+) -> bool {
+    menu_item_row(
+        ui,
+        palette,
+        Some(icon),
+        Some(tint),
+        label,
+        label,
+        true,
+        true,
+    )
+    .clicked()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn menu_item_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Option<Icon>,
+    tint: Option<Color32>,
+    label: &str,
+    accessible: &str,
+    enabled: bool,
+    focusable: bool,
+) -> egui::Response {
     let width = ui.available_width();
     // A disabled row still takes the click, so it does not reach a widget
     // under the menu; `Sense::CLICK` is not focusable, so Tab skips it.
@@ -805,6 +842,8 @@ pub fn menu_item_focusable(
             icon.image(
                 if !enabled {
                     palette.dim
+                } else if let Some(tint) = tint {
+                    tint
                 } else if showcase {
                     palette.text
                 } else {
@@ -1549,6 +1588,9 @@ pub const BUBBLE_RADIUS: u8 = 8;
 /// How far a bubble's tail reaches out from its side, and down from its top.
 pub const TAIL_WIDTH: f32 = 8.0;
 const TAIL_HEIGHT: f32 = 11.0;
+/// The showcase's tail height and the rounding of its tip.
+const SHOWCASE_TAIL_HEIGHT: f32 = 13.0;
+const TAIL_TIP_ROUND: f32 = 2.5;
 
 /// The corners of a message bubble: the one its tail leaves is square.
 pub fn bubble_corners(tail: Option<Side>) -> CornerRadius {
@@ -1604,12 +1646,30 @@ pub fn bubble_shape(
             Side::Right => (rect.right(), TAIL_WIDTH, -3.0),
         };
         let top = rect.top();
-        let reach = TAIL_HEIGHT * (TAIL_WIDTH + into.abs()) / TAIL_WIDTH;
-        let mut points = vec![
-            pos2(edge + into, top),
-            pos2(edge + into, top + reach),
-            pos2(edge + out, top),
-        ];
+        // WhatsApp Web's tail, measured: 8 by 13, its outer top corner
+        // rounded (redrawn from the measures, not from its artwork).
+        let height = if palette.showcase_dark() {
+            SHOWCASE_TAIL_HEIGHT
+        } else {
+            TAIL_HEIGHT
+        };
+        let reach = height * (TAIL_WIDTH + into.abs()) / TAIL_WIDTH;
+        let mut points = vec![pos2(edge + into, top), pos2(edge + into, top + reach)];
+        if palette.showcase_dark() {
+            // A quadratic curve rounds the tip between the slope and the top.
+            let tip = pos2(edge + out, top);
+            let slope = (pos2(edge, top + height) - tip).normalized();
+            let along = pos2(edge + out - out.signum() * TAIL_TIP_ROUND, top);
+            let before = tip + slope * TAIL_TIP_ROUND;
+            for step in 0..=4 {
+                let t = step as f32 / 4.0;
+                let a = before.lerp(tip, t);
+                let b = tip.lerp(along, t);
+                points.push(a.lerp(b, t));
+            }
+        } else {
+            points.push(pos2(edge + out, top));
+        }
         // Clockwise winding either way.
         if side == Side::Right {
             points.reverse();
