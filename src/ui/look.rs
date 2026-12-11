@@ -223,6 +223,36 @@ impl ToggleStyle for Switch {
         let rect = toggle.indicator;
         let t = toggle.progress;
         let painter = toggle.painter();
+        if palette.showcase() {
+            // The reference's switch: off, a track in the panel's colour
+            // outlined in `lines-outline-default` with a grey knob; on, a
+            // track in the text colour with a knob in the panel's.
+            let radius = rect.height() / 2.0;
+            let outline = if palette.dark {
+                Color32::from_rgb(0x75, 0x77, 0x78)
+            } else {
+                Color32::from_rgb(0x8C, 0x8C, 0x8C)
+            };
+            let fill = palette.panel.lerp_to_gamma(palette.text, t);
+            painter.rect_filled(rect, radius, fill);
+            if t < 1.0 {
+                painter.rect_stroke(
+                    rect,
+                    radius,
+                    Stroke::new(1.0, outline.gamma_multiply(1.0 - t)),
+                    StrokeKind::Inside,
+                );
+            }
+            let inset = rect.height() / 2.0;
+            let center = egui::pos2(
+                egui::lerp(rect.left() + inset..=rect.right() - inset, t),
+                rect.center().y,
+            );
+            let knob = outline.lerp_to_gamma(palette.panel, t);
+            painter.circle_filled(center, egui::lerp(6.0..=7.0, t), knob);
+            toggle.paint_label(ui, palette.text);
+            return;
+        }
         let fill = egui::lerp(
             egui::Rgba::from(palette.surface_active)..=egui::Rgba::from(palette.accent),
             t,

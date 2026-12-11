@@ -1979,8 +1979,196 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
+/// The showcase's "New contact": underlined fields with leading icons, a
+/// switch row and a round confirm, as the reference's contact editor.
+/// Ids, checks and actions are the plain form's.
+fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui) {
+    use super::widgets::{Field, form_field, form_field_empty};
+    let palette = app.palette;
+    title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
+    ui.add_space(16.0);
+    let phone_label = crate::i18n::gettext(app.locale, "Phone");
+    let phone_help =
+        crate::i18n::gettext(app.locale, "Enter a phone number with its country code.");
+    let phone_empty = app.new_contact_phone.is_empty();
+    let phone_field = form_field(
+        ui,
+        &palette,
+        Field {
+            label: phone_label.as_ref(),
+            icon: Some(Icon::Phone),
+            help: Some(phone_help.as_ref()),
+            ..Field::default()
+        },
+        egui::TextEdit::singleline(&mut app.new_contact_phone)
+            .id(egui::Id::unique("new-contact-phone")),
+        None,
+    );
+    form_field_empty(ui, &phone_field, phone_empty);
+    if !phone_field.has_focus() && phone_empty {
+        phone_field.request_focus();
+    }
+    ui.add_space(super::widgets::FIELD_GAP);
+    let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
+    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+        crate::bidi::layout_field(ui, text.as_str(), &format)
+    };
+    let first_label = crate::i18n::gettext(app.locale, "First name");
+    let first_empty = app.new_contact_name.is_empty();
+    let first_align = if crate::bidi::base_rtl(&app.new_contact_name) {
+        Align::RIGHT
+    } else {
+        Align::LEFT
+    };
+    let first_field = form_field(
+        ui,
+        &palette,
+        Field {
+            label: first_label.as_ref(),
+            icon: Some(Icon::User),
+            ..Field::default()
+        },
+        egui::TextEdit::singleline(&mut app.new_contact_name)
+            .id(egui::Id::unique("new-contact-first"))
+            .align(egui::Align2([first_align, egui::Align::TOP]))
+            .layouter(&mut layouter),
+        None,
+    );
+    form_field_empty(ui, &first_field, first_empty);
+    ui.add_space(super::widgets::FIELD_GAP);
+    let last_label = crate::i18n::gettext(app.locale, "Surname");
+    let last_empty = app.new_contact_last.is_empty();
+    let last_align = if crate::bidi::base_rtl(&app.new_contact_last) {
+        Align::RIGHT
+    } else {
+        Align::LEFT
+    };
+    // No icon of its own: the surname lines up under the first name.
+    let indent = super::widgets::FIELD_ICON + super::widgets::FIELD_ICON_GAP;
+    let last_field = ui
+        .horizontal(|ui| {
+            ui.add_space(indent);
+            ui.vertical(|ui| {
+                let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+                    crate::bidi::layout_field(ui, text.as_str(), &format)
+                };
+                form_field(
+                    ui,
+                    &palette,
+                    Field {
+                        label: last_label.as_ref(),
+                        ..Field::default()
+                    },
+                    egui::TextEdit::singleline(&mut app.new_contact_last)
+                        .id(egui::Id::unique("new-contact-last"))
+                        .align(egui::Align2([last_align, egui::Align::TOP]))
+                        .layouter(&mut layouter),
+                    None,
+                )
+            })
+            .inner
+        })
+        .inner;
+    form_field_empty(ui, &last_field, last_empty);
+    let digits =
+        crate::util::international_phone_with_default(&app.new_contact_phone, app.home_region())
+            .unwrap_or_default();
+    let ready = !digits.is_empty() && !app.new_contact_pending;
+    let named = !app.new_contact_name.trim().is_empty() || !app.new_contact_last.trim().is_empty();
+    let submitted =
+        (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus())
+            && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    ui.add_space(super::widgets::FIELD_GAP);
+    ui.horizontal(|ui| {
+        ui.add_space(indent);
+        theme::text(
+            ui,
+            crate::i18n::gettext(app.locale, "Also save to your phone's contacts"),
+            theme::regular(16.0),
+            palette.text,
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_enabled_ui(named, |ui| {
+                super::widgets::switch(ui, &mut app.new_contact_to_phone)
+            });
+        });
+    });
+    let to_phone = Some(app.new_contact_to_phone);
+    ui.add_space(24.0);
+    let hint = if app.new_contact_pending {
+        crate::i18n::gettext(app.locale, "Checking the number…")
+    } else {
+        crate::i18n::gettext(
+            app.locale,
+            "Enter a phone number with its country code, using only digits, spaces, hyphens and brackets",
+        )
+    };
+    let message = ui
+        .add_enabled_ui(ready, |ui| {
+            super::widgets::secondary_pill(
+                ui,
+                &palette,
+                Some(Icon::MessageCircle),
+                &crate::i18n::gettext(app.locale, "Message"),
+            )
+            .on_disabled_hover_text(hint.as_ref())
+            .clicked()
+        })
+        .inner;
+    ui.add_space(24.0);
+    let mut save = false;
+    ui.horizontal(|ui| {
+        if app.new_contact_pending {
+            theme::spinner(ui, 16.0, palette.accent);
+            theme::text(ui, hint.as_ref(), theme::regular(12.5), palette.secondary);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            save = ui
+                .add_enabled_ui(ready && named, |ui| {
+                    super::widgets::confirm_button(
+                        ui,
+                        &palette,
+                        &crate::i18n::gettext(app.locale, "Save contact"),
+                    )
+                    .on_disabled_hover_text(hint.as_ref())
+                    .clicked()
+                })
+                .inner;
+            ui.add_space(8.0);
+            if theme::pill_button(
+                ui,
+                &palette,
+                &crate::i18n::gettext(app.locale, "Cancel"),
+                false,
+            )
+            .clicked()
+            {
+                app.actions.push(Action::CloseDialog);
+            }
+        });
+    });
+    if ready && (save || (submitted && named)) {
+        app.actions.push(Action::NewContact {
+            phone: app.new_contact_phone.clone(),
+            first: app.new_contact_name.trim().to_owned(),
+            last: app.new_contact_last.trim().to_owned(),
+            to_phone,
+        });
+    } else if ready && (message || submitted) {
+        app.actions.push(Action::NewContact {
+            phone: app.new_contact_phone.clone(),
+            first: String::new(),
+            last: String::new(),
+            to_phone: None,
+        });
+    }
+}
+
 fn new_contact(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
+    if app.palette.showcase() {
+        return new_contact_showcase(app, ui);
+    }
     title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
     theme::paragraph(
         ui,

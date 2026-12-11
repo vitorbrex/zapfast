@@ -173,7 +173,7 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
         || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
     let mut list_width = chats::compact_width(ui.ctx());
     if full_list {
-        list_width += app.settings.sidebar_width;
+        list_width += chats::list_width(ui.ctx());
     }
     let crowded = app.info_visible()
         && ui.available_width() - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
@@ -348,8 +348,13 @@ fn central_background(app: &App) -> egui::Color32 {
         app.settings.wallpaper_background(&app.palette)
     } else if chats {
         // No chat is open: the theme's own chat colour, not a wallpaper
-        // colour picked for conversations (#829).
-        app.palette.chat
+        // colour picked for conversations (#829). The showcase themes use
+        // the navigation colour here, as the reference does.
+        if app.palette.showcase() {
+            app.palette.rail()
+        } else {
+            app.palette.chat
+        }
     } else {
         app.palette.panel
     }

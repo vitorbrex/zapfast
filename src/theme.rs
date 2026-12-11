@@ -78,31 +78,37 @@ pub enum BubbleStyle {
 }
 
 impl Palette {
+    /// The showcase's dark theme: the neutral dark palette of WhatsApp's
+    /// own design tokens, measured, with their see-through states laid
+    /// over the list's colour so every field stays opaque.
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x0b, 0x14, 0x1a),
-            panel: Color32::from_rgb(0x11, 0x1b, 0x21),
-            surface: Color32::from_rgb(0x20, 0x2c, 0x33),
-            surface_hover: Color32::from_rgb(0x2a, 0x39, 0x42),
-            surface_active: Color32::from_rgb(0x35, 0x44, 0x4d),
-            outline: Color32::from_rgb(0x22, 0x2d, 0x34),
-            text: Color32::from_rgb(0xe9, 0xed, 0xef),
-            // Secondary and dim text reach WCAG AA (4.5:1) on the window,
-            // panel, surface, and menu colours.
-            secondary: Color32::from_rgb(0x97, 0xa5, 0xae),
-            dim: Color32::from_rgb(0x8a, 0x98, 0x9f),
-            accent: Color32::from_rgb(0x00, 0xa8, 0x84),
-            accent_hover: Color32::from_rgb(0x06, 0xcf, 0x9c),
-            on_accent: Color32::from_rgb(0x0b, 0x14, 0x1a),
-            danger: Color32::from_rgb(0xf1, 0x5c, 0x6d),
+            window: Color32::from_rgb(0x16, 0x17, 0x17),
+            panel: Color32::from_rgb(0x16, 0x17, 0x17),
+            // White at 10% over the list.
+            surface: Color32::from_rgb(0x2e, 0x2f, 0x2f),
+            surface_hover: Color32::from_rgb(0x2e, 0x2f, 0x2f),
+            surface_active: Color32::from_rgb(0x42, 0x44, 0x45),
+            outline: Color32::from_rgb(0x2e, 0x2f, 0x2f),
+            text: Color32::from_rgb(0xfa, 0xfa, 0xfa),
+            // White at 60% over the list.
+            secondary: Color32::from_rgb(0xa2, 0xa2, 0xa2),
+            dim: Color32::from_rgb(0xa2, 0xa2, 0xa2),
+            // The neutral theme's accent is the text white; its green is
+            // kept for badges and unread marks (`brand`).
+            accent: Color32::from_rgb(0xfa, 0xfa, 0xfa),
+            // The accent at 80% over the panel, the reference's hover.
+            accent_hover: Color32::from_rgb(0xcc, 0xcc, 0xcc),
+            on_accent: Color32::from_rgb(0x0a, 0x0a, 0x0a),
+            danger: Color32::from_rgb(0xfb, 0x50, 0x61),
             warning: Color32::from_rgb(0xff, 0xd2, 0x79),
-            overlay: Color32::from_rgb(0x23, 0x31, 0x38),
+            overlay: Color32::from_rgb(0x1d, 0x1f, 0x1f),
             shadow: Color32::from_black_alpha(140),
-            chat: Color32::from_rgb(0x0b, 0x14, 0x1a),
-            bubble_in: Color32::from_rgb(0x20, 0x2c, 0x33),
-            bubble_out: Color32::from_rgb(0x00, 0x5c, 0x4b),
-            link: Color32::from_rgb(0x53, 0xbd, 0xeb),
+            chat: Color32::from_rgb(0x16, 0x17, 0x17),
+            bubble_in: Color32::from_rgb(0x24, 0x26, 0x26),
+            bubble_out: Color32::from_rgb(0x14, 0x4d, 0x37),
+            link: Color32::from_rgb(0x21, 0xc0, 0x63),
             read: Color32::from_rgb(0x53, 0xbd, 0xeb),
             bubbles: BubbleStyle::WhatsApp,
         }
@@ -174,35 +180,38 @@ impl Palette {
         }
     }
 
+    /// The showcase's light theme: the neutral light palette of
+    /// WhatsApp's own design tokens, measured, with their see-through
+    /// states laid over white so every field stays opaque.
     pub fn light() -> Self {
         Self {
             dark: false,
-            window: Color32::from_rgb(0xf0, 0xf2, 0xf5),
+            window: Color32::from_rgb(0xff, 0xff, 0xff),
             panel: Color32::from_rgb(0xff, 0xff, 0xff),
-            surface: Color32::from_rgb(0xf0, 0xf2, 0xf5),
-            surface_hover: Color32::from_rgb(0xe6, 0xe9, 0xec),
-            surface_active: Color32::from_rgb(0xd9, 0xdd, 0xe1),
-            outline: Color32::from_rgb(0xe9, 0xed, 0xef),
-            text: Color32::from_rgb(0x11, 0x1b, 0x21),
-            // Secondary and dim text reach WCAG AA (4.5:1) on the window,
-            // panel, surface, chat, and menu colours. The accent is the green
-            // WhatsApp uses in its light theme, readable as text on white and
-            // under white button labels.
-            secondary: Color32::from_rgb(0x51, 0x5f, 0x67),
-            dim: Color32::from_rgb(0x63, 0x6b, 0x72),
-            accent: Color32::from_rgb(0x00, 0x80, 0x69),
-            accent_hover: Color32::from_rgb(0x00, 0x6e, 0x5a),
+            // rgba(194, 189, 184, 0.15) over white.
+            surface: Color32::from_rgb(0xf6, 0xf5, 0xf4),
+            surface_hover: Color32::from_rgb(0xf6, 0xf5, 0xf4),
+            surface_active: Color32::from_rgb(0xdb, 0xd8, 0xd4),
+            // Black at 10% over white.
+            outline: Color32::from_rgb(0xe6, 0xe6, 0xe6),
+            text: Color32::from_rgb(0x0a, 0x0a, 0x0a),
+            // Black at 60% over white.
+            secondary: Color32::from_rgb(0x66, 0x66, 0x66),
+            dim: Color32::from_rgb(0x66, 0x66, 0x66),
+            // Neutral accent, near black; green stays for badges (`brand`).
+            accent: Color32::from_rgb(0x17, 0x16, 0x16),
+            // The accent at 80% over white.
+            accent_hover: Color32::from_rgb(0x45, 0x45, 0x45),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xea, 0x00, 0x38),
-            warning: Color32::from_rgb(0xa0, 0x6b, 0x00),
+            warning: Color32::from_rgb(0xff, 0xb9, 0x38),
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
-            chat: Color32::from_rgb(0xef, 0xea, 0xe2),
+            chat: Color32::from_rgb(0xf5, 0xf1, 0xeb),
             bubble_in: Color32::from_rgb(0xff, 0xff, 0xff),
             bubble_out: Color32::from_rgb(0xd9, 0xfd, 0xd3),
-            link: Color32::from_rgb(0x02, 0x7e, 0xb5),
-            // The lighter blue vanished on the green outgoing bubble.
-            read: Color32::from_rgb(0x02, 0x7e, 0xb5),
+            link: Color32::from_rgb(0x1b, 0x87, 0x55),
+            read: Color32::from_rgb(0x00, 0x7b, 0xfc),
             bubbles: BubbleStyle::WhatsApp,
         }
     }
@@ -244,7 +253,34 @@ impl Palette {
     /// so the two read as separate columns without a line between them. A
     /// translucent sidebar darkens the same way, with a little more of it
     /// opaque.
+    /// Whether this is one of the showcase themes measured from the
+    /// reference (the `vitrine` branch replaces Light and Dark).
+    /// The brand green of badges, unread counts and typing: the
+    /// showcase keeps it apart from its neutral accent; other themes use
+    /// their accent.
+    pub fn brand(&self) -> Color32 {
+        if *self == Self::dark() {
+            Color32::from_rgb(0x21, 0xc0, 0x63)
+        } else if *self == Self::light() {
+            Color32::from_rgb(0x1d, 0xaa, 0x61)
+        } else {
+            self.accent
+        }
+    }
+
+    pub fn showcase(&self) -> bool {
+        *self == Self::dark() || *self == Self::light()
+    }
+
     pub fn rail(&self) -> Color32 {
+        // The showcase's rail is the navigation bar's own tone.
+        if *self == Self::dark() || *self == Self::light() {
+            return if self.dark {
+                Color32::from_rgb(0x1d, 0x1f, 0x1f)
+            } else {
+                Color32::from_rgb(0xf7, 0xf5, 0xf3)
+            };
+        }
         let sidebar = self.sidebar();
         let shade = if self.dark {
             DARK_RAIL_SHADE
@@ -371,6 +407,10 @@ impl Palette {
     /// alone barely darkens a dark chat; [`Palette::raised_edge`] lights
     /// the top as well.
     pub fn bubble_shadow(&self) -> egui::epaint::Shadow {
+        if self.showcase() {
+            // The reference separates surfaces by fill steps and dividers only.
+            return egui::epaint::Shadow::NONE;
+        }
         egui::epaint::Shadow {
             offset: [0, 2],
             blur: 6,
@@ -382,6 +422,10 @@ impl Palette {
     /// The shadow under a surface that floats over the window for a moment:
     /// menus, toasts, the emoji picker, and egui's own popups.
     pub fn float_shadow(&self) -> egui::epaint::Shadow {
+        if self.showcase() {
+            // The reference separates surfaces by fill steps and dividers only.
+            return egui::epaint::Shadow::NONE;
+        }
         egui::epaint::Shadow {
             offset: [0, 6],
             blur: 20,
@@ -393,6 +437,10 @@ impl Palette {
     /// The deeper shadow under a modal surface that holds the window until
     /// it closes: dialogs, the update dialog, and the image preview.
     pub fn modal_shadow(&self) -> egui::epaint::Shadow {
+        if self.showcase() {
+            // The reference separates surfaces by fill steps and dividers only.
+            return egui::epaint::Shadow::NONE;
+        }
         egui::epaint::Shadow {
             offset: [0, 12],
             blur: 40,
@@ -415,6 +463,9 @@ impl Palette {
     /// a light one, where the text is dark, it moves toward white instead,
     /// which shows on tinted surfaces and vanishes on white ones.
     pub fn raised_edge(&self, fill: Color32) -> Color32 {
+        if self.showcase() {
+            return fill;
+        }
         if self.dark {
             fill.lerp_to_gamma(self.text, DARK_EDGE_TINT)
         } else {
@@ -604,7 +655,7 @@ fn hsl(hue: f32, saturation: f32, lightness: f32) -> Color32 {
 pub const RADIUS: u8 = 8;
 pub const RADIUS_SMALL: u8 = 4;
 pub const FOCUS_STROKE_WIDTH: f32 = 1.0;
-pub const ROW_HEIGHT: f32 = 68.0;
+pub const ROW_HEIGHT: f32 = 76.0;
 pub const TOP_BAR_HEIGHT: f32 = 60.0;
 
 pub fn regular(size: f32) -> egui::FontId {
@@ -787,10 +838,37 @@ fn install_fonts(ctx: &egui::Context) {
     let mut fonts = fastframe_fonts::FontSetup::default()
         .primary(primary)
         .definitions();
+    if !cfg!(test) {
+        add_showcase_face(&mut fonts);
+    }
     add_tabular(&mut fonts);
     text_rendering().apply_to(&mut fonts);
     ctx.set_fonts(fonts);
     crate::markup::fonts_changed(ctx);
+}
+
+/// Roboto (variable, `wdth` and `wght` axes; SIL OFL 1.1, from
+/// github.com/google/fonts `ofl/roboto`), the reference's interface face.
+static ROBOTO: &[u8] = include_bytes!("../assets/fonts/Roboto.ttf");
+
+/// Leads each interface weight family with Roboto at that weight; the chosen
+/// face stays behind it for the scripts Roboto lacks. Tests keep Inter so
+/// layouts do not depend on this branch's face.
+fn add_showcase_face(fonts: &mut egui::FontDefinitions) {
+    use fastframe_fonts::Weight;
+    for weight in Weight::ALL {
+        let name = format!("zapfast-roboto-{}", weight.name());
+        let mut data = egui::FontData::from_static(ROBOTO);
+        data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight.value())]);
+        fonts
+            .font_data
+            .insert(name.clone(), std::sync::Arc::new(data));
+        fonts
+            .families
+            .entry(weight.family())
+            .or_default()
+            .insert(0, name);
+    }
 }
 
 /// Registers Inter at each weight as the [`tabular`] families, each falling

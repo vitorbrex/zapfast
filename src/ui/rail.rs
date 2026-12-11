@@ -17,11 +17,11 @@ use super::focus::{Stop, TabStop};
 use super::widgets;
 
 /// Width of the rail, on every platform.
-pub const WIDTH: f32 = 52.0;
+pub const WIDTH: f32 = 64.0;
 /// Height of the cell that holds the button bringing the chat list back.
 const CELL: f32 = 48.0;
 /// The lit square behind a destination's icon.
-const PLATE: f32 = 36.0;
+const PLATE: f32 = 40.0;
 /// A destination's icon.
 const ICON: f32 = 20.0;
 /// Our avatar at the foot of the rail.
@@ -29,7 +29,7 @@ const AVATAR: f32 = 32.0;
 /// Room around every plate: above the first, between each and the next, below
 /// the avatar, and beside each (the rail is a plate and twice this wide), so a
 /// plate sits as far from the window's top and bottom as from its side.
-const GAP: f32 = 8.0;
+const GAP: f32 = 4.0;
 /// The least height the chats' avatars take. If the rail cannot fit this
 /// and both groups, the whole rail scrolls below the window buttons.
 const MIN_AVATARS: f32 = 64.0;
@@ -440,7 +440,16 @@ fn destination_button(
     });
     if ui.is_rect_visible(plate) {
         let hovered = response.hovered() || response.has_focus();
-        if lit {
+        if palette.showcase() && (lit || hovered) {
+            // The reference: a round plate, a step off the rail.
+            let fill = if palette.dark {
+                egui::Color32::from_rgb(0x34, 0x36, 0x36)
+            } else {
+                egui::Color32::from_rgb(0xef, 0xec, 0xea)
+            };
+            ui.painter()
+                .circle_filled(plate.center(), PLATE / 2.0, fill);
+        } else if lit {
             widgets::highlight_card(ui, palette, plate, palette.surface_active);
         } else if hovered {
             widgets::highlight_card(ui, palette, plate, palette.surface_hover);

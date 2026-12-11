@@ -15,9 +15,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     search_keyboard(app, ui);
     let palette = app.palette;
     let panel = egui::Panel::left("chats")
-        .resizable(true)
-        .default_size(app.settings.sidebar_width)
-        .size_range(260.0..=520.0)
+        .resizable(false)
+        .exact_size(list_width(ui.ctx()))
         .show_separator_line(false)
         .frame(
             Frame::new()
@@ -32,14 +31,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         header(app, ui);
         body(app, ui);
     });
-    let width = response.response.rect.width();
-    if (width - app.settings.sidebar_width).abs() > 1.0 {
-        app.settings.sidebar_width = width;
-        app.actions.push(Action::SettingsChanged);
-    }
     // Separate the panel from the conversation, as the header's line does.
     widgets::paint_edge_beside(ui, &palette, response.response.rect);
 }
+
+/// The chat list's width: three tenths of the window, as WhatsApp's own
+/// list takes, and never narrower than its header and chips need.
+pub fn list_width(ctx: &egui::Context) -> f32 {
+    (ctx.content_rect().width() * LIST_SHARE)
+        .round()
+        .max(LIST_MIN_WIDTH)
+}
+
+/// The share of the window the chat list takes.
+const LIST_SHARE: f32 = 0.30;
+/// The narrowest the chat list draws.
+const LIST_MIN_WIDTH: f32 = 300.0;
 
 /// The chat list across the whole window, when the window is too narrow to
 /// hold it beside a conversation. Opening a chat replaces it.
@@ -144,8 +151,8 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
     // the rows' timestamps do.
     Frame::new()
         .inner_margin(Margin {
-            left: 14,
-            right: 14,
+            left: 20,
+            right: 20,
             top: 8,
             bottom: HEADER_BOTTOM as i8,
         })
@@ -158,9 +165,9 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
             super::caption_drag(
                 ui,
                 Rect::from_min_size(
-                    top.min - vec2(14.0, 8.0),
+                    top.min - vec2(20.0, 8.0),
                     vec2(
-                        top.width() + 28.0,
+                        top.width() + 40.0,
                         8.0 + room.top + super::conversation::HEADER_ROW,
                     ),
                 ),
@@ -194,7 +201,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                         header_title(
                             ui,
                             crate::i18n::gettext(app.locale, "All accounts").as_ref(),
-                            theme::bold(20.0),
+                            theme::bold(22.0),
                             palette.text,
                             buttons_width,
                         );
@@ -215,7 +222,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                         header_title(
                             ui,
                             crate::i18n::gettext(app.locale, "Starred").as_ref(),
-                            theme::bold(20.0),
+                            theme::bold(22.0),
                             palette.text,
                             buttons_width,
                         );
@@ -243,7 +250,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                             } else {
                                 crate::i18n::gettext(app.locale, "Archived")
                             },
-                            theme::bold(20.0),
+                            theme::bold(22.0),
                             palette.text,
                             buttons_width,
                         );
@@ -253,7 +260,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                         header_title(
                             ui,
                             &tab_title(app, &app.page),
-                            theme::bold(20.0),
+                            theme::bold(22.0),
                             palette.text,
                             buttons_width,
                         );
@@ -463,17 +470,28 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 } else {
                     name.into_owned()
                 };
-                if theme::icon_button(
-                    ui,
-                    Icon::SquarePen,
-                    HEADER_ICON,
-                    palette.secondary,
-                    palette.text,
-                    tooltip.as_ref(),
-                )
-                .tab_stop(Stop::NewChat)
-                .clicked()
-                {
+                let response = if palette.showcase() {
+                    // The reference: a 40 px disc in the text colour.
+                    theme::circle_button(
+                        ui,
+                        Icon::Plus,
+                        40.0,
+                        palette.text,
+                        palette.text.lerp_to_gamma(palette.panel, 0.15),
+                        palette.panel,
+                        tooltip.as_ref(),
+                    )
+                } else {
+                    theme::icon_button(
+                        ui,
+                        Icon::SquarePen,
+                        HEADER_ICON,
+                        palette.secondary,
+                        palette.text,
+                        tooltip.as_ref(),
+                    )
+                };
+                if response.tab_stop(Stop::NewChat).clicked() {
                     app.actions.push(Action::ShowDialog(Dialog::NewChat));
                 }
             }
@@ -1933,7 +1951,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
                 ui,
                 &who,
                 theme::medium(13.0),
-                palette.accent,
+                palette.brand(),
                 badge_right - x,
                 1,
             )
@@ -2100,7 +2118,7 @@ fn paint_row_head(
     let unread = head.unread;
     let muted = head.muted;
     let stamp_color = if unread && !muted {
-        palette.accent
+        palette.brand()
     } else {
         palette.dim
     };
@@ -2212,18 +2230,18 @@ const MENU_MIN_WIDTH: f32 = 190.0;
 pub(crate) mod row_layout {
     /// The avatar's side, and its centre's distance from the row's left.
     pub const AVATAR: f32 = 48.0;
-    pub const AVATAR_CENTER: f32 = 38.0;
+    pub const AVATAR_CENTER: f32 = 47.0;
     /// Where the name and the line under it start.
-    pub const TEXT_LEFT: f32 = 76.0;
+    pub const TEXT_LEFT: f32 = 86.0;
     /// The room right of the time and the badges.
-    pub const RIGHT_INSET: f32 = 14.0;
+    pub const RIGHT_INSET: f32 = 35.0;
     /// The top of the name, and of the line under it.
-    pub const NAME_TOP: f32 = 14.0;
-    pub const LINE_TOP: f32 = 38.0;
+    pub const NAME_TOP: f32 = 17.0;
+    pub const LINE_TOP: f32 = 42.0;
     /// The name's and the line's sizes, and the time's.
-    pub const NAME_SIZE: f32 = 14.5;
-    pub const LINE_SIZE: f32 = 13.0;
-    pub const STAMP_SIZE: f32 = 11.5;
+    pub const NAME_SIZE: f32 = 16.0;
+    pub const LINE_SIZE: f32 = 14.0;
+    pub const STAMP_SIZE: f32 = 12.0;
 }
 
 /// The widest a chat row's full-message tooltip grows before it wraps.

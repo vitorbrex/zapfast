@@ -277,8 +277,182 @@ fn pin_cursor_id(chat: &str) -> egui::Id {
     egui::Id::unique(("pin-cursor", chat))
 }
 
+/// The showcase's empty pane, as the reference's: a borderless card one
+/// step below the pane (the mark's slot, a title, a line and a pill),
+/// four quick actions under it, and the encryption note at the foot.
+fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
+    const CARD_WIDTH: f32 = 350.0;
+    const CARD_RADIUS: u8 = 24;
+    const CARD_HEIGHT: f32 = 362.0;
+    const SLOT: f32 = 88.0;
+    const TILE_GAP: f32 = 32.0;
+    let palette = app.palette;
+    let area = ui.max_rect();
+    let wrap = CARD_WIDTH - 2.0 * 32.0;
+    let painter = ui.painter().clone();
+    let title = painter.layout(
+        "ZapFast".to_owned(),
+        theme::regular(22.0),
+        palette.text,
+        wrap,
+    );
+    let body = painter.layout(
+        if app.chats.is_empty() {
+            crate::i18n::gettext(app.locale, "Your chats appear on the left as they load.")
+        } else {
+            crate::i18n::gettext(app.locale, "Select a chat on the left.")
+        }
+        .into_owned(),
+        theme::regular(14.0),
+        palette.secondary,
+        wrap,
+    );
+    let button_label = crate::i18n::gettext(app.locale, "Keyboard shortcuts");
+    let button = painter.layout_no_wrap(
+        button_label.into_owned(),
+        theme::semibold(14.0),
+        palette.text,
+    );
+    // The reference card is 362 px tall: 45 px above the slot, the button
+    // 24 px above the foot.
+    let card_height =
+        (45.0 + SLOT + 44.0 + title.size().y + 4.0 + body.size().y + 24.0 + 32.0 + 24.0)
+            .max(CARD_HEIGHT);
+    let tiles_height = super::widgets::ACTION_TILE_PILL.y + 8.0 + 16.0;
+    let block = card_height + 32.0 + tiles_height;
+    // Measured on the reference: the block sits 32 px above the centre.
+    let top = (area.center().y - block / 2.0 - 32.0).max(area.top() + 24.0);
+    let card = Rect::from_min_size(
+        pos2(area.center().x - CARD_WIDTH / 2.0, top),
+        vec2(CARD_WIDTH, card_height),
+    );
+    painter.rect_filled(card, CornerRadius::same(CARD_RADIUS), palette.panel);
+    // The slot the reference fills with its illustration holds ZapFast's
+    // own mark.
+    let slot = Rect::from_min_size(
+        pos2(card.center().x - SLOT / 2.0, card.top() + 45.0),
+        Vec2::splat(SLOT),
+    );
+    let mark = if palette.dark {
+        egui::include_image!("../../assets/brand/logo-simbolo-escuro.svg")
+    } else {
+        egui::include_image!("../../assets/brand/logo-simbolo-claro.svg")
+    };
+    egui::Image::new(mark)
+        .fit_to_exact_size(Vec2::splat(SLOT))
+        .paint_at(ui, slot);
+    let pill = Rect::from_center_size(
+        pos2(card.center().x, card.bottom() - 24.0 - 16.0),
+        vec2(button.size().x + 32.0, 32.0),
+    );
+    // The text ends 27 px above the button, as the reference's does; a
+    // short text leaves the room above it, never below.
+    let text_height = title.size().y + 4.0 + body.size().y;
+    let y = (pill.top() - 27.0 - text_height).max(slot.bottom() + 44.0);
+    let title_height = title.size().y;
+    painter.galley(
+        pos2(card.center().x - title.size().x / 2.0, y),
+        title,
+        palette.text,
+    );
+    painter.galley(
+        pos2(card.center().x - body.size().x / 2.0, y + title_height + 4.0),
+        body,
+        palette.secondary,
+    );
+    let response = ui
+        .interact(pill, egui::Id::unique("empty-card-button"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let fill = if response.is_pointer_button_down_on() {
+        palette.surface.lerp_to_gamma(palette.text, 0.2)
+    } else if response.hovered() {
+        palette.surface.lerp_to_gamma(palette.text, 0.1)
+    } else {
+        palette.surface
+    };
+    painter.rect_filled(pill, CornerRadius::same(16), fill);
+    painter.galley(pill.center() - button.size() / 2.0, button, palette.text);
+    theme::focus_outline(ui, response.id, pill, 16.0);
+    if response.clicked() {
+        app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
+    }
+    let tiles = [
+        (
+            Icon::SquarePen,
+            "New chat",
+            Action::ShowDialog(Dialog::NewChat),
+        ),
+        (
+            Icon::UserPlus,
+            "New contact",
+            Action::ShowDialog(Dialog::NewContact),
+        ),
+        (Icon::Users, "New group", Action::StartNewGroup),
+        (Icon::PhonePlus, "New call", Action::ShowNewCall(true)),
+    ];
+    // Each tile is as wide as its label (at least the pill), 32 px apart.
+    let widths: Vec<f32> = tiles
+        .iter()
+        .map(|(_, label, _)| {
+            let label = crate::i18n::gettext(app.locale, label);
+            let width = painter
+                .layout_no_wrap(label.into_owned(), theme::regular(12.0), palette.text)
+                .size()
+                .x;
+            width.max(super::widgets::ACTION_TILE_PILL.x) + TILE_GAP
+        })
+        .collect();
+    let total: f32 = widths.iter().sum();
+    let row = Rect::from_min_size(
+        pos2(area.center().x - total / 2.0, card.bottom() + 32.0),
+        vec2(total, tiles_height),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(egui::Layout::left_to_right(Align::Min)),
+    );
+    child.spacing_mut().item_spacing.x = 0.0;
+    for ((icon, label, action), width) in tiles.into_iter().zip(widths) {
+        let label = crate::i18n::gettext(app.locale, label);
+        if super::widgets::action_tile(&mut child, &palette, icon, label.as_ref(), width).clicked()
+        {
+            app.actions.push(action);
+        }
+    }
+    // The encryption note, 45 px above the pane's foot.
+    let note = painter.layout_no_wrap(
+        crate::i18n::gettext(
+            app.locale,
+            "Your personal messages are end-to-end encrypted.",
+        )
+        .into_owned(),
+        theme::regular(14.0),
+        palette.secondary,
+    );
+    let note_top = area.bottom() - 45.0 - note.size().y;
+    if note_top > row.bottom() + 24.0 {
+        let lock = 14.0;
+        let left = area.center().x - (lock + 6.0 + note.size().x) / 2.0;
+        theme::paint_icon(
+            ui,
+            Icon::Lock,
+            Rect::from_min_size(
+                pos2(left, note_top + (note.size().y - lock) / 2.0),
+                Vec2::splat(lock),
+            ),
+            lock,
+            palette.secondary,
+        );
+        painter.galley(pos2(left + lock + 6.0, note_top), note, palette.secondary);
+    }
+}
+
 fn empty(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
+    if palette.showcase() {
+        return empty_showcase(app, ui);
+    }
     let rect = ui.max_rect();
     let center = rect.center() - vec2(0.0, 30.0);
     theme::logo(

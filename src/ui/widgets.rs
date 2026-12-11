@@ -509,6 +509,11 @@ pub fn tick_status(status: Delivery) -> Option<MessageStatus> {
     })
 }
 
+/// Size of an unread count: 12/600 on the reference, 11 elsewhere.
+fn badge_size(palette: &Palette) -> f32 {
+    if palette.showcase() { 12.0 } else { 11.0 }
+}
+
 /// Chat-row unread badge.
 pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool) -> f32 {
     let label = if count > 99 {
@@ -516,12 +521,14 @@ pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool
     } else {
         count.to_string()
     };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label, theme::semibold(11.0), palette.on_accent);
+    let galley = ui.painter().layout_no_wrap(
+        label,
+        theme::semibold(badge_size(palette)),
+        palette.on_accent,
+    );
     let width = (galley.size().x + 12.0).max(20.0);
     let rect = Rect::from_center_size(at, vec2(width, 20.0));
-    let fill = if muted { palette.dim } else { palette.accent };
+    let fill = if muted { palette.dim } else { palette.brand() };
     ui.painter().rect_filled(rect, 10.0, fill);
     ui.painter().galley(
         rect.center() - galley.size() / 2.0,
@@ -538,7 +545,7 @@ pub fn mention_badge(ui: &Ui, palette: &Palette, at: egui::Pos2) -> f32 {
             .layout_no_wrap("@".to_owned(), theme::semibold(12.0), palette.on_accent);
     let rect = Rect::from_center_size(at, vec2(20.0, 20.0));
     ui.painter()
-        .circle_filled(rect.center(), 10.0, palette.accent);
+        .circle_filled(rect.center(), 10.0, palette.brand());
     ui.painter().galley(
         rect.center() - galley.size() / 2.0,
         galley,
@@ -549,7 +556,7 @@ pub fn mention_badge(ui: &Ui, palette: &Palette, at: egui::Pos2) -> f32 {
 
 /// Empty unread reminder: the same round as a count badge, with no digit.
 pub fn unread_dot(ui: &Ui, palette: &Palette, at: egui::Pos2, muted: bool) -> f32 {
-    let fill = if muted { palette.dim } else { palette.accent };
+    let fill = if muted { palette.dim } else { palette.brand() };
     ui.painter().circle_filled(at, 5.0, fill);
     10.0
 }
@@ -1013,7 +1020,7 @@ const MENU_RADIUS: u8 = 16;
 /// A menu row's height: room to aim at, as WhatsApp Web's rows give.
 const MENU_ROW_HEIGHT: f32 = 36.0;
 /// The hovered row's corner, nested inside [`MENU_RADIUS`].
-const MENU_ROW_RADIUS: u8 = 10;
+const MENU_ROW_RADIUS: u8 = 12;
 
 pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
@@ -1282,8 +1289,14 @@ pub fn paint_vertical_gradient(ui: &Ui, rect: Rect, top: Color32, bottom: Color3
 /// The hover or selection behind a chat-list row: a rounded card inset from
 /// the list's edges rather than a full-width band.
 pub fn row_highlight(ui: &Ui, palette: &Palette, rect: Rect, color: Color32) {
-    highlight_card(ui, palette, rect.shrink2(vec2(8.0, 2.0)), color);
+    // WhatsApp's row card: in from the list's left edge, clear of the
+    // scroll bar on its right, a little gap between rows.
+    let card = Rect::from_min_max(rect.min + vec2(11.0, 2.0), rect.max - vec2(20.0, 2.0));
+    highlight_card(ui, palette, card, color);
 }
+
+/// Corner of a hovered or open list row (12 px, measured on the reference).
+const ROW_CARD_RADIUS: u8 = 12;
 
 /// The card `row_highlight` paints, over `card` itself: the rail's lit and
 /// hovered plates look as the selected and hovered chat rows do.
@@ -1299,6 +1312,12 @@ pub fn highlight_card(ui: &Ui, palette: &Palette, card: Rect, color: Color32) {
         };
         ui.painter()
             .rect_filled(card, radius, palette.tint(strength));
+        return;
+    }
+    // A flat card, as WhatsApp's list draws its hovered and open rows.
+    if !palette.vibrant() {
+        ui.painter()
+            .rect_filled(card, CornerRadius::same(ROW_CARD_RADIUS), color);
         return;
     }
     // Raised like a message bubble, only more gently: the list sits on a
@@ -1486,6 +1505,10 @@ pub fn paint_shadow_beside(ui: &Ui, palette: &Palette, edge: f32, top: f32, bott
 /// One gradient quad over `rect`, dark at the corners marked in `dark`
 /// (left top, right top, right bottom, left bottom) and clear at the others.
 fn shadow_mesh(palette: &Palette, rect: Rect, dark: [bool; 4]) -> egui::Shape {
+    if palette.showcase() {
+        // The reference separates surfaces by fill steps and dividers only.
+        return egui::Shape::Noop;
+    }
     let shade = palette.lift_shadow().gamma_multiply(0.64);
     let mut mesh = egui::Mesh::default();
     let corners = [
@@ -1505,7 +1528,7 @@ fn shadow_mesh(palette: &Palette, rect: Rect, dark: [bool; 4]) -> egui::Shape {
 pub use fastframe_ui::paint::Side;
 
 /// Corner radius of a message bubble.
-pub const BUBBLE_RADIUS: u8 = 10;
+pub const BUBBLE_RADIUS: u8 = 8;
 /// How far a bubble's tail reaches out from its side, and down from its top.
 pub const TAIL_WIDTH: f32 = 8.0;
 const TAIL_HEIGHT: f32 = 11.0;
@@ -1757,13 +1780,23 @@ fn dotted_chip(
     count: usize,
     selected: bool,
 ) -> egui::Response {
-    let color = if selected {
+    // WhatsApp's chips: the open one in the text colour on a warm grey,
+    // the others in the secondary colour inside a thin outline.
+    let color = if selected && palette.vibrant() {
         palette.accent
+    } else if selected {
+        palette.text
     } else {
         palette.secondary
     };
     let painter = ui.painter();
-    let text = painter.layout_no_wrap(label.to_owned(), theme::medium(12.5), color);
+    // The showcase's chips are WhatsApp's 14/600 labels.
+    let font = if palette.showcase() {
+        theme::semibold(14.0)
+    } else {
+        theme::medium(13.3)
+    };
+    let text = painter.layout_no_wrap(label.to_owned(), font, color);
     let number =
         (count > 0).then(|| painter.layout_no_wrap(count.to_string(), theme::regular(11.5), color));
     let gap = 5.0;
@@ -1776,7 +1809,10 @@ fn dotted_chip(
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     if ui.is_rect_visible(rect) {
         let radius = rect.height() / 2.0;
-        if selected {
+        if selected && !palette.vibrant() {
+            ui.painter()
+                .rect_filled(rect, radius, chip_selected(palette));
+        } else if selected {
             ui.painter()
                 .rect_filled(rect, radius, palette.accent.gamma_multiply(0.18));
         } else {
@@ -1786,7 +1822,7 @@ fn dotted_chip(
                     palette.tint(theme::TINT_SELECTED + theme::TINT_HOVER),
                 )
             } else {
-                (palette.surface, palette.surface_active)
+                (palette.surface, chip_edge(palette))
             };
             if response.hovered() {
                 ui.painter().rect_filled(rect, radius, hover);
@@ -1818,6 +1854,20 @@ fn dotted_chip(
         }
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The open filter chip's fill: WhatsApp's de-emphasised accent.
+fn chip_selected(palette: &Palette) -> Color32 {
+    if palette.dark {
+        Color32::from_rgb(0x24, 0x26, 0x26)
+    } else {
+        Color32::from_rgb(0xf1, 0xee, 0xeb)
+    }
+}
+
+/// A closed filter chip's outline: the text colour at 20% over the list.
+fn chip_edge(palette: &Palette) -> Color32 {
+    palette.panel.lerp_to_gamma(palette.text, 0.2)
 }
 
 /// What a screen reader reads for a chip that counts unread chats: its name,
@@ -2908,4 +2958,280 @@ mod tests {
             ("Unread, 3 unread chats".to_owned(), Some(Toggled::False))
         );
     }
+}
+
+/// Gap from a form field's leading icon to its text, measured on the
+/// reference (icon centred 35 px in, text from 62 px).
+pub const FIELD_ICON_GAP: f32 = 17.0;
+/// Size of a form field's leading icon.
+pub const FIELD_ICON: f32 = 20.0;
+/// Room under one form field before the next one starts.
+pub const FIELD_GAP: f32 = 24.0;
+const FIELD_LABEL: f32 = 12.0;
+const FIELD_VALUE: f32 = 16.0;
+const FIELD_VALUE_ROW: f32 = 24.0;
+const FIELD_LABEL_GAP: f32 = 8.0;
+const FIELD_LINE_GAP: f32 = 8.0;
+const FIELD_NOTE: f32 = 14.0;
+
+/// What a [`form_field`] shows around its text.
+#[derive(Clone, Copy, Default)]
+pub struct Field<'a> {
+    /// Floats above the text, and stands in for it while the field is
+    /// empty and unfocused.
+    pub label: &'a str,
+    /// Drawn left of the text; `None` keeps the text where it starts.
+    pub icon: Option<Icon>,
+    /// Grey line under the field.
+    pub help: Option<&'a str>,
+    /// Replaces the help and turns the underline to the danger colour.
+    pub error: Option<&'a str>,
+    /// Room kept right of the text for the `trailing` slot.
+    pub trailing_width: f32,
+}
+
+/// The idle underline of a form field (the reference's input border).
+fn field_line(palette: &Palette) -> Color32 {
+    if palette.dark {
+        Color32::from_rgb(0x3E, 0x40, 0x42)
+    } else {
+        Color32::from_rgb(0xCE, 0xD0, 0xD4)
+    }
+}
+
+/// The text field of the reference's forms: no box, a label over the text
+/// that floats up from the placeholder's place, a hairline under it that
+/// turns accent and 2 px thick with focus, help or an error under that.
+/// `edit` is configured by the caller (id, layouter); its frame, font,
+/// colour and width are set here. `trailing` draws into the slot right of
+/// the text (a check, a remove button). The search field keeps its pill.
+pub fn form_field(
+    ui: &mut Ui,
+    palette: &Palette,
+    field: Field<'_>,
+    edit: egui::TextEdit<'_>,
+    trailing: Option<&mut dyn FnMut(&mut Ui)>,
+) -> egui::Response {
+    let width = ui.available_width();
+    let lead = field.icon.map_or(0.0, |_| FIELD_ICON + FIELD_ICON_GAP);
+    let note = field.error.or(field.help);
+    let body = FIELD_LABEL + 4.0 + FIELD_LABEL_GAP + FIELD_VALUE_ROW + FIELD_LINE_GAP + 2.0;
+    let height = body + note.map_or(0.0, |_| 6.0 + FIELD_NOTE + 6.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let text_left = rect.left() + lead;
+    let text_right = rect.right() - field.trailing_width;
+    let value_top = rect.top() + FIELD_LABEL + 4.0 + FIELD_LABEL_GAP;
+    let value_rect = Rect::from_min_max(
+        pos2(text_left, value_top),
+        pos2(text_right, value_top + FIELD_VALUE_ROW),
+    );
+    let response = ui.put(
+        value_rect,
+        edit.frame(egui::Frame::NONE)
+            .font(theme::regular(FIELD_VALUE))
+            .text_color(palette.text)
+            .margin(egui::Margin::ZERO)
+            .desired_width(value_rect.width()),
+    );
+    let focused = response.has_focus();
+    let empty = response
+        .ctx
+        .data(|data| data.get_temp::<bool>(response.id.with("field-empty")))
+        .unwrap_or(false);
+    // The label rests in the text's place while there is nothing to read.
+    let raised =
+        ui.ctx()
+            .animate_bool_with_time(response.id.with("field-raised"), focused || !empty, 0.15);
+    let lit = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("field-lit"), focused, 0.15);
+    let painter = ui.painter();
+    if let Some(icon) = field.icon {
+        let center = pos2(rect.left() + FIELD_ICON / 2.0, value_rect.center().y);
+        theme::paint_icon(
+            ui,
+            icon,
+            Rect::from_center_size(center, Vec2::splat(FIELD_ICON)),
+            FIELD_ICON,
+            palette.secondary,
+        );
+    }
+    if !field.label.is_empty() {
+        let size = egui::lerp(FIELD_VALUE..=FIELD_LABEL, raised);
+        let color = if field.error.is_some() {
+            palette.danger
+        } else {
+            palette
+                .secondary
+                .lerp_to_gamma(palette.accent, lit * raised)
+        };
+        let galley = painter.layout_no_wrap(field.label.to_owned(), theme::regular(size), color);
+        let resting = value_rect.center().y - galley.size().y / 2.0;
+        let top = egui::lerp(resting..=rect.top(), raised);
+        painter.galley(pos2(text_left, top), galley, color);
+    }
+    let line_y = value_rect.bottom() + FIELD_LINE_GAP;
+    let (line_color, thickness) = if field.error.is_some() {
+        (palette.danger, 2.0)
+    } else {
+        (
+            field_line(palette).lerp_to_gamma(palette.accent, lit),
+            egui::lerp(1.0..=2.0, lit),
+        )
+    };
+    painter.rect_filled(
+        Rect::from_min_max(
+            pos2(text_left, line_y),
+            pos2(rect.right(), line_y + thickness),
+        ),
+        0.0,
+        line_color,
+    );
+    if let Some(note) = note {
+        let color = if field.error.is_some() {
+            palette.danger
+        } else {
+            palette.secondary
+        };
+        let galley = painter.layout(
+            note.to_owned(),
+            theme::regular(FIELD_NOTE),
+            color,
+            rect.right() - text_left,
+        );
+        painter.galley(pos2(text_left, line_y + 2.0 + 6.0), galley, color);
+    }
+    if let Some(trailing) = trailing {
+        let slot = Rect::from_min_max(
+            pos2(text_right, value_rect.top()),
+            pos2(rect.right(), value_rect.bottom()),
+        );
+        let mut child = ui.new_child(
+            UiBuilder::new()
+                .max_rect(slot)
+                .layout(Layout::right_to_left(Align::Center)),
+        );
+        trailing(&mut child);
+    }
+    response
+}
+
+/// Records whether a [`form_field`]'s text is empty, read on the next frame
+/// to rest its label in the text's place. Call it with the buffer after
+/// the field.
+pub fn form_field_empty(ui: &Ui, response: &egui::Response, empty: bool) {
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(response.id.with("field-empty"), empty));
+}
+
+/// Full-width outlined pill with an accent icon and label: the reference's
+/// secondary action under a form (40 px tall, 1 px outline, 14 px semibold).
+pub fn secondary_pill(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Option<Icon>,
+    label: &str,
+) -> egui::Response {
+    let height = 40.0;
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if ui.is_rect_visible(rect) {
+        let radius = CornerRadius::same(20);
+        let painter = ui.painter();
+        let fill = if response.is_pointer_button_down_on() {
+            palette.text.gamma_multiply(0.2)
+        } else if response.hovered() {
+            palette.text.gamma_multiply(0.1)
+        } else {
+            Color32::TRANSPARENT
+        };
+        painter.rect_filled(rect, radius, fill);
+        painter.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0, field_line(palette)),
+            egui::StrokeKind::Inside,
+        );
+        let galley =
+            painter.layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.brand());
+        let icon_room = icon.map_or(0.0, |_| 18.0 + 8.0);
+        let left = rect.center().x - (galley.size().x + icon_room) / 2.0;
+        if let Some(icon) = icon {
+            theme::paint_icon(
+                ui,
+                icon,
+                Rect::from_min_size(pos2(left, rect.center().y - 9.0), Vec2::splat(18.0)),
+                18.0,
+                palette.brand(),
+            );
+        }
+        let top = rect.center().y - galley.size().y / 2.0;
+        painter.galley(pos2(left + icon_room, top), galley, palette.brand());
+    }
+    theme::focus_outline(ui, response.id, rect, 20.0);
+    response
+}
+
+/// The reference's round confirm button: a 46 px disc in the text colour
+/// with a check in the panel's, no shadow.
+pub fn confirm_button(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
+    theme::circle_button(
+        ui,
+        Icon::Check,
+        46.0,
+        palette.text,
+        palette.text.lerp_to_gamma(palette.panel, 0.15),
+        palette.panel,
+        tooltip,
+    )
+}
+
+/// Width of an [`action_tile`]'s pill.
+pub const ACTION_TILE_PILL: Vec2 = vec2(60.0, 48.0);
+
+/// The reference's quick action: an outline icon on a grey pill
+/// (60 × 48, fully round) over a 12 px label, no shadow. Used under the
+/// empty conversation pane and in a contact's info header.
+pub fn action_tile(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    label: &str,
+    width: f32,
+) -> egui::Response {
+    let galley = ui
+        .painter()
+        .layout(label.to_owned(), theme::regular(12.0), palette.text, width);
+    let height = ACTION_TILE_PILL.y + 8.0 + galley.size().y;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let pill = Rect::from_center_size(
+        pos2(rect.center().x, rect.top() + ACTION_TILE_PILL.y / 2.0),
+        ACTION_TILE_PILL,
+    );
+    let fill = if response.is_pointer_button_down_on() {
+        palette.surface.lerp_to_gamma(palette.text, 0.2)
+    } else if response.hovered() {
+        palette.surface.lerp_to_gamma(palette.text, 0.1)
+    } else {
+        palette.surface
+    };
+    let radius = CornerRadius::same((ACTION_TILE_PILL.y / 2.0) as u8);
+    ui.painter().rect_filled(pill, radius, fill);
+    theme::paint_icon(
+        ui,
+        icon,
+        Rect::from_center_size(pill.center(), Vec2::splat(20.0)),
+        20.0,
+        palette.text,
+    );
+    let top = pill.bottom() + 8.0;
+    ui.painter().galley(
+        pos2(rect.center().x - galley.size().x / 2.0, top),
+        galley,
+        palette.text,
+    );
+    theme::focus_outline(ui, response.id, pill, ACTION_TILE_PILL.y / 2.0);
+    response
 }
