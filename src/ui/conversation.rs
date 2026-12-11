@@ -6828,6 +6828,10 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
     ) {
         return Some(LOCATION_CARD_WIDTH.min(cap));
     }
+    // WDS poll bubble: 336 wide, the same as an album, less its 12 + 12 padding.
+    if view.palette.showcase_dark() && matches!(message.content, Content::Poll { .. }) {
+        return Some((336.0 - 24.0_f32).min(cap));
+    }
     if let Content::Interactive {
         card: Some(card), ..
     } = &message.content

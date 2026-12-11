@@ -3201,6 +3201,190 @@ pub fn form_field_empty(ui: &Ui, response: &egui::Response, empty: bool) {
         .data_mut(|data| data.insert_temp(response.id.with("field-empty"), empty));
 }
 
+/// Height of a [`line_field`]: the text row, the room under it and the line.
+pub const LINE_FIELD_HEIGHT: f32 = LINE_FIELD_ROW + LINE_FIELD_GAP + LINE_FIELD_STROKE;
+const LINE_FIELD_ROW: f32 = 24.0;
+const LINE_FIELD_GAP: f32 = 4.0;
+const LINE_FIELD_STROKE: f32 = 2.0;
+
+/// WDS text field with no box and no floating label (`enquete-wds.md` §2):
+/// the text, its placeholder (`edit`'s hint) and a 2 px line under it, in
+/// the text colour with focus and `lines-outline-default` without.
+/// `trailing_width` keeps room right of the text for `trailing`.
+pub fn line_field(
+    ui: &mut Ui,
+    palette: &Palette,
+    edit: egui::TextEdit<'_>,
+    font: egui::FontId,
+    trailing_width: f32,
+    trailing: Option<&mut dyn FnMut(&mut Ui)>,
+) -> egui::Response {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, LINE_FIELD_HEIGHT), Sense::hover());
+    let value_rect = Rect::from_min_size(
+        rect.min,
+        vec2((width - trailing_width).max(1.0), LINE_FIELD_ROW),
+    );
+    let response = ui.put(
+        value_rect,
+        edit.frame(egui::Frame::NONE)
+            .font(font)
+            .text_color(palette.text)
+            .margin(egui::Margin::ZERO)
+            .desired_width(value_rect.width()),
+    );
+    let lit =
+        ui.ctx()
+            .animate_bool_with_time(response.id.with("line-lit"), response.has_focus(), 0.15);
+    let idle = if palette.dark {
+        Color32::from_rgb(0x75, 0x77, 0x78)
+    } else {
+        Color32::from_rgb(0x8C, 0x8C, 0x8C)
+    };
+    let line_y = rect.bottom() - LINE_FIELD_STROKE;
+    ui.painter().rect_filled(
+        Rect::from_min_max(pos2(rect.left(), line_y), rect.max),
+        0.0,
+        idle.lerp_to_gamma(palette.text, lit),
+    );
+    if let Some(trailing) = trailing {
+        let slot = Rect::from_min_max(
+            pos2(value_rect.right(), value_rect.top()),
+            pos2(rect.right(), value_rect.bottom()),
+        );
+        let mut child = ui.new_child(
+            UiBuilder::new()
+                .max_rect(slot)
+                .layout(Layout::right_to_left(Align::Center)),
+        );
+        trailing(&mut child);
+    }
+    response
+}
+
+/// A label on the left and a [`switch`] on the right edge, one 50 px row
+/// (WDS poll options, `enquete-wds.md` §2).
+pub fn switch_row(ui: &mut Ui, palette: &Palette, label: &str, on: &mut bool) -> egui::Response {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 50.0), Sense::hover());
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    let response = switch(&mut child, on);
+    let galley = line(
+        ui,
+        label,
+        theme::regular(15.0),
+        palette.text,
+        (response.rect.left() - rect.left() - 12.0).max(40.0),
+        2,
+    );
+    galley.paint(
+        ui,
+        pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
+        palette.text,
+    );
+    response
+}
+
+/// Small vote-count pill of the WDS poll details (`enquete-wds.md` §3):
+/// a dark plate, 12 px bold text at 80 %, 4 px corners, and a star after
+/// the count on the leading answer. Paints right-aligned so it ends at
+/// `right`, centred on `centre_y`; returns its rect.
+pub fn vote_pill(
+    ui: &Ui,
+    palette: &Palette,
+    right: f32,
+    centre_y: f32,
+    label: &str,
+    star: bool,
+) -> Rect {
+    let ink = palette.text.gamma_multiply(0.8);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), theme::bold(12.0), ink);
+    let star_size = if star { 12.0 + 4.0 } else { 0.0 };
+    let size = vec2(galley.size().x + star_size + 2.0 * 8.0, 22.0);
+    let rect = Rect::from_min_size(egui::pos2(right - size.x, centre_y - size.y / 2.0), size);
+    ui.painter().rect_filled(
+        rect,
+        CornerRadius::same(4),
+        palette.text.gamma_multiply(0.08),
+    );
+    let text_at = egui::pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(text_at, galley.clone(), ink);
+    if star {
+        let at = Rect::from_center_size(
+            egui::pos2(text_at.x + galley.size().x + 4.0 + 6.0, rect.center().y),
+            Vec2::splat(12.0),
+        );
+        theme::paint_icon(ui, Icon::Star, at, 12.0, ink);
+    }
+    rect
+}
+
+/// Height of a contact row in the WDS lists (68 px, `enquete-wds.md` §3).
+pub const LIST_ROW_HEIGHT: f32 = 68.0;
+
+/// A full-width WDS list row: `LIST_ROW_HEIGHT` tall, the hover card
+/// (`surface_hover`, 12 px corners) 1 px in from either side. `paint`
+/// draws the row's content into its rect.
+pub fn list_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    id: egui::Id,
+    paint: impl FnOnce(&mut Ui, Rect),
+) -> egui::Response {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, LIST_ROW_HEIGHT), Sense::hover());
+    let response = ui.interact(rect, id, Sense::hover());
+    if response.hovered() {
+        highlight_card(
+            ui,
+            palette,
+            rect.shrink2(vec2(1.0, 0.0)),
+            palette.surface_hover,
+        );
+    }
+    paint(ui, rect);
+    response
+}
+
+/// Round 60 px send button in the text colour with a dark arrow pointing
+/// right (WDS poll footer, `enquete-wds.md` §2). The arrow is drawn here, a
+/// notched arrowhead, not taken from any icon set.
+pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(60.0), Sense::click());
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, 30.0);
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tooltip));
+    let enabled = ui.is_enabled();
+    let fill = if !enabled {
+        palette.text.gamma_multiply(0.5)
+    } else if response.hovered() {
+        palette.text.lerp_to_gamma(palette.panel, 0.12)
+    } else {
+        palette.text
+    };
+    let painter = ui.painter();
+    painter.circle_filled(rect.center(), 30.0, fill);
+    // Arrowhead 18 px long, 18 px tall, its notch 4 px in from the back,
+    // nudged 1 px right so it sits optically centred.
+    let c = rect.center() + vec2(1.0, 0.0);
+    let ink = Color32::from_rgb(0x0A, 0x0A, 0x0A);
+    let back_top = c + vec2(-8.0, -9.0);
+    let back_bottom = c + vec2(-8.0, 9.0);
+    let tip = c + vec2(10.0, 0.0);
+    let notch = c + vec2(-4.0, 0.0);
+    for points in [vec![back_top, tip, notch], vec![notch, tip, back_bottom]] {
+        painter.add(egui::Shape::convex_polygon(points, ink, Stroke::NONE));
+    }
+    response.on_hover_text(tooltip)
+}
+
 /// Full-width outlined pill with an accent icon and label: the reference's
 /// secondary action under a form (40 px tall, 1 px outline, 14 px semibold).
 pub fn secondary_pill(

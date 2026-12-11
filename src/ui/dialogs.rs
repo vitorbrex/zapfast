@@ -16,16 +16,51 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let palette = app.palette;
+    // WDS poll composer: the panel colour, 20 px sides and a footer band
+    // that runs to the bottom edge (`enquete-wds.md` §2).
+    let showcase_poll = palette.showcase_dark() && matches!(dialog, Dialog::CreatePoll(_));
+    // WDS poll details: the panel colour, its rows run edge to edge
+    // (`enquete-wds.md` §3).
+    let showcase_results = palette.showcase_dark() && matches!(dialog, Dialog::PollResults { .. });
     let frame = Frame::new()
-        .fill(palette.overlay)
-        .stroke(Stroke::new(1.0, palette.outline))
-        .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-        .inner_margin(Margin::same(if matches!(dialog, Dialog::Forward { .. }) {
-            12
+        .fill(if showcase_poll || showcase_results {
+            palette.panel
         } else {
-            22
-        }))
-        .shadow(palette.modal_shadow());
+            palette.overlay
+        })
+        .stroke(if showcase_poll || showcase_results {
+            Stroke::NONE
+        } else {
+            Stroke::new(1.0, palette.outline)
+        })
+        .corner_radius(CornerRadius::same(theme::RADIUS + 4))
+        .inner_margin(if showcase_poll {
+            let side = super::polls::SHOWCASE_CREATE_MARGIN as i8;
+            Margin {
+                left: side,
+                right: side,
+                top: 16,
+                bottom: 0,
+            }
+        } else if showcase_results {
+            Margin {
+                left: 1,
+                right: 1,
+                top: 16,
+                bottom: 12,
+            }
+        } else {
+            Margin::same(if matches!(dialog, Dialog::Forward { .. }) {
+                12
+            } else {
+                22
+            })
+        })
+        .shadow(if showcase_poll || showcase_results {
+            egui::epaint::Shadow::NONE
+        } else {
+            palette.modal_shadow()
+        });
     let response = egui::Modal::new(modal_id())
         .frame(frame)
         .backdrop_color(palette.shadow)
@@ -67,7 +102,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         .clamp(420.0, 760.0)
                         .min((width - 48.0).max(1.0))
                 }
+                Dialog::CreatePoll(_) if showcase_poll => {
+                    super::polls::SHOWCASE_CREATE_WIDTH - 2.0 * super::polls::SHOWCASE_CREATE_MARGIN
+                }
                 Dialog::CreatePoll(_) => 420.0,
+                Dialog::PollResults { .. } if showcase_results => {
+                    super::polls::SHOWCASE_RESULTS_WIDTH
+                        .min((ui.ctx().content_rect().width() - 64.0).max(180.0))
+                }
                 Dialog::SendLocation(_) => 420.0,
                 Dialog::PollResults { .. }
                 | Dialog::InteractiveList { .. }

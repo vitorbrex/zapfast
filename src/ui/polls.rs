@@ -9,6 +9,10 @@ use egui::{Align, Layout, Sense, Stroke, pos2, vec2};
 pub fn create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
+    if palette.showcase_dark() {
+        showcase_create(app, ui, chat);
+        return;
+    }
     ui.horizontal(|ui| {
         theme::icon(ui, Icon::ListChecks, 20.0, palette.accent);
         theme::text(
@@ -176,6 +180,201 @@ pub fn create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     });
 }
 
+/// Side margin of the WDS poll composer; [`super::dialogs`] sets it as the
+/// frame's inner margin.
+pub const SHOWCASE_CREATE_MARGIN: f32 = 20.0;
+/// Width of the WDS poll composer, margins included.
+pub const SHOWCASE_CREATE_WIDTH: f32 = 436.0;
+
+/// The poll draft as it is sent: the empty field kept at the end for the
+/// next answer is not an answer.
+fn showcase_draft(draft: &crate::model::PollDraft) -> crate::model::PollDraft {
+    let mut draft = draft.clone();
+    while draft.options.len() > 2 && draft.options.last().is_some_and(|o| o.trim().is_empty()) {
+        draft.options.pop();
+    }
+    draft
+}
+
+/// WDS "Create poll" panel (`enquete-wds.md` §2): fields with a line under
+/// them, a new answer field once the last one has text, the multiple
+/// answers switch, and a round send button half over the footer band.
+fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
+        if theme::icon_button(
+            ui,
+            Icon::X,
+            20.0,
+            palette.secondary,
+            palette.text,
+            &crate::i18n::gettext(locale, "Close"),
+        )
+        .clicked()
+        {
+            app.actions.push(Action::CloseDialog);
+        }
+        theme::text(
+            ui,
+            crate::i18n::gettext(locale, "Create poll"),
+            theme::medium(15.0),
+            palette.text,
+        );
+    });
+    // Gaps measured on the reference: the header 75 px above the first
+    // section's centre, each section title 57-60 px above its first field.
+    let section = |ui: &mut egui::Ui, title: &str, below: f32| {
+        theme::text(ui, title, theme::bold(17.0), palette.text);
+        ui.add_space(below);
+    };
+    ui.add_space(54.0);
+    ui.add_enabled_ui(!app.poll_creating, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        section(ui, &crate::i18n::gettext(locale, "Question"), 35.0);
+        let format = egui::TextFormat::simple(theme::regular(15.0), palette.text);
+        let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+            crate::bidi::layout_field(ui, text.as_str(), &format)
+        };
+        let question_align = if crate::bidi::base_rtl(&app.poll_draft.question) {
+            Align::RIGHT
+        } else {
+            Align::LEFT
+        };
+        widgets::line_field(
+            ui,
+            &palette,
+            egui::TextEdit::singleline(&mut app.poll_draft.question)
+                .id_salt("poll-question")
+                .hint_text(crate::i18n::gettext(locale, "Ask a question"))
+                .char_limit(255)
+                .align(egui::Align2([question_align, egui::Align::TOP]))
+                .layouter(&mut layouter),
+            theme::regular(15.0),
+            0.0,
+            None,
+        );
+        ui.add_space(48.0);
+        section(ui, &crate::i18n::gettext(locale, "Answers"), 38.0);
+        let height = (ui.ctx().content_rect().height() - 420.0).clamp(120.0, 330.0);
+        let mut remove = None;
+        let count = app.poll_draft.options.len();
+        egui::ScrollArea::vertical()
+            .id_salt("poll-answers")
+            .max_height(height)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let answer_format = egui::TextFormat::simple(theme::regular(15.0), palette.text);
+                let mut answer_layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+                    crate::bidi::layout_field(ui, text.as_str(), &answer_format)
+                };
+                for (index, answer) in app.poll_draft.options.iter_mut().enumerate() {
+                    if index > 0 {
+                        // 83 from one field's top to the next.
+                        ui.add_space(83.0 - widgets::LINE_FIELD_HEIGHT);
+                    }
+                    let answer_align = if crate::bidi::base_rtl(answer) {
+                        Align::RIGHT
+                    } else {
+                        Align::LEFT
+                    };
+                    let removable = count > 2 && !(index + 1 == count && answer.is_empty());
+                    let mut trailing = |ui: &mut egui::Ui| {
+                        if theme::icon_button(
+                            ui,
+                            Icon::X,
+                            16.0,
+                            palette.secondary,
+                            palette.text,
+                            &crate::i18n::gettext(locale, "Remove answer"),
+                        )
+                        .clicked()
+                        {
+                            remove = Some(index);
+                        }
+                    };
+                    widgets::line_field(
+                        ui,
+                        &palette,
+                        egui::TextEdit::singleline(answer)
+                            .id_salt(("poll-answer", index))
+                            .hint_text(crate::i18n::gettext(locale, "Add answer"))
+                            .char_limit(100)
+                            .align(egui::Align2([answer_align, egui::Align::TOP]))
+                            .layouter(&mut answer_layouter),
+                        theme::regular(15.0),
+                        if removable { 28.0 } else { 0.0 },
+                        if removable { Some(&mut trailing) } else { None },
+                    );
+                }
+            });
+        if let Some(index) = remove {
+            app.poll_draft.options.remove(index);
+        }
+        if app.poll_draft.options.len() < 12
+            && app
+                .poll_draft
+                .options
+                .last()
+                .is_some_and(|last| !last.trim().is_empty())
+        {
+            app.poll_draft.options.push(String::new());
+        }
+        ui.add_space(39.0);
+        widgets::switch_row(
+            ui,
+            &palette,
+            &crate::i18n::gettext(locale, "Allow multiple answers"),
+            &mut app.poll_draft.multiple,
+        );
+    });
+    let draft = showcase_draft(&app.poll_draft);
+    let valid = draft.validated();
+    ui.add_space(8.0);
+    if let Err(error) = valid.as_ref() {
+        theme::text(ui, error.said(locale), theme::regular(12.0), palette.dim);
+    }
+    // Footer: a 74 px band across the whole panel in the neutral surface
+    // grey (the human's choice over the reference's blue), the send button
+    // 28 px below its top edge, 25 px in from the panel's right.
+    ui.add_space(30.0);
+    let (band, _) = ui.allocate_exact_size(vec2(ui.available_width(), 74.0), Sense::hover());
+    let band = band.expand2(vec2(SHOWCASE_CREATE_MARGIN, 0.0));
+    let corner = theme::RADIUS + 4;
+    ui.painter().rect_filled(
+        band,
+        egui::CornerRadius {
+            sw: corner,
+            se: corner,
+            ..Default::default()
+        },
+        palette.surface,
+    );
+    let disc = egui::Rect::from_center_size(
+        pos2(band.right() - 25.0 - 30.0, band.top() + 28.0),
+        vec2(60.0, 60.0),
+    );
+    let enabled = valid.is_ok() && !app.poll_creating && app.link.is_connected();
+    let label = if app.poll_creating {
+        crate::i18n::gettext(locale, "Sending…")
+    } else {
+        crate::i18n::gettext(locale, "Send poll")
+    };
+    let mut slot = ui.new_child(egui::UiBuilder::new().max_rect(disc));
+    slot.add_enabled_ui(enabled, |ui| {
+        if widgets::send_disc(ui, &palette, &label).clicked()
+            && let Ok(draft) = valid
+        {
+            app.actions.push(Action::CreatePoll {
+                chat: chat.into(),
+                draft,
+            });
+        }
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn ballot(
     ui: &mut egui::Ui,
@@ -195,6 +394,18 @@ pub fn ballot(
     else {
         return;
     };
+    if palette.showcase_dark() {
+        let ballot = Ballot {
+            message,
+            question,
+            options,
+            state,
+            enabled,
+            pending,
+        };
+        showcase_ballot(ui, palette, locale, &ballot, width, actions);
+        return;
+    }
     let response =
         ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(width);
@@ -372,6 +583,264 @@ pub fn ballot(
     }
 }
 
+/// A poll message and its voting state, as the showcase ballot reads it.
+struct Ballot<'a> {
+    message: &'a Message,
+    question: &'a str,
+    options: &'a [String],
+    state: &'a PollState,
+    enabled: bool,
+    pending: bool,
+}
+
+/// WDS poll bubble (`enquete-wds.md` §1). Measures are from the bubble's
+/// edge; the bubble already insets its content by 12, so they are taken
+/// from here minus 12. No hover fill: the circle is the only cue.
+const SHOWCASE_ROW: f32 = 56.0;
+const SHOWCASE_CIRCLE_X: f32 = 15.0 + 10.0 - 12.0;
+const SHOWCASE_LABEL_X: f32 = 44.0 - 12.0;
+const SHOWCASE_BAR: f32 = 8.0;
+const SHOWCASE_FACE: f32 = 16.0;
+
+fn showcase_ballot(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    locale: crate::i18n::Locale,
+    ballot: &Ballot<'_>,
+    width: f32,
+    actions: &mut Vec<Action>,
+) {
+    let Ballot {
+        message,
+        question,
+        options,
+        state,
+        enabled,
+        pending,
+    } = *ballot;
+    let fill = if message.from_me {
+        palette.bubble_out
+    } else {
+        palette.bubble_in
+    };
+    let track = palette.text.gamma_multiply(0.10);
+    let active = enabled && state.can_vote && !pending;
+    let response =
+        ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // Bubble padding is 8; the title starts 14 below the bubble top.
+            ui.add_space(6.0);
+            let title = widgets::line(
+                ui,
+                question,
+                theme::semibold(16.0),
+                palette.text,
+                width,
+                usize::MAX,
+            );
+            let (rect, _) = ui.allocate_exact_size(title.size(), Sense::hover());
+            if ui.is_rect_visible(rect) {
+                title.paint(ui, rect.min, palette.text);
+            }
+            ui.add_space(6.0);
+            let hint = if state.selectable == 1 {
+                crate::i18n::gettext(locale, "Select one answer")
+            } else {
+                crate::i18n::gettext(locale, "Select answers")
+            };
+            let (rect, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
+            if ui.is_rect_visible(rect) {
+                let icon = egui::Rect::from_min_size(
+                    pos2(rect.left(), rect.center().y - 8.0),
+                    vec2(16.0, 16.0),
+                );
+                theme::paint_icon(ui, Icon::CheckCheck, icon, 16.0, palette.secondary);
+                ui.painter().text(
+                    pos2(rect.left() + 20.0, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    hint,
+                    theme::regular(13.0),
+                    palette.secondary,
+                );
+            }
+            ui.add_space(6.0);
+            for (index, option) in options.iter().enumerate() {
+                let selected = state.selected.contains(&index);
+                let count = state.counts.get(index).copied().unwrap_or_default();
+                let faces: Vec<_> = if state.hide_voter_names {
+                    Vec::new()
+                } else {
+                    state
+                        .votes
+                        .iter()
+                        .filter(|vote| vote.choices.contains(&index))
+                        .take(3)
+                        .collect()
+                };
+                let tally = widgets::line(
+                    ui,
+                    &count.to_string(),
+                    theme::bold(15.0),
+                    palette.text,
+                    f32::INFINITY,
+                    1,
+                );
+                let faces_width = if faces.is_empty() {
+                    0.0
+                } else {
+                    SHOWCASE_FACE + (faces.len() - 1) as f32 * 10.0 + 6.0
+                };
+                let side = if count > 0 {
+                    tally.size().x + faces_width + 8.0
+                } else {
+                    0.0
+                };
+                let label = widgets::line(
+                    ui,
+                    option,
+                    theme::regular(15.0),
+                    palette.text,
+                    (width - SHOWCASE_LABEL_X - side).max(50.0),
+                    3,
+                );
+                let label_height = label.size().y.max(20.0);
+                let bar_offset = 8.0 + (label_height + 2.0).max(20.0);
+                let (rect, response) = ui.allocate_exact_size(
+                    vec2(width, SHOWCASE_ROW.max(bar_offset + SHOWCASE_BAR + 12.0)),
+                    if active {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    },
+                );
+                if ui.is_rect_visible(rect) {
+                    let label_top = rect.top() + 8.0;
+                    let middle = label_top + 10.0;
+                    let center = pos2(rect.left() + SHOWCASE_CIRCLE_X, middle);
+                    if selected {
+                        ui.painter().circle_filled(center, 10.0, palette.text);
+                        theme::paint_icon(
+                            ui,
+                            Icon::Check,
+                            egui::Rect::from_center_size(center, vec2(14.0, 14.0)),
+                            14.0,
+                            fill,
+                        );
+                    } else {
+                        ui.painter().circle_stroke(
+                            center,
+                            9.0,
+                            Stroke::new(2.0, palette.secondary),
+                        );
+                    }
+                    label.paint(
+                        ui,
+                        pos2(rect.left() + SHOWCASE_LABEL_X, label_top),
+                        palette.text,
+                    );
+                    if count > 0 {
+                        let right = rect.right();
+                        ui.painter().galley(
+                            pos2(right - tally.size().x, middle - tally.size().y / 2.0),
+                            tally.galley.clone(),
+                            palette.text,
+                        );
+                        let mut x = right - tally.size().x - 6.0 - SHOWCASE_FACE;
+                        for vote in faces.iter().rev() {
+                            let face = egui::Rect::from_min_size(
+                                pos2(x, middle - SHOWCASE_FACE / 2.0),
+                                vec2(SHOWCASE_FACE, SHOWCASE_FACE),
+                            );
+                            ui.painter().circle_filled(
+                                face.center(),
+                                SHOWCASE_FACE / 2.0 + 1.0,
+                                fill,
+                            );
+                            widgets::paint_avatar(ui, palette, face, &vote.name, &vote.id, None);
+                            x -= 10.0;
+                        }
+                    }
+                    let track_rect = egui::Rect::from_min_max(
+                        pos2(rect.left() + SHOWCASE_LABEL_X, rect.top() + bar_offset),
+                        pos2(rect.right(), rect.top() + bar_offset + SHOWCASE_BAR),
+                    );
+                    ui.painter()
+                        .rect_filled(track_rect, SHOWCASE_BAR / 2.0, track);
+                    if state.voters > 0 && count > 0 {
+                        let fraction = (count as f32 / state.voters as f32).min(1.0);
+                        let bar = egui::Rect::from_min_size(
+                            track_rect.min,
+                            vec2(
+                                (track_rect.width() * fraction).max(SHOWCASE_BAR),
+                                SHOWCASE_BAR,
+                            ),
+                        );
+                        ui.painter()
+                            .rect_filled(bar, SHOWCASE_BAR / 2.0, palette.text);
+                    }
+                }
+                ui.ctx().data_mut(|data| {
+                    data.insert_temp(
+                        super::conversation::bubble_id(&message.chat, &message.id)
+                            .with(("poll-option", index)),
+                        rect,
+                    )
+                });
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::CheckBox, active, selected, option)
+                });
+                if active
+                    && response
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    && let Some(choices) = selection_after_click(state, index)
+                {
+                    actions.push(Action::VotePoll {
+                        chat: message.chat.clone(),
+                        message: message.id.clone(),
+                        choices,
+                    });
+                }
+            }
+            let status = if pending {
+                Some(crate::i18n::gettext(locale, "Sending vote…"))
+            } else if state.refresh_failed {
+                Some(crate::i18n::gettext(
+                    locale,
+                    "Waiting for your phone · earlier votes may be missing",
+                ))
+            } else if state.refreshing && !state.history_complete {
+                Some(crate::i18n::gettext(
+                    locale,
+                    "Loading earlier votes from your phone…",
+                ))
+            } else if !state.can_vote {
+                Some(crate::i18n::gettext(
+                    locale,
+                    "Voting key unavailable · use your phone",
+                ))
+            } else if !enabled {
+                Some(crate::i18n::gettext(locale, "Reconnect to vote"))
+            } else {
+                None
+            };
+            if let Some(status) = status {
+                widgets::rich_text(ui, &status, theme::regular(11.0), palette.dim);
+            }
+        });
+    if enabled
+        && state.refresh_needed
+        && !state.refreshing
+        && ui.is_rect_visible(response.response.rect)
+    {
+        actions.push(Action::RefreshPoll {
+            chat: message.chat.clone(),
+            message: message.id.clone(),
+        });
+    }
+}
+
 /// The message timestamp stays above this full-width action, like interactive cards.
 pub fn results_button(
     ui: &mut egui::Ui,
@@ -385,9 +854,17 @@ pub fn results_button(
         return;
     };
     let enabled = state.voters > 0;
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 39.0), Sense::hover());
-    let rect = rect.expand2(vec2(10.0, 0.0));
-    let rect = egui::Rect::from_min_max(rect.min, rect.max + vec2(0.0, 5.0));
+    // WDS: a 37 high footer across the whole bubble, under a 1 px rule in
+    // the track colour (`enquete-wds.md` §1).
+    let showcase = palette.showcase_dark();
+    let (height, inset, below) = if showcase {
+        (29.0, 12.0, 8.0)
+    } else {
+        (39.0, 10.0, 5.0)
+    };
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let rect = rect.expand2(vec2(inset, 0.0));
+    let rect = egui::Rect::from_min_max(rect.min, rect.max + vec2(0.0, below));
     let response = ui.interact(
         rect,
         super::conversation::bubble_id(&message.chat, &message.id).with("poll-results"),
@@ -418,21 +895,28 @@ pub fn results_button(
             palette.text.gamma_multiply(0.04),
         );
     }
-    ui.painter().hline(
-        rect.x_range(),
-        rect.top(),
-        Stroke::new(1.0, palette.secondary.gamma_multiply(0.2)),
-    );
+    let (rule, font, ink) = if showcase {
+        (
+            palette.text.gamma_multiply(0.10),
+            theme::medium(14.0),
+            // WDS `poll-show-votes`.
+            egui::Color32::from_rgb(0x21, 0xc0, 0x63),
+        )
+    } else {
+        (
+            palette.secondary.gamma_multiply(0.2),
+            theme::medium(13.5),
+            palette.link,
+        )
+    };
+    ui.painter()
+        .hline(rect.x_range(), rect.top(), Stroke::new(1.0, rule));
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
         crate::i18n::gettext(locale, "Show votes"),
-        theme::medium(13.5),
-        if enabled {
-            palette.link
-        } else {
-            palette.secondary
-        },
+        font,
+        if enabled { ink } else { palette.secondary },
     );
     theme::reveal_focus(&response);
     if enabled
@@ -450,6 +934,10 @@ pub fn results_button(
 pub fn results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
     let palette = app.palette;
     let locale = app.locale;
+    if palette.showcase_dark() {
+        showcase_results(app, ui, chat, id);
+        return;
+    }
     ui.horizontal(|ui| {
         theme::text(
             ui,
@@ -583,6 +1071,218 @@ pub fn results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
                     );
                 }
             }
+        });
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(
+            super::conversation::bubble_id(chat, id).with("poll-results-viewport"),
+            area.inner_rect,
+        )
+    });
+}
+
+/// Width of the WDS poll details panel (`enquete-wds.md` §3).
+pub const SHOWCASE_RESULTS_WIDTH: f32 = 566.0;
+
+/// Side inset of the poll details' text; its voter rows run edge to edge.
+const SHOWCASE_RESULTS_INSET: f32 = 20.0;
+
+/// The WDS poll details (`enquete-wds.md` §3): close and title on top, the
+/// question at 20 px, each answer with its vote pill (a star on the
+/// leading one), then a 68 px row per voter with the list's hover card.
+fn showcase_results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let inset = SHOWCASE_RESULTS_INSET;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.horizontal(|ui| {
+        ui.add_space(inset - 4.0);
+        if theme::icon_button(
+            ui,
+            Icon::X,
+            20.0,
+            palette.text.gamma_multiply(0.8),
+            palette.text,
+            &crate::i18n::gettext(locale, "Close"),
+        )
+        .clicked()
+        {
+            app.actions.push(Action::CloseDialog);
+        }
+        ui.add_space(12.0);
+        theme::text(
+            ui,
+            crate::i18n::gettext(locale, "Poll results"),
+            theme::medium(15.0),
+            palette.text,
+        );
+    });
+    let padded = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(inset as i8, 0))
+            .show(ui, |ui| add(ui));
+    };
+    let Some(message) = app
+        .conversations
+        .get(chat)
+        .and_then(|c| c.message(id))
+        .cloned()
+    else {
+        ui.add_space(20.0);
+        padded(ui, &mut |ui| {
+            widgets::rich_text(
+                ui,
+                &crate::i18n::gettext(locale, "This poll is no longer available."),
+                theme::regular(15.0),
+                palette.secondary,
+            );
+        });
+        return;
+    };
+    let Content::Poll {
+        question,
+        options,
+        state,
+    } = &message.content
+    else {
+        return;
+    };
+    ui.add_space(24.0);
+    padded(ui, &mut |ui| {
+        widgets::rich_text(ui, question, theme::regular(20.0), palette.text);
+        if !state.history_complete {
+            ui.add_space(6.0);
+            widgets::rich_text(
+                ui,
+                &crate::i18n::gettext(
+                    locale,
+                    "Earlier votes may still be missing. Results update as they arrive.",
+                ),
+                theme::regular(13.0),
+                palette.secondary,
+            );
+        }
+    });
+    ui.add_space(8.0);
+    let leading = state.counts.iter().copied().max().unwrap_or(0);
+    let height = widgets::dialog_scroll_height(ui);
+    let area = egui::ScrollArea::vertical()
+        .id_salt(("poll-results", chat, id))
+        .max_height(height)
+        .min_scrolled_height(height)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (index, option) in options.iter().enumerate() {
+                ui.add_space(16.0);
+                let count = state.counts.get(index).copied().unwrap_or(0);
+                let pill = crate::i18n::ngettext(locale, "{} vote", "{} votes", count as u32)
+                    .replace("{}", &count.to_string());
+                let star = leading > 0 && count == leading;
+                let width = ui.available_width();
+                let text_width = (width - 2.0 * inset - 110.0).max(1.0);
+                let label = widgets::line(
+                    ui,
+                    option,
+                    theme::regular(16.0),
+                    palette.text,
+                    text_width,
+                    usize::MAX,
+                );
+                let row_height = label.size().y.max(28.0);
+                let (heading, _) = ui.allocate_exact_size(vec2(width, row_height), Sense::hover());
+                label.paint(
+                    ui,
+                    pos2(
+                        heading.left() + inset,
+                        heading.center().y - label.size().y / 2.0,
+                    ),
+                    palette.text,
+                );
+                widgets::vote_pill(
+                    ui,
+                    &palette,
+                    heading.right() - inset,
+                    heading.center().y,
+                    &pill,
+                    star,
+                );
+                ui.ctx().data_mut(|data| {
+                    data.insert_temp(
+                        super::conversation::bubble_id(chat, id)
+                            .with(("poll-result-option", index)),
+                        heading,
+                    )
+                });
+                ui.add_space(8.0);
+                let voters: Vec<_> = state
+                    .votes
+                    .iter()
+                    .filter(|vote| vote.choices.contains(&index))
+                    .collect();
+                for voter in &voters {
+                    let picture = app.avatar(&voter.id);
+                    widgets::list_row(
+                        ui,
+                        &palette,
+                        super::conversation::bubble_id(chat, id).with((
+                            "poll-voter",
+                            index,
+                            &voter.id,
+                        )),
+                        |ui, row| {
+                            let photo = egui::Rect::from_center_size(
+                                pos2(row.left() + inset + 20.0, row.center().y),
+                                vec2(40.0, 40.0),
+                            );
+                            widgets::paint_avatar(
+                                ui,
+                                &palette,
+                                photo,
+                                &voter.name,
+                                &voter.id,
+                                picture.as_deref(),
+                            );
+                            let left = photo.right() + 15.0;
+                            let width = (row.right() - inset - left).max(1.0);
+                            let name = widgets::line(
+                                ui,
+                                &voter.name,
+                                theme::regular(16.0),
+                                palette.text,
+                                width,
+                                1,
+                            );
+                            let stamp = ui.painter().layout_no_wrap(
+                                crate::util::moment_stamp(locale, voter.timestamp),
+                                theme::regular(15.0),
+                                palette.text.gamma_multiply(0.6),
+                            );
+                            let total = name.size().y + 2.0 + stamp.size().y;
+                            let top = row.center().y - total / 2.0;
+                            name.paint(ui, pos2(left, top), palette.text);
+                            ui.painter().galley(
+                                pos2(left, top + name.size().y + 2.0),
+                                stamp,
+                                palette.text,
+                            );
+                        },
+                    );
+                }
+                if !state.hide_voter_names && voters.len() < count {
+                    padded(ui, &mut |ui| {
+                        theme::text(
+                            ui,
+                            crate::i18n::gettext(
+                                locale,
+                                "Participant details are not available yet",
+                            ),
+                            theme::regular(13.0),
+                            palette.secondary,
+                        );
+                    });
+                }
+            }
+            ui.add_space(8.0);
         });
     ui.ctx().data_mut(|data| {
         data.insert_temp(
