@@ -651,7 +651,7 @@ pub fn submenu<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Option<egui::InnerResponse<R>> {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, MENU_ROW_HEIGHT), Sense::click());
     theme::reveal_focus(&response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     note_menu_row(ui, response.id, label);
@@ -661,8 +661,11 @@ pub fn submenu<R>(
     );
     if ui.is_rect_visible(rect) {
         if response.hovered() || open {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(6), palette.surface_hover);
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(MENU_ROW_RADIUS),
+                palette.surface_hover,
+            );
         }
         let icon_rect =
             Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(16.0));
@@ -757,7 +760,7 @@ pub fn menu_item_focusable(
     // A disabled row still takes the click, so it does not reach a widget
     // under the menu; `Sense::CLICK` is not focusable, so Tab skips it.
     let (rect, response) = ui.allocate_exact_size(
-        vec2(width, 28.0),
+        vec2(width, MENU_ROW_HEIGHT),
         if focusable {
             Sense::click()
         } else {
@@ -773,8 +776,11 @@ pub fn menu_item_focusable(
     }
     if ui.is_rect_visible(rect) {
         if response.hovered() && enabled {
-            ui.painter()
-                .rect_filled(rect, CornerRadius::same(6), palette.surface_hover);
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(MENU_ROW_RADIUS),
+                palette.surface_hover,
+            );
         }
         let color = if enabled { palette.text } else { palette.dim };
         let mut x = rect.left() + 10.0;
@@ -1002,12 +1008,19 @@ fn next_with_letter(letters: &[Option<char>], from: Option<usize>, typed: char) 
         .find(|&index| letters[index] == Some(typed))
 }
 
+/// A popup menu's corner, rounder than a card's, as menus float.
+const MENU_RADIUS: u8 = 16;
+/// A menu row's height: room to aim at, as WhatsApp Web's rows give.
+const MENU_ROW_HEIGHT: f32 = 36.0;
+/// The hovered row's corner, nested inside [`MENU_RADIUS`].
+const MENU_ROW_RADIUS: u8 = 10;
+
 pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
     ui.painter().hline(
         rect.x_range().shrink(6.0),
         rect.center().y,
-        Stroke::new(1.0, palette.outline),
+        palette.glass_edge(),
     );
 }
 
@@ -1024,12 +1037,11 @@ pub fn raised<R>(
     paint::raised(ui, frame.shadow(palette.bubble_shadow()), edge, add)
 }
 
-/// Shared popup-menu frame.
+/// Shared popup-menu frame, lifted by its shadow alone, without an edge.
 pub fn menu_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(palette.overlay)
-        .stroke(Stroke::new(1.0, palette.outline))
-        .corner_radius(CornerRadius::same(theme::RADIUS))
+        .corner_radius(CornerRadius::same(MENU_RADIUS))
         .inner_margin(egui::Margin::same(6))
         .shadow(palette.float_shadow())
 }
@@ -1082,7 +1094,7 @@ pub fn search_field(
     hint: &str,
     width: f32,
 ) -> egui::Response {
-    let height = 34.0;
+    let height = 40.0;
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let has_focus = ui.memory(|memory| memory.has_focus(id));
     // Over a vibrant window's material, a tint that lets it show through.
@@ -1094,7 +1106,7 @@ pub fn search_field(
     };
     ui.painter().rect_filled(rect, height / 2.0, fill);
     let icon_rect =
-        Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(16.0));
+        Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(16.0));
     Icon::Search
         .image(palette.secondary, 16.0)
         .paint_at(ui, icon_rect);
@@ -1110,7 +1122,7 @@ pub fn search_field(
     let middle = paint::cap_middle(ui.ctx(), &probe);
     let top = fastframe_text::snap_to_pixels(rect.center().y - middle, ui.ctx().pixels_per_point());
     let field_rect = Rect::from_min_max(
-        pos2(rect.left() + 34.0, top),
+        pos2(rect.left() + 40.0, top),
         pos2(rect.right() - 30.0, top + line_height),
     );
     // The editor is one line tall now; the rest of the pill still focuses
@@ -1732,6 +1744,9 @@ pub fn unread_chip(
     chip
 }
 
+/// A filter chip's inner margin on each side, as WhatsApp Web's chips have.
+const CHIP_PAD: f32 = 12.0;
+
 /// The pill both chips above are drawn with, led by a coloured dot when a
 /// filter has one. It only draws: each chip says what a screen reader reads.
 fn dotted_chip(
@@ -1755,7 +1770,8 @@ fn dotted_chip(
     let dot_width = if dot.is_some() { 8.0 + gap } else { 0.0 };
     let width =
         dot_width + text.size().x + number.as_ref().map_or(0.0, |number| gap + number.size().x);
-    let (rect, response) = ui.allocate_exact_size(vec2(width + 18.0, 28.0), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width + 2.0 * CHIP_PAD, 32.0), Sense::click());
     theme::reveal_focus(&response);
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     if ui.is_rect_visible(rect) {
@@ -1783,11 +1799,14 @@ fn dotted_chip(
             );
         }
         if let Some(dot) = dot {
-            ui.painter()
-                .circle_filled(pos2(rect.left() + 13.0, rect.center().y), 4.0, dot);
+            ui.painter().circle_filled(
+                pos2(rect.left() + CHIP_PAD + 4.0, rect.center().y),
+                4.0,
+                dot,
+            );
         }
         let mut pos = pos2(
-            rect.left() + 9.0 + dot_width,
+            rect.left() + CHIP_PAD + dot_width,
             rect.center().y - text.size().y / 2.0,
         );
         let advance = text.size().x + gap;

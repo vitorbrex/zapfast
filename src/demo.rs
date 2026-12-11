@@ -12864,7 +12864,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.attach(&ctx);
         let shapes = (0..3)
-            .map(|_| frame_sized(&mut app, &ctx, 780.0, Vec::new()))
+            .map(|_| frame_sized(&mut app, &ctx, 820.0, Vec::new()))
             .last()
             .unwrap();
         let mut drawn = Vec::new();
@@ -29627,7 +29627,7 @@ mod rail_tests {
         let (all, missed) = (chip(&ctx, CallFilter::All), chip(&ctx, CallFilter::Missed));
         let search = stop_rect(&ctx, Stop::Search).expect("the search field");
         assert!(all.top() >= search.bottom() && all.right() <= missed.left());
-        assert_eq!(all.height(), 28.0, "the chat list's chip");
+        assert_eq!(all.height(), 32.0, "the chat list's chip");
         assert_eq!(stop_rect(&ctx, Stop::All), Some(all));
         assert_eq!(stop_rect(&ctx, Stop::Missed), Some(missed));
         let rows: Vec<(Message, bool)> = calls::rows(&app.call_log)
