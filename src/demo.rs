@@ -2336,6 +2336,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 });
             }
             "chat-header-menu" => app.open_header_menu = app.open_chat.clone(),
+            "list-menu" => app.open_list_header_menu = true,
             "interactive-actions" => interactive_actions_sample(app),
             "interactive-list" => interactive_list_sample(app),
             "interactive-list-dialog" => {
@@ -2904,6 +2905,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.scroll_to_bottom = true;
             }
             "settings" => app.page = Page::Settings,
+            choice if choice.starts_with("settings-category=") => {
+                use crate::ui::settings_list::Category;
+                app.page = Page::Settings;
+                let name = &choice["settings-category=".len()..];
+                app.settings_category = Category::ALL
+                    .into_iter()
+                    .find(|category| format!("{category:?}").eq_ignore_ascii_case(name));
+            }
             choice if choice.starts_with("settings-search=") => {
                 app.page = Page::Settings;
                 app.settings_search = choice["settings-search=".len()..].to_owned();

@@ -356,7 +356,10 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
         palette.text,
     );
     painter.galley(
-        pos2(card.center().x - body.size().x / 2.0, y + title_height + 4.0),
+        pos2(
+            card.center().x - body.size().x / 2.0,
+            y + title_height + 4.0,
+        ),
         body,
         palette.secondary,
     );

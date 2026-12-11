@@ -31,6 +31,7 @@ pub mod picker;
 pub mod polls;
 pub mod rail;
 pub mod settings;
+pub mod settings_list;
 pub mod update;
 pub mod updates;
 mod viewfinder;
@@ -169,7 +170,10 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     // too little room for it and the conversation, the list and the rail
     // step aside while the panel is open. The Calls tab's history needs the
     // full list pane: only the chats collapse into the rail's avatars.
+    // The showcase's Settings list their categories in the list's column.
+    let settings_list = app.page == Page::Settings && settings_list::applies(app, ui.ctx());
     let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
+        || settings_list
         || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
     let mut list_width = chats::compact_width(ui.ctx());
     if full_list {
@@ -182,7 +186,9 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     }
     if !narrow(ui.ctx()) && !crowded {
         rail::show(app, ui, !full_list);
-        if full_list {
+        if settings_list {
+            settings_list::show(app, ui);
+        } else if full_list {
             chats::show(app, ui);
         }
     }

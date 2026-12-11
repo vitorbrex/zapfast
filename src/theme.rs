@@ -249,12 +249,6 @@ impl Palette {
         }
     }
 
-    /// The navigation rail's background: the chat list's, one shade darker,
-    /// so the two read as separate columns without a line between them. A
-    /// translucent sidebar darkens the same way, with a little more of it
-    /// opaque.
-    /// Whether this is one of the showcase themes measured from the
-    /// reference (the `vitrine` branch replaces Light and Dark).
     /// The brand green of badges, unread counts and typing: the
     /// showcase keeps it apart from its neutral accent; other themes use
     /// their accent.
@@ -268,10 +262,66 @@ impl Palette {
         }
     }
 
+    /// Whether this is one of the showcase themes measured from the
+    /// reference (the `vitrine` branch replaces Light and Dark).
     pub fn showcase(&self) -> bool {
         *self == Self::dark() || *self == Self::light()
     }
 
+    /// A menu row's hover and the line between menu groups: on the dark
+    /// showcase, white at 10 % over the menu's fill.
+    pub fn menu_hover(&self) -> Color32 {
+        if *self == Self::dark() {
+            Color32::from_rgb(0x34, 0x36, 0x36)
+        } else {
+            self.surface_hover
+        }
+    }
+
+    /// A hovered or open row's card: on the dark showcase, white at 10 %
+    /// over whatever lies under it (WDS `surface-highlight`).
+    pub fn highlight(&self) -> Color32 {
+        if *self == Self::dark() {
+            Color32::from_white_alpha(26)
+        } else {
+            self.surface_hover
+        }
+    }
+
+    /// A row's card while the pointer presses it: on the dark showcase,
+    /// white at 20 % (WDS `surface-pressed`).
+    pub fn pressed(&self) -> Color32 {
+        if *self == Self::dark() {
+            Color32::from_white_alpha(51)
+        } else {
+            self.surface_active
+        }
+    }
+
+    /// Secondary text and icons: on the dark showcase, white at 60 % over
+    /// whatever lies under it (WDS `content-deemphasized`).
+    pub fn deemphasized(&self) -> Color32 {
+        if *self == Self::dark() {
+            Color32::from_white_alpha(153)
+        } else {
+            self.dim
+        }
+    }
+
+    /// The hairline between the rail, the list and the conversation: on the
+    /// dark showcase, the same white at 10 % as the menu's lines.
+    pub fn pane_edge(&self) -> Color32 {
+        if *self == Self::dark() {
+            Color32::from_rgb(0x34, 0x36, 0x36)
+        } else {
+            self.outline
+        }
+    }
+
+    /// The navigation rail's background: the chat list's, one shade darker,
+    /// so the two read as separate columns without a line between them. A
+    /// translucent sidebar darkens the same way, with a little more of it
+    /// opaque.
     pub fn rail(&self) -> Color32 {
         // The showcase's rail is the navigation bar's own tone.
         if *self == Self::dark() || *self == Self::light() {
@@ -967,6 +1017,7 @@ fastframe_icons::icons! {
         ListChecks => "list-checks",
         CircleAlert => lucide "circle-alert",
         CircleCheck => lucide "circle-check",
+        CircleHelp => "circle-help",
         CircleDashed => "circle-dashed",
         CircleX => lucide "circle-x",
         Clock => lucide "clock",
@@ -975,6 +1026,7 @@ fastframe_icons::icons! {
         Download => "download",
         Timer => "timer",
         Ellipsis => lucide "ellipsis",
+        EllipsisVertical => "ellipsis-vertical",
         Eraser => "eraser",
         ExternalLink => lucide "external-link",
         Eye => lucide "eye",
@@ -987,6 +1039,8 @@ fastframe_icons::icons! {
         Inbox => "inbox",
         Info => lucide "info",
         Keyboard => "keyboard",
+        Key => "key",
+        Lightbulb => "lightbulb",
         Link => "link",
         Lock => lucide "lock",
         LockOpen => "lock-open",

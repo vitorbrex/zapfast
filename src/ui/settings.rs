@@ -213,6 +213,10 @@ impl Section {
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     super::banner(app, ui);
+    if super::settings_list::applies(app, ui.ctx()) {
+        showcase_page(app, ui);
+        return;
+    }
     let palette = app.palette;
     let locale = app.locale;
     // The caption buttons ZapFast draws, beside the column's title row when
@@ -297,6 +301,74 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// The showcase's pane beside the settings list: the placeholder until a
+/// category is picked, that category's page, or, while the search has
+/// text, every setting it finds.
+fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
+    use super::settings_list::Category;
+    let palette = app.palette;
+    let locale = app.locale;
+    let searching = !app.settings_search.trim().is_empty();
+    let category = match app.settings_category {
+        Some(category) => category,
+        None if searching => Category::Account,
+        None => {
+            super::settings_list::placeholder(app, ui);
+            return;
+        }
+    };
+    // The index of each category's card in `sections`.
+    let index = match category {
+        Category::Appearance => 0,
+        Category::Chats => 1,
+        Category::Notifications => 2,
+        Category::Privacy => 3,
+        Category::System => 4,
+        Category::Account => 5,
+        Category::Storage => 6,
+        Category::Shortcuts | Category::Help => 7,
+    };
+    egui::ScrollArea::vertical()
+        .id_salt("settings")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let full = ui.available_width();
+            let width = (full - 2.0 * SIDE_MARGIN).clamp(0.0, COLUMN_WIDTH);
+            let column = Rect::from_min_size(
+                ui.cursor().min + vec2((full - width) / 2.0, TOP_MARGIN),
+                vec2(width, ui.available_height()),
+            );
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(column_id(), column.x_range()));
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(column)
+                    .layout(Layout::top_down(Align::Min)),
+                |ui| {
+                    ui.set_width(width);
+                    let filter = Filter::new(&app.settings_search);
+                    let mut found = false;
+                    for (at, section) in sections(app).into_iter().enumerate() {
+                        if searching || at == index {
+                            found |= section.show(ui, app, &filter);
+                        }
+                    }
+                    if !found {
+                        ui.add_space(24.0);
+                        theme::paragraph(
+                            ui,
+                            crate::i18n::gettext(locale, "No settings match “{query}”.")
+                                .replace("{query}", app.settings_search.trim()),
+                            theme::regular(14.0),
+                            palette.secondary,
+                        );
+                    }
+                },
+            );
+            ui.add_space(TOP_MARGIN);
+        });
+}
+
 /// Widest the settings column grows.
 const COLUMN_WIDTH: f32 = 640.0;
 /// Least space beside the settings column.
@@ -313,7 +385,7 @@ pub fn column_id() -> egui::Id {
 }
 
 /// The search field above the settings. Ctrl+F focuses it.
-fn search(app: &mut App, ui: &mut egui::Ui) {
+pub(super) fn search(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let mut text = app.settings_search.clone();
     let response = widgets::search_field(

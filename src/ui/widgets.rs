@@ -782,32 +782,42 @@ pub fn menu_item_focusable(
         note_menu_row(ui, response.id, label);
     }
     if ui.is_rect_visible(rect) {
+        // The showcase's rows, measured: an 18 px icon in the label's
+        // colour 11 px in, the 14 px label 40 px in.
+        let showcase = palette.showcase();
         if response.hovered() && enabled {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(MENU_ROW_RADIUS),
-                palette.surface_hover,
+                palette.menu_hover(),
             );
         }
         let color = if enabled { palette.text } else { palette.dim };
-        let mut x = rect.left() + 10.0;
+        let (inset, size, gap, font) = if showcase {
+            (11.0, 18.0, 29.0, 14.0)
+        } else {
+            (10.0, 16.0, 26.0, 13.5)
+        };
+        let mut x = rect.left() + inset;
         if let Some(icon) = icon {
             let icon_rect =
-                Rect::from_center_size(pos2(x + 8.0, rect.center().y), Vec2::splat(16.0));
+                Rect::from_center_size(pos2(x + size / 2.0, rect.center().y), Vec2::splat(size));
             icon.image(
-                if enabled {
-                    palette.secondary
-                } else {
+                if !enabled {
                     palette.dim
+                } else if showcase {
+                    palette.text
+                } else {
+                    palette.secondary
                 },
-                16.0,
+                size,
             )
             .paint_at(ui, icon_rect);
-            x += 26.0;
+            x += gap;
         }
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.to_string(),
-            theme::regular(13.5),
+            theme::regular(font),
             color,
         );
         job.wrap = egui::text::TextWrapping {
@@ -1024,11 +1034,13 @@ const MENU_ROW_RADIUS: u8 = 12;
 
 pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
-    ui.painter().hline(
-        rect.x_range().shrink(6.0),
-        rect.center().y,
-        palette.glass_edge(),
-    );
+    let stroke = if palette.showcase() {
+        egui::Stroke::new(1.0, palette.menu_hover())
+    } else {
+        palette.glass_edge()
+    };
+    ui.painter()
+        .hline(rect.x_range().shrink(6.0), rect.center().y, stroke);
 }
 
 /// Shows `frame` raised like a message bubble: the same soft lift shadow
@@ -1049,7 +1061,7 @@ pub fn menu_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(palette.overlay)
         .corner_radius(CornerRadius::same(MENU_RADIUS))
-        .inner_margin(egui::Margin::same(6))
+        .inner_margin(egui::Margin::same(if palette.showcase() { 4 } else { 6 }))
         .shadow(palette.float_shadow())
 }
 
@@ -1291,7 +1303,12 @@ pub fn paint_vertical_gradient(ui: &Ui, rect: Rect, top: Color32, bottom: Color3
 pub fn row_highlight(ui: &Ui, palette: &Palette, rect: Rect, color: Color32) {
     // WhatsApp's row card: in from the list's left edge, clear of the
     // scroll bar on its right, a little gap between rows.
-    let card = Rect::from_min_max(rect.min + vec2(11.0, 2.0), rect.max - vec2(20.0, 2.0));
+    // The showcase's card runs 4 px in from either side, as measured.
+    let card = if palette.showcase() {
+        Rect::from_min_max(rect.min + vec2(4.0, 2.0), rect.max - vec2(4.0, 2.0))
+    } else {
+        Rect::from_min_max(rect.min + vec2(11.0, 2.0), rect.max - vec2(20.0, 2.0))
+    };
     highlight_card(ui, palette, card, color);
 }
 
@@ -1489,7 +1506,7 @@ pub fn paint_edge_beside(ui: &Ui, palette: &Palette, panel: Rect) {
             pos2(panel.right(), panel.bottom()),
         ),
         0.0,
-        palette.outline,
+        palette.pane_edge(),
     );
 }
 

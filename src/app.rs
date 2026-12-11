@@ -673,6 +673,9 @@ pub struct App {
     /// Demo/test: keep the open chat's header menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_header_menu: Option<ChatId>,
+    /// Demo/test: open the showcase chat list's menu.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_list_header_menu: bool,
     /// Demo/test: keep this group member's menu open in the info panel.
     #[cfg(any(test, feature = "demo"))]
     pub open_member_menu: Option<ChatId>,
@@ -916,6 +919,8 @@ pub struct App {
     pub focus_search: bool,
     /// What the Settings page is filtered by.
     pub settings_search: String,
+    /// The showcase's Settings category open beside its list.
+    pub settings_category: Option<crate::ui::settings_list::Category>,
     pub focus_settings_search: bool,
     pub quit_requested: bool,
     pub window_focused: bool,
@@ -1745,6 +1750,8 @@ impl App {
             #[cfg(any(test, feature = "demo"))]
             open_header_menu: None,
             #[cfg(any(test, feature = "demo"))]
+            open_list_header_menu: false,
+            #[cfg(any(test, feature = "demo"))]
             open_member_menu: None,
             #[cfg(any(test, feature = "demo"))]
             open_timer_menu: None,
@@ -1851,6 +1858,7 @@ impl App {
             focus_composer: false,
             focus_search: false,
             settings_search: String::new(),
+            settings_category: None,
             focus_settings_search: false,
             quit_requested: false,
             window_focused: false,

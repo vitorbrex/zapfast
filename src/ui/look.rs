@@ -181,12 +181,18 @@ impl Menu {
 impl MenuStyle for Menu {
     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
         if item.highlighted && item.state.enabled {
-            item.paint_highlight(self.palette.surface_hover);
+            item.paint_highlight(self.palette.menu_hover());
         }
         let secondary = if item.state.enabled {
             self.palette.secondary
         } else {
             self.palette.dim
+        };
+        // The showcase draws a menu's icons in its labels' colour.
+        let icon = if self.palette.showcase() {
+            self.ink(item)
+        } else {
+            secondary
         };
         // Icons dimmer than their labels, in the shortcut's colour, as
         // ZapFast's menus drew them before fastframe-ui; check marks keep
@@ -194,7 +200,7 @@ impl MenuStyle for Menu {
         item.paint_content(
             ui,
             MenuItemColors {
-                icon: secondary,
+                icon,
                 ..MenuItemColors::new(self.ink(item), secondary)
             },
         );

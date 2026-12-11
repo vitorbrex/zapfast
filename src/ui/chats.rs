@@ -546,7 +546,21 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 } else {
                     crate::i18n::gettext(app.locale, "Hide the chat list (Ctrl+B)")
                 };
-                if theme::icon_button(
+                if palette.showcase() {
+                    // The reference folds the list's other commands, hiding
+                    // it among them, into a menu behind a vertical ellipsis.
+                    let more = crate::i18n::gettext(app.locale, "Menu");
+                    let response = theme::icon_button(
+                        ui,
+                        Icon::EllipsisVertical,
+                        HEADER_ICON,
+                        palette.secondary,
+                        palette.text,
+                        more.as_ref(),
+                    )
+                    .tab_stop(Stop::Sidebar);
+                    list_menu(app, &response, tooltip.as_ref());
+                } else if theme::icon_button(
                     ui,
                     Icon::PanelLeft,
                     HEADER_ICON,
@@ -561,6 +575,53 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 }
             }
         }
+    }
+}
+
+/// The showcase's list menu: the app's own commands for the list, in the
+/// reference's menu (221 px wide, 36 px rows, a line before Log out).
+fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
+    let palette = app.palette;
+    let popup_id = button.id.with("menu");
+    #[cfg(any(test, feature = "demo"))]
+    if std::mem::take(&mut app.open_list_header_menu) {
+        egui::Popup::open_id(&button.ctx, popup_id);
+    }
+    let locale = app.locale;
+    let new_group = crate::i18n::gettext(locale, "New group");
+    let starred = crate::i18n::gettext(locale, "Starred messages");
+    let settings = crate::i18n::gettext(locale, "Settings");
+    let log_out = crate::i18n::gettext(locale, "Log out");
+    let mut chosen = None;
+    egui::Popup::menu(button)
+        .id(popup_id)
+        .width(213.0)
+        .frame(widgets::menu_frame(&palette))
+        .show(|ui| {
+            // Rows touch, 36 px apart, as on the reference.
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let rows = [
+                (Icon::Users, new_group.as_ref(), Action::StartNewGroup),
+                (Icon::Star, starred.as_ref(), Action::ToggleStarred),
+                (Icon::PanelLeft, hide, Action::ToggleSidebar),
+                (
+                    Icon::Settings,
+                    settings.as_ref(),
+                    Action::Open(Page::Settings),
+                ),
+            ];
+            for (icon, label, action) in rows {
+                if widgets::menu_item(ui, &palette, Some(icon), label) {
+                    chosen = Some(action);
+                }
+            }
+            widgets::menu_separator(ui, &palette);
+            if widgets::menu_item(ui, &palette, Some(Icon::LogOut), log_out.as_ref()) {
+                chosen = Some(Action::ShowDialog(Dialog::ConfirmUnlink));
+            }
+        });
+    if let Some(action) = chosen {
+        app.actions.push(action);
     }
 }
 
@@ -1933,6 +1994,8 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             },
         );
         let mut x = left;
+        // The showcase's preview line is 14 px, as on the reference.
+        let preview_size = if palette.showcase() { 14.0 } else { 13.0 };
         let typing = app.typing_in(&chat.id);
         let preview = if !typing.is_empty() {
             let recording = typing[0].2 == ChatActivity::RecordingAudio;
@@ -1950,7 +2013,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(
                 ui,
                 &who,
-                theme::medium(13.0),
+                theme::medium(preview_size),
                 palette.brand(),
                 badge_right - x,
                 1,
@@ -1961,7 +2024,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             let label = widgets::line(
                 ui,
                 &label,
-                theme::medium(13.0),
+                theme::medium(preview_size),
                 palette.accent,
                 (badge_right - x) * 0.5,
                 1,
@@ -1972,7 +2035,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(
                 ui,
                 &draft,
-                theme::regular(13.0),
+                theme::regular(preview_size),
                 preview_color,
                 (badge_right - x).max(0.0),
                 1,
@@ -2001,7 +2064,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
                 let sender = widgets::line(
                     ui,
                     &prefix,
-                    theme::regular(13.0),
+                    theme::regular(preview_size),
                     preview_color,
                     (badge_right - x) * 0.5,
                     1,
@@ -2009,6 +2072,17 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
                 let width = sender.size().x;
                 sender.paint(ui, pos2(x, line_y), preview_color);
                 x += width;
+            }
+            // The showcase marks a photo, a voice message and the like with
+            // its kind's icon before the words, as the reference does.
+            if palette.showcase()
+                && last.labelled
+                && let Some(icon) = summary_icon(&last.summary)
+            {
+                let icon_rect =
+                    Rect::from_center_size(pos2(x + 8.0, line_y + 8.0), Vec2::splat(16.0));
+                icon.image(preview_color, 16.0).paint_at(ui, icon_rect);
+                x += 20.0;
             }
             // The row runs the message's lines together, as WhatsApp and
             // Telegram do, so a short first line reads on to an ellipsis
@@ -2018,7 +2092,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             let words = widgets::line(
                 ui,
                 &text.split_whitespace().collect::<Vec<_>>().join(" "),
-                theme::regular(13.0),
+                theme::regular(preview_size),
                 preview_color,
                 (badge_right - x).max(0.0),
                 1,
@@ -2034,7 +2108,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             }
             words
         } else {
-            widgets::line(ui, "", theme::regular(13.0), preview_color, 1.0, 1)
+            widgets::line(ui, "", theme::regular(preview_size), preview_color, 1.0, 1)
         };
         preview.paint(ui, pos2(x, line_y), preview_color);
     }
@@ -2102,7 +2176,20 @@ fn paint_row_head(
     rect: Rect,
     head: &RowHead<'_>,
 ) -> RowLine {
-    if head.selected {
+    let showcase = *palette == Palette::dark();
+    if showcase {
+        // The reference lights the open row and the hovered one alike, and
+        // a press a step more.
+        if head.selected || head.hovered {
+            let pressed = head.hovered && ui.input(|input| input.pointer.primary_down());
+            let fill = if pressed {
+                palette.pressed()
+            } else {
+                palette.highlight()
+            };
+            widgets::row_highlight(ui, palette, rect, fill);
+        }
+    } else if head.selected {
         widgets::row_highlight(ui, palette, rect, palette.surface_active);
     } else if head.hovered {
         widgets::row_highlight(ui, palette, rect, palette.surface_hover);
@@ -2120,7 +2207,7 @@ fn paint_row_head(
     let stamp_color = if unread && !muted {
         palette.brand()
     } else {
-        palette.dim
+        palette.deemphasized()
     };
     let stamp = if head.last_activity > 0 {
         crate::util::chat_stamp(locale, head.last_activity)
@@ -2136,7 +2223,10 @@ fn paint_row_head(
         stamp_galley.clone(),
         stamp_color,
     );
-    let name_font = if unread {
+    let name_font = if showcase {
+        // The reference's name: regular, 17 px, unread or not.
+        theme::regular(row_layout::SHOWCASE_NAME_SIZE)
+    } else if unread {
         theme::semibold(row_layout::NAME_SIZE)
     } else {
         theme::medium(row_layout::NAME_SIZE)
@@ -2190,17 +2280,21 @@ fn paint_row_head(
         let icon_rect =
             Rect::from_center_size(pos2(badge_right - 8.0, line_y + 8.0), Vec2::splat(15.0));
         Icon::VolumeX
-            .image(palette.dim, 15.0)
+            .image(palette.deemphasized(), 15.0)
             .paint_at(ui, icon_rect);
         badge_right -= 20.0;
     }
     if head.pinned {
         let icon_rect =
             Rect::from_center_size(pos2(badge_right - 8.0, line_y + 8.0), Vec2::splat(14.0));
-        Icon::Pin.image(palette.dim, 14.0).paint_at(ui, icon_rect);
+        Icon::Pin
+            .image(palette.deemphasized(), 14.0)
+            .paint_at(ui, icon_rect);
         badge_right -= 20.0;
     }
-    let preview_color = if unread && !muted {
+    let preview_color = if showcase {
+        palette.deemphasized()
+    } else if unread && !muted {
         palette.secondary
     } else {
         palette.dim
@@ -2211,6 +2305,27 @@ fn paint_row_head(
         badge_right,
         preview_color,
     }
+}
+
+/// The icon a labelled preview starts with, by the label it opens with.
+fn summary_icon(summary: &str) -> Option<Icon> {
+    let kinds = [
+        ("Voice message", Icon::Mic),
+        ("Video message", Icon::Video),
+        ("Live location", Icon::MapPin),
+        ("Sticker", Icon::Sticker),
+        ("Photo", Icon::Camera),
+        ("Video", Icon::Video),
+        ("GIF", Icon::Video),
+        ("Audio", Icon::Music),
+        ("Document", Icon::FileText),
+        ("Location", Icon::MapPin),
+        ("Contact", Icon::User),
+    ];
+    kinds
+        .into_iter()
+        .find(|(label, _)| summary.starts_with(label))
+        .map(|(_, icon)| icon)
 }
 
 /// A chat row's avatar, centred in the row's height.
@@ -2242,6 +2357,8 @@ pub(crate) mod row_layout {
     pub const NAME_SIZE: f32 = 16.0;
     pub const LINE_SIZE: f32 = 14.0;
     pub const STAMP_SIZE: f32 = 12.0;
+    /// The showcase's name size, as measured on the reference.
+    pub const SHOWCASE_NAME_SIZE: f32 = 17.0;
 }
 
 /// The widest a chat row's full-message tooltip grows before it wraps.
