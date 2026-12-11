@@ -84,9 +84,11 @@ impl Palette {
             window: Color32::from_rgb(0x0b, 0x14, 0x1a),
             panel: Color32::from_rgb(0x11, 0x1b, 0x21),
             surface: Color32::from_rgb(0x20, 0x2c, 0x33),
-            surface_hover: Color32::from_rgb(0x2a, 0x39, 0x42),
+            // Hover and lines are white at 10%, as WhatsApp Web lays them,
+            // so one value reads on every step of the panels.
+            surface_hover: Color32::from_white_alpha(26),
             surface_active: Color32::from_rgb(0x35, 0x44, 0x4d),
-            outline: Color32::from_rgb(0x22, 0x2d, 0x34),
+            outline: Color32::from_white_alpha(26),
             text: Color32::from_rgb(0xe9, 0xed, 0xef),
             // Secondary and dim text reach WCAG AA (4.5:1) on the window,
             // panel, surface, and menu colours.
@@ -180,9 +182,10 @@ impl Palette {
             window: Color32::from_rgb(0xf0, 0xf2, 0xf5),
             panel: Color32::from_rgb(0xff, 0xff, 0xff),
             surface: Color32::from_rgb(0xf0, 0xf2, 0xf5),
-            surface_hover: Color32::from_rgb(0xe6, 0xe9, 0xec),
+            // A warm grey at 15% on hover, as WhatsApp Web lays it.
+            surface_hover: Color32::from_rgba_unmultiplied(0xc2, 0xbd, 0xb8, 38),
             surface_active: Color32::from_rgb(0xd9, 0xdd, 0xe1),
-            outline: Color32::from_rgb(0xe9, 0xed, 0xef),
+            outline: Color32::from_black_alpha(20),
             text: Color32::from_rgb(0x11, 0x1b, 0x21),
             // Secondary and dim text reach WCAG AA (4.5:1) on the window,
             // panel, surface, chat, and menu colours. The accent is the green
@@ -197,13 +200,49 @@ impl Palette {
             warning: Color32::from_rgb(0xa0, 0x6b, 0x00),
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
-            chat: Color32::from_rgb(0xef, 0xea, 0xe2),
+            chat: Color32::from_rgb(0xf5, 0xf1, 0xeb),
             bubble_in: Color32::from_rgb(0xff, 0xff, 0xff),
             bubble_out: Color32::from_rgb(0xd9, 0xfd, 0xd3),
             link: Color32::from_rgb(0x02, 0x7e, 0xb5),
             // The lighter blue vanished on the green outgoing bubble.
             read: Color32::from_rgb(0x02, 0x7e, 0xb5),
             bubbles: BubbleStyle::WhatsApp,
+        }
+    }
+
+    /// The neutral wash WhatsApp Web lays under its search box and a hovered
+    /// row: a warm grey at 15% on light, white at 10% on dark. It sits over
+    /// whatever panel is below, so custom palettes keep their own hue.
+    pub fn wash(&self) -> Color32 {
+        if self.dark {
+            Color32::from_white_alpha(26)
+        } else {
+            Color32::from_rgba_unmultiplied(0xc2, 0xbd, 0xb8, 38)
+        }
+    }
+
+    /// A selected filter chip's fill and label: neutral, not green, as
+    /// WhatsApp Web keeps green for unread counts and actions.
+    pub fn chip_selected(&self) -> (Color32, Color32) {
+        if self.dark {
+            (
+                Color32::from_rgb(0x24, 0x26, 0x26),
+                Color32::from_rgb(0xf4, 0xf4, 0xf4),
+            )
+        } else {
+            (
+                Color32::from_rgb(0xf1, 0xee, 0xeb),
+                Color32::from_rgb(0x26, 0x25, 0x24),
+            )
+        }
+    }
+
+    /// The hairline around a filter chip.
+    pub fn chip_edge(&self) -> Color32 {
+        if self.dark {
+            Color32::from_white_alpha(26)
+        } else {
+            Color32::from_black_alpha(51)
         }
     }
 
@@ -604,8 +643,8 @@ fn hsl(hue: f32, saturation: f32, lightness: f32) -> Color32 {
 pub const RADIUS: u8 = 8;
 pub const RADIUS_SMALL: u8 = 4;
 pub const FOCUS_STROKE_WIDTH: f32 = 1.0;
-pub const ROW_HEIGHT: f32 = 68.0;
-pub const TOP_BAR_HEIGHT: f32 = 60.0;
+pub const ROW_HEIGHT: f32 = 76.0;
+pub const TOP_BAR_HEIGHT: f32 = 64.0;
 
 pub fn regular(size: f32) -> egui::FontId {
     fastframe_fonts::Weight::Regular.font_id(size)

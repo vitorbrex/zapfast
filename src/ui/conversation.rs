@@ -2326,11 +2326,11 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
 }
 
 /// Corner radius of the composer's rounded field.
-const COMPOSER_RADIUS: u8 = 24;
+const COMPOSER_RADIUS: u8 = 26;
 /// Padding around the text of a one-line composer row. The row, and the send
 /// and record button, are one text line plus this; the controls are centred
 /// on it.
-const COMPOSER_PADDING: f32 = 14.0;
+const COMPOSER_PADDING: f32 = 28.0;
 /// Height of the plus and emoji buttons: a row is never shorter, or they
 /// would stretch it and pull the text off its centre.
 const COMPOSER_CONTROL: f32 = 36.0;
@@ -8227,6 +8227,8 @@ fn context_menu(
         }
         actions.push(Action::Edit(message.id.clone()));
     }
+    // The deletes stand apart, past a line, as WhatsApp Web sets them off.
+    widgets::menu_separator(ui, &palette);
     if can_revoke
         && widgets::menu_item(
             ui,

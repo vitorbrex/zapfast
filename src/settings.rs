@@ -452,6 +452,8 @@ pub struct Settings {
     pub system_theme_cache: Option<crate::theme::CustomTheme>,
     /// egui zoom factor.
     pub zoom: f32,
+    /// Width of the chat list. Zero until the first frame, which sizes it
+    /// to the window.
     pub sidebar_width: f32,
     /// Width of the search pane beside the open chat.
     pub search_pane_width: f32,
@@ -574,7 +576,7 @@ impl Default for Settings {
             custom_theme_cache: None,
             system_theme_cache: None,
             zoom: 1.0,
-            sidebar_width: 300.0,
+            sidebar_width: 0.0,
             search_pane_width: 380.0,
             info_pane_width: 380.0,
             enter_sends: true,

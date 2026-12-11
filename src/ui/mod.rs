@@ -171,6 +171,11 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     // full list pane: only the chats collapse into the rail's avatars.
     let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
         || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
+    // A first run sizes the list as WhatsApp Web does, near a third of the
+    // window; a width the user drags to is kept from then on.
+    if app.settings.sidebar_width <= 0.0 {
+        app.settings.sidebar_width = chats::default_list_width(ui.available_width());
+    }
     let mut list_width = chats::compact_width(ui.ctx());
     if full_list {
         list_width += app.settings.sidebar_width;

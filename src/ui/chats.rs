@@ -17,7 +17,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let panel = egui::Panel::left("chats")
         .resizable(true)
         .default_size(app.settings.sidebar_width)
-        .size_range(260.0..=520.0)
+        .size_range(260.0..=LIST_MAX)
         .show_separator_line(false)
         .frame(
             Frame::new()
@@ -2291,6 +2291,17 @@ pub fn compact_chat_id(chat: &str) -> egui::Id {
 /// Width of the navigation rail, which the chats' avatars fill while the
 /// list is hidden. On macOS the traffic lights reach past it, over the
 /// header beside it.
+/// The widest the chat list goes: WhatsApp Web's at 1920 points.
+const LIST_MAX: f32 = 575.0;
+/// The narrowest a first run sizes it to.
+const LIST_MIN: f32 = 300.0;
+
+/// The chat list's first width: 30% of the window, as WhatsApp Web lays it,
+/// within `LIST_MIN` and `LIST_MAX`.
+pub fn default_list_width(window: f32) -> f32 {
+    (window * 0.3).clamp(LIST_MIN, LIST_MAX)
+}
+
 pub fn compact_width(_ctx: &egui::Context) -> f32 {
     super::rail::WIDTH
 }

@@ -651,7 +651,7 @@ pub fn submenu<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> Option<egui::InnerResponse<R>> {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, MENU_ROW_HEIGHT), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, menu_row_height(ui)), Sense::click());
     theme::reveal_focus(&response);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     note_menu_row(ui, response.id, label);
@@ -760,7 +760,7 @@ pub fn menu_item_focusable(
     // A disabled row still takes the click, so it does not reach a widget
     // under the menu; `Sense::CLICK` is not focusable, so Tab skips it.
     let (rect, response) = ui.allocate_exact_size(
-        vec2(width, MENU_ROW_HEIGHT),
+        vec2(width, menu_row_height(ui)),
         if focusable {
             Sense::click()
         } else {
@@ -1014,6 +1014,19 @@ const MENU_RADIUS: u8 = 16;
 const MENU_ROW_HEIGHT: f32 = 36.0;
 /// The hovered row's corner, nested inside [`MENU_RADIUS`].
 const MENU_ROW_RADIUS: u8 = 10;
+/// A menu row's height when it sits in a panel, not in a floating menu:
+/// the panel keeps its density.
+const PANEL_ROW_HEIGHT: f32 = 28.0;
+
+/// The row height for `ui`: the taller one in a floating menu, the panel's
+/// own one where the row is drawn straight on the window.
+fn menu_row_height(ui: &Ui) -> f32 {
+    if ui.layer_id().order == egui::Order::Background {
+        PANEL_ROW_HEIGHT
+    } else {
+        MENU_ROW_HEIGHT
+    }
+}
 
 pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
@@ -1102,7 +1115,7 @@ pub fn search_field(
         (true, false) => palette.tint(theme::TINT_FIELD),
         (true, true) => palette.tint(theme::TINT_FIELD + theme::TINT_HOVER),
         (false, true) => palette.surface_hover,
-        (false, false) => palette.surface,
+        (false, false) => palette.wash(),
     };
     ui.painter().rect_filled(rect, height / 2.0, fill);
     let icon_rect =
@@ -1505,7 +1518,7 @@ fn shadow_mesh(palette: &Palette, rect: Rect, dark: [bool; 4]) -> egui::Shape {
 pub use fastframe_ui::paint::Side;
 
 /// Corner radius of a message bubble.
-pub const BUBBLE_RADIUS: u8 = 10;
+pub const BUBBLE_RADIUS: u8 = 8;
 /// How far a bubble's tail reaches out from its side, and down from its top.
 pub const TAIL_WIDTH: f32 = 8.0;
 const TAIL_HEIGHT: f32 = 11.0;
@@ -1757,7 +1770,10 @@ fn dotted_chip(
     count: usize,
     selected: bool,
 ) -> egui::Response {
-    let color = if selected {
+    let (selected_fill, selected_text) = palette.chip_selected();
+    let color = if selected && !palette.vibrant() {
+        selected_text
+    } else if selected {
         palette.accent
     } else {
         palette.secondary
@@ -1776,7 +1792,9 @@ fn dotted_chip(
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     if ui.is_rect_visible(rect) {
         let radius = rect.height() / 2.0;
-        if selected {
+        if selected && !palette.vibrant() {
+            ui.painter().rect_filled(rect, radius, selected_fill);
+        } else if selected {
             ui.painter()
                 .rect_filled(rect, radius, palette.accent.gamma_multiply(0.18));
         } else {
@@ -1786,7 +1804,7 @@ fn dotted_chip(
                     palette.tint(theme::TINT_SELECTED + theme::TINT_HOVER),
                 )
             } else {
-                (palette.surface, palette.surface_active)
+                (palette.wash(), palette.chip_edge())
             };
             if response.hovered() {
                 ui.painter().rect_filled(rect, radius, hover);
@@ -2500,8 +2518,9 @@ mod tests {
         assert_eq!(fingerprint, WHATSAPP_BUBBLES);
     }
 
-    /// The fingerprint [`whatsapp_bubbles_are_unchanged`] recorded.
-    const WHATSAPP_BUBBLES: u64 = 0x179b_3424_7615_2b9a;
+    /// The fingerprint [`whatsapp_bubbles_are_unchanged`] recorded, since the
+    /// corners narrowed to WhatsApp Web's 7.5-point radius, rounded to 8.
+    const WHATSAPP_BUBBLES: u64 = 0x1d67_28dc_fc71_387a;
 
     /// Every shape-checking test below draws into this view.
     const SCREEN: egui::Rangef = egui::Rangef {

@@ -518,7 +518,7 @@ mod tests {
         close(Color32::from_rgb(0x16, 0x17, 0x17), 13.9);
         close(Color32::from_rgb(0x0b, 0x14, 0x1a), 14.2);
         close(Color32::from_rgb(0xf5, 0xf1, 0xeb), -12.8);
-        // Our light theme keeps WhatsApp's earlier #EFEAE2, at the same step.
+        // WhatsApp's earlier #EFEAE2 steps the same.
         close(Color32::from_rgb(0xef, 0xea, 0xe2), -12.8);
         assert_eq!(ink_alpha(doodle_ink(Color32::from_rgb(22, 23, 23))), 15);
         assert_eq!(ink_alpha(doodle_ink(Color32::from_rgb(11, 20, 26))), 15);

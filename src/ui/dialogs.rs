@@ -6,6 +6,9 @@ use crate::app::App;
 use crate::model::{Action, Dialog};
 use crate::theme::{self, Icon};
 
+/// A dialog's corner: rounder than a card's, as WhatsApp Web's dialogs.
+const DIALOG_RADIUS: u8 = 24;
+
 /// The dialogs' `Modal`, the layer they are drawn on.
 pub(crate) fn modal_id() -> egui::Id {
     egui::Id::unique("dialog")
@@ -19,7 +22,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let frame = Frame::new()
         .fill(palette.overlay)
         .stroke(Stroke::new(1.0, palette.outline))
-        .corner_radius(CornerRadius::same(theme::RADIUS + 4))
+        .corner_radius(CornerRadius::same(DIALOG_RADIUS))
         .inner_margin(Margin::same(if matches!(dialog, Dialog::Forward { .. }) {
             12
         } else {
