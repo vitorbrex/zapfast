@@ -28,8 +28,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if app.page == Page::Updates {
             ui.spacing_mut().item_spacing.y = 0.0;
         }
-        header(app, ui);
-        body(app, ui);
+        if super::new_chat_panel::active(app) {
+            super::new_chat_panel::show(app, ui);
+        } else {
+            header(app, ui);
+            body(app, ui);
+        }
     });
     // Separate the panel from the conversation, as the header's line does.
     widgets::paint_edge_beside(ui, &palette, response.response.rect);
@@ -57,6 +61,10 @@ pub fn full_show(app: &mut App, ui: &mut egui::Ui) {
     egui::CentralPanel::default()
         .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
+            if super::new_chat_panel::active(app) {
+                super::new_chat_panel::show(app, ui);
+                return;
+            }
             egui::Panel::top("narrow-chat-header")
                 .show_separator_line(false)
                 .frame(Frame::NONE)
@@ -646,6 +654,55 @@ fn row_width(count: usize, edge: f32, spacing: f32) -> f32 {
 /// follow it on the right, `buttons` points wide, and leaves it out
 /// otherwise: in a narrow list it ran under them. The avatar or Back before
 /// it says where you are.
+/// A list-pane header with a Back button and a title, for the panels that
+/// slide over the chat list (new chat, new group, new contact).
+pub(super) fn panel_header(app: &mut App, ui: &mut egui::Ui, title: &str, back: Action) {
+    let palette = app.palette;
+    Frame::new()
+        .inner_margin(Margin {
+            left: 20,
+            right: 20,
+            top: 8,
+            bottom: HEADER_BOTTOM as i8,
+        })
+        .show(ui, |ui| {
+            let top = ui.max_rect();
+            let room = super::caption_room(ui.ctx(), top, LIST_HEADER_MIN_CONTENT);
+            super::caption_drag(
+                ui,
+                Rect::from_min_size(
+                    top.min - vec2(20.0, 8.0),
+                    vec2(
+                        top.width() + 40.0,
+                        8.0 + room.top + super::conversation::HEADER_ROW,
+                    ),
+                ),
+            );
+            ui.add_space(room.top);
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), super::conversation::HEADER_ROW),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.add_space(room.left);
+                    if theme::icon_button(
+                        ui,
+                        Icon::ArrowLeft,
+                        18.0,
+                        palette.secondary,
+                        palette.text,
+                        &crate::i18n::gettext(app.locale, "Back"),
+                    )
+                    .tab_stop(Stop::Back)
+                    .clicked()
+                    {
+                        app.actions.push(back);
+                    }
+                    header_title(ui, title, theme::bold(20.0), palette.text, room.right);
+                },
+            );
+        });
+}
+
 fn header_title(
     ui: &mut egui::Ui,
     text: &str,

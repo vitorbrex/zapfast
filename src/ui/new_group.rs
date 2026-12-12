@@ -209,7 +209,7 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
 }
 
 /// The people picked so far, each a chip that lets them go when clicked.
-fn chips(app: &mut App, ui: &mut egui::Ui, members: &[String]) {
+pub(super) fn chips(app: &mut App, ui: &mut egui::Ui, members: &[String]) {
     let palette = app.palette;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
