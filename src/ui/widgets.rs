@@ -377,6 +377,87 @@ pub fn centered_title_with_trailing<R>(
     (text_rect, inner)
 }
 
+/// Optical alignment of lists with letter sections (members, contacts): the
+/// rules live here so every such list keeps them.
+///
+/// * The letter's ink, not its text box, is centred on the avatar's vertical
+///   axis. A "J" and an "M" have different side bearings, so a box-centred
+///   letter drifts off the axis by a pixel or two.
+/// * The letter sits `LETTER_TO_AVATAR` above the avatar of its own group, on
+///   the 4/8 base. The room above it (the previous group's avatar, plus the
+///   rest of the row) is always larger: the letter belongs to the group below.
+/// * Text beside an avatar is centred on it by its ink (cap top to baseline),
+///   not by its box, whose ascent and descent are unequal.
+pub mod section {
+    use super::*;
+
+    /// Height of a letter heading row.
+    pub const LETTER_ROW: f32 = 24.0;
+    /// Space between the letter's ink and the top of the avatar below it.
+    pub const LETTER_TO_AVATAR: f32 = 8.0;
+
+    /// The box around the visible glyphs of `galley`, relative to its origin.
+    /// `None` for a line with nothing to see.
+    pub fn ink(galley: &egui::Galley) -> Option<Rect> {
+        let mut ink: Option<Rect> = None;
+        for placed in &galley.rows {
+            for glyph in &placed.row.glyphs {
+                if glyph.uv_rect.is_nothing() {
+                    continue;
+                }
+                let rect = Rect::from_min_size(
+                    placed.pos + glyph.pos.to_vec2() + glyph.uv_rect.offset,
+                    glyph.uv_rect.size,
+                );
+                ink = Some(ink.map_or(rect, |ink| ink.union(rect)));
+            }
+        }
+        ink
+    }
+
+    /// Where a capital sits in a line of `font`: its top and its baseline,
+    /// relative to the line's origin.
+    pub fn cap_span(ui: &Ui, font: egui::FontId) -> (f32, f32) {
+        let capital = line(ui, "H", font, Color32::WHITE, 100.0, 1);
+        ink(&capital.galley).map_or((0.0, capital.size().y), |ink| (ink.top(), ink.bottom()))
+    }
+
+    /// The origin for painting the letter `letter` of a heading in `row`, in a
+    /// list whose rows are `row_height` high and whose avatars are
+    /// `avatar` wide and centred at `axis_x`.
+    pub fn letter_origin(
+        row: Rect,
+        letter: &Line,
+        axis_x: f32,
+        row_height: f32,
+        avatar: f32,
+    ) -> egui::Pos2 {
+        let ink = ink(&letter.galley)
+            .unwrap_or_else(|| Rect::from_min_size(egui::Pos2::ZERO, letter.size()));
+        // The avatar starts this far inside the row below the heading.
+        let pad = (row_height - avatar) / 2.0;
+        let bottom = row.bottom() + pad - LETTER_TO_AVATAR;
+        pos2(axis_x - ink.center().x, bottom - ink.bottom())
+    }
+
+    /// The origin y of a name and of the line under it, centred on `center_y`
+    /// by ink: from the name's cap top to the last line's baseline. `name` is
+    /// its (box height, cap top, baseline); `sub_baseline` is the baseline of
+    /// the second line, if any; `gap` is the space between the two boxes.
+    pub fn block_tops(
+        center_y: f32,
+        name: (f32, f32, f32),
+        sub_baseline: Option<f32>,
+        gap: f32,
+    ) -> (f32, f32) {
+        let (height, cap_top, baseline) = name;
+        let second = height + gap;
+        let bottom = sub_baseline.map_or(baseline, |sub| second + sub);
+        let top = center_y - (cap_top + bottom) / 2.0;
+        (top, top + second)
+    }
+}
+
 /// An image for a local file, registered so egui's caches for it can be
 /// released once it leaves the screen.
 pub fn file_image(ui: &Ui, path: &Path) -> egui::Image<'static> {
@@ -2618,6 +2699,55 @@ fn unread_chats_label(locale: crate::i18n::Locale, label: &str, count: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A letter heading's ink sits on the avatars' axis and 8 px above the
+    /// avatar of its group, whatever the letter's side bearings; a name's
+    /// ink is centred on the avatar, not its box.
+    #[test]
+    fn a_letter_heading_is_centred_by_its_ink_on_the_avatar_axis() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 300.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let row = Rect::from_min_size(pos2(24.0, 100.0), vec2(300.0, section::LETTER_ROW));
+                for letter in ["J", "M", "W", "I", "T", "Y", "#"] {
+                    let line = line(
+                        ui,
+                        letter,
+                        crate::theme::semibold(13.0),
+                        Color32::WHITE,
+                        40.0,
+                        1,
+                    );
+                    let origin = section::letter_origin(row, &line, 48.0, 64.0, 48.0);
+                    let ink = section::ink(&line.galley).expect("visible");
+                    let ink = ink.translate(origin.to_vec2());
+                    assert!(
+                        (ink.center().x - 48.0).abs() <= 1.0,
+                        "{letter}: ink centre {} vs axis 48",
+                        ink.center().x
+                    );
+                    let avatar_top = row.bottom() + 8.0;
+                    assert!(
+                        (avatar_top - ink.bottom() - section::LETTER_TO_AVATAR).abs() <= 1.0,
+                        "{letter}: gap {}",
+                        avatar_top - ink.bottom()
+                    );
+                    // Proximity: more room above the letter than below it.
+                    let above = ink.top() - (row.top() - 8.0);
+                    assert!(above > section::LETTER_TO_AVATAR, "{letter}: above {above}");
+                }
+                let (cap_top, baseline) = section::cap_span(ui, crate::theme::regular(15.0));
+                let (top, _) = section::block_tops(200.0, (18.0, cap_top, baseline), None, 2.0);
+                assert!(((top + cap_top + top + baseline) / 2.0 - 200.0).abs() < 0.01);
+            });
+            output.textures_delta.clear();
+        }
+    }
+
     /// The text of a title with an icon beside it sits on the column's axis,
     /// short or long, wide or narrow; the icon stays inside the margin.
     #[test]

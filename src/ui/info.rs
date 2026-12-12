@@ -37,7 +37,9 @@ const DESCRIPTION_CLOSED: f32 = 33.0;
 /// The smallest comfortable target of a text button.
 const MIN_TARGET: f32 = 28.0;
 /// Height of a letter heading in the member search.
-const LETTER_ROW: f32 = 32.0;
+const LETTER_ROW: f32 = widgets::section::LETTER_ROW;
+/// Distance from a member row's left edge to its avatar's vertical axis.
+const MEMBER_AXIS: f32 = 24.0;
 /// Height of the pinned footer of the media view.
 const MEDIA_FOOTER: f32 = 64.0;
 /// The list rows after the media row, in reading order.
@@ -1736,11 +1738,16 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                     40.0,
                     1,
                 );
-                line.paint(
-                    ui,
-                    pos2(rect.left() + PAD, rect.center().y - line.size().y / 2.0),
-                    palette.link,
+                // The letter's ink sits on the avatars' axis, just above its
+                // own group (see `widgets::section`).
+                let origin = widgets::section::letter_origin(
+                    rect,
+                    &line,
+                    rect.left() + MEMBER_AXIS,
+                    row_height,
+                    widgets::avatar_size::LG,
                 );
+                line.paint(ui, origin, palette.link);
                 continue;
             }
             let (member, name) = &members[item.2];
@@ -1828,16 +1835,23 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                         90.0,
                         1,
                     );
-                    let pill = Rect::from_min_size(
-                        pos2(
-                            end - tag.size().x - 12.0,
-                            rect.center().y - tag.size().y / 2.0 - 2.0,
-                        ),
+                    let pill = Rect::from_center_size(
+                        pos2(end - (tag.size().x + 12.0) / 2.0, rect.center().y),
                         tag.size() + vec2(12.0, 4.0),
                     );
                     ui.painter()
                         .rect_filled(pill, 6.0, palette.accent.gamma_multiply(0.14));
-                    tag.paint(ui, pill.min + vec2(6.0, 2.0), palette.accent);
+                    // The text's capitals, not its box, sit on the pill's centre.
+                    let (cap_top, cap_bottom) =
+                        widgets::section::cap_span(ui, theme::regular(11.5));
+                    tag.paint(
+                        ui,
+                        pos2(
+                            pill.left() + 6.0,
+                            pill.center().y - (cap_top + cap_bottom) / 2.0,
+                        ),
+                        palette.accent,
+                    );
                     end = pill.left() - 6.0;
                 }
                 // Our own row reads "You"; the others show their number
@@ -1866,13 +1880,23 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                             )
                         })
                 };
-                let block = line.size().y + sub.as_ref().map_or(0.0, |sub| sub.size().y + 2.0);
-                let top = rect.center().y - block / 2.0;
+                // The name's capitals through the number's baseline, not the
+                // boxes of the text, are centred on the avatar.
+                let (cap_top, baseline) = widgets::section::cap_span(ui, theme::regular(15.0));
+                let sub_baseline = sub
+                    .as_ref()
+                    .map(|_| widgets::section::cap_span(ui, theme::regular(13.0)).1);
+                let (top, sub_top) = widgets::section::block_tops(
+                    rect.center().y,
+                    (line.size().y, cap_top, baseline),
+                    sub_baseline,
+                    2.0,
+                );
                 line.paint(ui, egui::pos2(rect.left() + 64.0, top), palette.text);
                 if let Some(sub) = sub {
                     sub.paint(
                         ui,
-                        egui::pos2(rect.left() + 64.0, top + line.size().y + 2.0),
+                        egui::pos2(rect.left() + 64.0, sub_top),
                         palette.secondary,
                     );
                 }
