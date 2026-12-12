@@ -2726,6 +2726,8 @@ pub struct InfoPanel {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
+    /// The window with every picture, document and link of every chat.
+    MediaGallery,
     Shortcuts,
     About,
     ConfirmUnlink,
