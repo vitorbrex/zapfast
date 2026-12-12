@@ -12,7 +12,7 @@ use crate::settings::{Settings, ThemeChoice, WallpaperColor};
 use crate::theme::{self, Icon, Palette};
 use crate::wallpaper;
 
-use super::widgets::{self, RowPlace};
+use super::widgets::{self, RowPlace, ThemeThumb};
 
 /// The settings search field, which Ctrl+F focuses on this page.
 pub const SEARCH_ID: &str = "settings-search";
@@ -60,6 +60,73 @@ struct Row {
     keywords: Vec<Text>,
     /// The group of its section the row sits in.
     group: usize,
+    /// The icon in the row's leading column.
+    icon: Option<Icon>,
+}
+
+/// The leading icon of a settings row, by its English title. Rows that
+/// draw themselves (blocks) have none. Icoonia icons first; the few
+/// fastframe ones stand in where Icoonia has nothing close.
+fn row_icon(source: &str) -> Option<Icon> {
+    Some(match source {
+        // Appearance
+        "Font" => Icon::FileText,
+        "Language" => Icon::MessageCircle,
+        "Wallpaper" => Icon::Image,
+        "Zoom" => Icon::Maximize,
+        "Custom title bar" => Icon::PanelLeft,
+        "Open themes folder" => Icon::Inbox,
+        "How to make a theme" => Icon::Lightbulb,
+        // Chats
+        "Enter sends" => Icon::Send,
+        "Download files automatically" => Icon::Download,
+        "Fetch older history" => Icon::RotateLeft,
+        "Pause other media while recording or playing" => Icon::MicOff,
+        "Keep chats archived" => Icon::Archive,
+        "Locked chats code" => Icon::Key,
+        // Notifications
+        "Desktop notifications" => Icon::Bell,
+        "Show message content in notifications" => Icon::ViewOnce,
+        "Limit repeat notifications" => Icon::BellOff,
+        "Play sounds for group messages" => Icon::Music,
+        // Privacy
+        "Last seen" => Icon::Clock,
+        "Online" => Icon::CircleDashed,
+        "Profile photo" => Icon::Camera,
+        "About" => Icon::Contact,
+        "Read receipts" => Icon::CheckCheck,
+        "Send read receipts" => Icon::Send,
+        "Show when you are typing" => Icon::Keyboard,
+        "Groups" => Icon::UserPlus,
+        "Calls" => Icon::Phone,
+        "App lock" => Icon::Shield,
+        "Lock after" => Icon::Timer,
+        "Turn off…" => Icon::ShieldOff,
+        "Blocked contacts" => Icon::Ban,
+        // System
+        "Show in the menu bar" => Icon::Monitor,
+        "Keep running when the window closes" => Icon::Minimize,
+        "Start at login" => Icon::Play,
+        "Check for updates" => Icon::RotateRight,
+        "Download updates automatically" => Icon::Download,
+        "Proxy" => Icon::Link,
+        "GIPHY API key" => Icon::Gif,
+        // Account
+        "Edit your name and About" => Icon::Pencil,
+        "Add account" => Icon::UserPlus,
+        "Remove this account" => Icon::UserMinus,
+        "Unlink this computer" => Icon::LogOut,
+        // Storage and files
+        "Message archive" => Icon::Archive,
+        "Downloads" => Icon::Download,
+        "Change…" => Icon::Paperclip,
+        "Use default" => Icon::RotateLeft,
+        "Log" => Icon::FileText,
+        // Help and about
+        "Keyboard shortcuts" => Icon::Keyboard,
+        "Source code" => Icon::Link,
+        _ => return None,
+    })
 }
 
 /// The settings search, folded like chat search so case and accents do not
@@ -174,6 +241,7 @@ impl Section {
 
     fn push(&mut self, title: Text, description: Text, keywords: Vec<Text>, control: Control) {
         let row = Row {
+            icon: row_icon(&title.source),
             title,
             description,
             keywords,
@@ -298,6 +366,14 @@ impl Section {
         );
     }
 
+    /// Sets the leading icon of the row added last, for rows whose title
+    /// is not fixed (an account's name, an update's version).
+    fn lead(&mut self, icon: Icon) {
+        if let Some((row, _)) = self.entries.last_mut() {
+            row.icon = Some(icon);
+        }
+    }
+
     /// The rows the search leaves, in order.
     fn visible(self, filter: &Filter) -> (Text, Vec<(Row, Control)>) {
         let entries = self
@@ -358,26 +434,35 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
     let description = row.description.shown.as_ref();
     match control {
         Control::Row(draw) => {
-            widgets::settings_row(ui, &palette, place, title, description, false, |ui, _| {
-                draw(ui, app);
-            });
+            widgets::settings_row(
+                ui,
+                &palette,
+                place,
+                title,
+                description,
+                row.icon,
+                false,
+                |ui, _| {
+                    draw(ui, app);
+                },
+            );
         }
         Control::Toggle(field) => {
             let mut on = *field(&mut app.settings);
-            if widgets::toggle_row(ui, &palette, place, title, description, &mut on) {
+            if widgets::toggle_row(ui, &palette, place, title, description, row.icon, &mut on) {
                 *field(&mut app.settings) = on;
                 app.actions.push(Action::SettingsChanged);
             }
         }
         Control::AccountToggle(field) => {
             let mut on = *field(&mut app.account_mut().settings);
-            if widgets::toggle_row(ui, &palette, place, title, description, &mut on) {
+            if widgets::toggle_row(ui, &palette, place, title, description, row.icon, &mut on) {
                 *field(&mut app.account_mut().settings) = on;
                 app.account_mut().mark_settings_dirty();
             }
         }
         Control::Switch { mut on, set } => {
-            if widgets::toggle_row(ui, &palette, place, title, description, &mut on) {
+            if widgets::toggle_row(ui, &palette, place, title, description, row.icon, &mut on) {
                 set(on, app);
             }
         }
@@ -396,6 +481,7 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
                         place,
                         title,
                         description,
+                        row.icon,
                         &selected,
                         &options,
                         |ui| {
@@ -422,6 +508,7 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
                 place,
                 title,
                 description,
+                row.icon,
                 &value,
                 icon,
                 danger,
@@ -681,36 +768,66 @@ fn sections(app: &App) -> Vec<Section> {
     } else {
         Text::default()
     };
-    let mut themes = Vec::new();
-    let mut actions = Vec::new();
-    for &choice in ThemeChoice::ALL {
-        let chosen = app.settings.custom_theme.is_none() && app.settings.theme == choice;
-        themes.push((choice.said(locale).into_owned(), chosen));
-        actions.push(Action::SetTheme(choice));
-    }
-    for custom in app.custom_themes.picker_themes() {
-        let chosen = app.settings.custom_theme.as_deref() == Some(custom.filename.as_str());
-        themes.push((
-            fastframe_theme::display_name(&custom.filename).to_owned(),
-            chosen,
-        ));
-        actions.push(Action::SetCustomTheme(custom.filename.clone()));
-    }
-    let selected = app
+    // Three cards: System, Light and Dark. Messages and the custom themes
+    // stay in the settings file but are no longer offered here.
+    let follows = app
         .settings
         .custom_theme
-        .as_deref()
-        .map(|name| fastframe_theme::display_name(name).to_owned())
-        .unwrap_or_else(|| app.settings.theme.said(locale).into_owned());
-    appearance.choice(
-        translated(locale, "Theme"),
-        detail,
-        selected,
-        themes,
-        true,
-        push_picked(actions),
-        None,
+        .is_none()
+        .then_some(app.settings.theme);
+    let cards = [
+        (
+            ThemeChoice::System,
+            ThemeThumb::Split,
+            gettext(locale, "System"),
+        ),
+        (
+            ThemeChoice::Light,
+            ThemeThumb::Light,
+            ThemeChoice::Light.said(locale),
+        ),
+        (
+            ThemeChoice::Dark,
+            ThemeThumb::Dark,
+            ThemeChoice::Dark.said(locale),
+        ),
+    ];
+    let title = translated(locale, "Theme");
+    let shown_title = title.shown.clone().into_owned();
+    let shown_detail = detail.shown.clone().into_owned();
+    appearance.block(
+        vec![
+            title,
+            detail,
+            translated(locale, "System"),
+            translated(locale, "Light"),
+            translated(locale, "Dark"),
+        ],
+        move |ui, app| {
+            ui.label(
+                egui::RichText::new(shown_title)
+                    .font(theme::regular(15.0))
+                    .color(palette.text),
+            );
+            ui.add_space(8.0);
+            let options: Vec<(&str, ThemeThumb, bool)> = cards
+                .iter()
+                .map(|(choice, thumb, name)| (name.as_ref(), *thumb, follows == Some(*choice)))
+                .collect();
+            if let Some(index) = widgets::theme_cards(ui, &palette, &options) {
+                app.actions.push(Action::SetTheme(cards[index].0));
+            }
+            if !shown_detail.is_empty() {
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(shown_detail)
+                        .font(theme::regular(14.0))
+                        .color(palette.secondary),
+                );
+            }
+        },
     );
+    appearance.group(None);
     {
         use crate::settings::FontChoice;
         // "Inter" is a name; "System" is a word.
@@ -896,13 +1013,14 @@ fn sections(app: &App) -> Vec<Section> {
                 code.clear();
                 app.actions.push(Action::SetChatLockCode(None));
             }
-            let response = ui.add(widgets::settings_input(
+            let response = row_field(
+                ui,
                 &palette,
                 egui::TextEdit::singleline(&mut code)
                     .desired_width(FIELD_WIDTH.min(ui.available_width()))
                     .hint_text(gettext(app.locale, "Secret code"))
                     .password(true),
-            ));
+            );
             if response.changed() {
                 let trimmed = code.trim().to_owned();
                 app.actions.push(Action::SetChatLockCode(Some(trimmed)));
@@ -1163,12 +1281,13 @@ fn sections(app: &App) -> Vec<Section> {
         let mut draft = ui
             .data(|data| data.get_temp::<String>(id))
             .unwrap_or_else(|| app.settings.proxy.clone());
-        let response = ui.add(widgets::settings_input(
+        let response = row_field(
+            ui,
             &palette,
             egui::TextEdit::singleline(&mut draft)
                 .hint_text("socks5h://127.0.0.1:9050")
                 .desired_width(FIELD_WIDTH.min(ui.available_width())),
-        ));
+        );
         if response.lost_focus() {
             app.actions.push(Action::SetProxy(draft.clone()));
             ui.data_mut(|data| data.remove::<String>(id));
@@ -1190,11 +1309,12 @@ fn sections(app: &App) -> Vec<Section> {
             )
         },
         move |ui, app| {
-            let response = ui.add(widgets::settings_input(
+            let response = row_field(
+                ui,
                 &palette,
                 egui::TextEdit::singleline(&mut app.settings.giphy_key)
                     .desired_width(FIELD_WIDTH.min(ui.available_width())),
-            ));
+            );
             if response.changed() {
                 app.actions.push(Action::SettingsChanged);
             }
@@ -1257,6 +1377,7 @@ fn sections(app: &App) -> Vec<Section> {
                 }
             },
         );
+        account_section.lead(Icon::Contact);
     }
     account_section.nav(
         translated(locale, "Add account"),
@@ -1347,6 +1468,7 @@ fn sections(app: &App) -> Vec<Section> {
         about_section.nav(label, "", "", Some(Icon::Download), |app| {
             app.actions.push(Action::ShowUpdate);
         });
+        about_section.lead(Icon::Download);
     }
     about_section.nav(
         translated(locale, "Keyboard shortcuts"),
@@ -1365,6 +1487,8 @@ fn sections(app: &App) -> Vec<Section> {
         Some(Icon::ChevronRight),
         |app| app.actions.push(Action::ShowDialog(Dialog::About)),
     );
+    // "About" is also the privacy row for the profile text.
+    about_section.lead(Icon::Info);
     about_section.nav(
         translated(locale, "Source code"),
         "",
@@ -1396,6 +1520,24 @@ fn sections(app: &App) -> Vec<Section> {
 
 /// Width of a text field in a settings row.
 const FIELD_WIDTH: f32 = 240.0;
+
+/// A text field in a settings row: the design system's line field (the
+/// row names it, so no floating label), [`FIELD_WIDTH`] wide at most.
+fn row_field(ui: &mut egui::Ui, palette: &Palette, edit: egui::TextEdit<'_>) -> egui::Response {
+    let width = FIELD_WIDTH.min(ui.available_width());
+    ui.allocate_ui_with_layout(
+        vec2(width, widgets::LINE_FIELD_HEIGHT),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.set_width(width);
+            widgets::line_field(ui, palette, edit, theme::regular(14.0), 0.0, None)
+        },
+    )
+    .inner
+}
+
+/// Widest a stacked form field in a settings page may grow.
+const FORM_WIDTH: f32 = 400.0;
 
 /// A choice that pushes the action at the picked index.
 fn push_picked(actions: Vec<Action>) -> impl FnOnce(usize, &mut App) {
@@ -1433,7 +1575,17 @@ fn app_lock_rows(app: &App, privacy: &mut Section) {
                 translated(locale, "App lock"),
                 translated(locale, "Lock after"),
             ],
-            app_lock_form,
+            |ui, app| {
+                // The form starts in the rows' text column, under the
+                // title of the row that opened it.
+                let inset = widgets::ROW_TEXT_INSET - theme::GROUP_PAD_X;
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin {
+                        left: inset as i8,
+                        ..egui::Margin::ZERO
+                    })
+                    .show(ui, |ui| app_lock_form(ui, app));
+            },
         );
     }
     if enabled {
@@ -1466,11 +1618,18 @@ fn app_lock_rows(app: &App, privacy: &mut Section) {
     }
 }
 
-/// The password form under the app lock row. Its fields belong to the view;
-/// the passwords leave them only for the checking thread.
+/// The password form under the app lock row: a title in the rows' title
+/// size, a line on what the password does, the password fields of the
+/// design system and its two buttons. Its fields belong to the view; the
+/// passwords leave them only for the checking thread. A problem with what
+/// was typed shows under its field once the person leaves that field or
+/// sends the form, and goes as soon as they change it.
 fn app_lock_form(ui: &mut egui::Ui, app: &mut App) {
     use crate::app_lock::{FormError, FormMode, MIN_PASSWORD_CHARS};
     use crate::i18n::gettext;
+    const CURRENT: &str = "app-lock-current";
+    const NEW: &str = "app-lock-new";
+    const CONFIRM: &str = "app-lock-confirm";
     let palette = app.palette;
     let locale = app.locale;
     let Some(form) = app.app_lock.form.as_mut() else {
@@ -1479,83 +1638,147 @@ fn app_lock_form(ui: &mut egui::Ui, app: &mut App) {
     let mode = form.mode;
     let busy = form.busy;
     let mut submit = false;
-    ui.add_space(4.0);
-    theme::text(
-        ui,
-        match mode {
-            FormMode::Set => gettext(locale, "Set an app lock password"),
-            FormMode::Change => gettext(locale, "Change the app lock password"),
-            FormMode::TurnOff => gettext(locale, "Turn off the app lock"),
-        },
-        theme::semibold(14.0),
-        palette.text,
-    );
     let count = MIN_PASSWORD_CHARS.to_string();
-    let mut fields: Vec<(&mut String, String, &'static str)> = Vec::new();
-    if mode != FormMode::Set {
-        fields.push((
-            &mut form.current,
-            gettext(locale, "Current password").into_owned(),
-            "app-lock-current",
-        ));
-    }
-    if mode != FormMode::TurnOff {
-        fields.push((
-            &mut form.new,
-            gettext(locale, "New password, at least {count} characters").replace("{count}", &count),
-            "app-lock-new",
-        ));
-        fields.push((
-            &mut form.confirm,
-            gettext(locale, "Type the new password again").into_owned(),
-            "app-lock-confirm",
-        ));
-    }
-    let focus_first = ui.memory(|memory| memory.focused().is_none());
-    for (index, (text, hint, id)) in fields.into_iter().enumerate() {
-        let id = egui::Id::unique(id);
-        // TextEdit surrenders focus on Enter; take the key before drawing it.
-        submit |= ui.memory(|memory| memory.has_focus(id))
-            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-        let response = ui.add_enabled(
-            !busy,
-            egui::TextEdit::singleline(text)
-                .id(id)
-                .password(true)
-                .hint_text(hint)
-                .font(theme::regular(13.0))
-                .desired_width(320.0_f32.min(ui.available_width())),
+    // With the block's own 12 above it, 16 from the card's edge.
+    ui.add_space(4.0);
+    let width = FORM_WIDTH.min(ui.available_width());
+    let (title, support) = match mode {
+        FormMode::Set => (
+            gettext(locale, "Set an app lock password"),
+            gettext(locale, "Use at least {count} characters. ZapFast asks for it when it starts and after the time you choose.")
+                .replace("{count}", &count),
+        ),
+        FormMode::Change => (
+            gettext(locale, "Change the app lock password"),
+            gettext(locale, "Type the password you use now, then the new one, at least {count} characters.")
+                .replace("{count}", &count),
+        ),
+        FormMode::TurnOff => (
+            gettext(locale, "Turn off the app lock"),
+            gettext(locale, "Type your password to turn the lock off.").into_owned(),
+        ),
+    };
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(title.as_ref())
+                    .font(theme::regular(15.0))
+                    .color(palette.text),
+            )
+            .wrap(),
         );
-        if index == 0 && focus_first && !busy {
-            response.request_focus();
-        }
-    }
-    let error = form.error.map(|error| match error {
+        ui.add_space(8.0);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(support)
+                    .font(theme::regular(13.0))
+                    .color(palette.secondary),
+            )
+            .wrap(),
+        );
+    });
+    let error = form.error;
+    let message = error.map(|error| match error {
         FormError::TooShort => gettext(locale, "The password needs at least {count} characters.")
             .replace("{count}", &count),
         FormError::Mismatch => gettext(locale, "The two new passwords are different.").into_owned(),
         FormError::WrongCurrent => gettext(locale, "Wrong password. Try again.").into_owned(),
     });
-    if let Some(error) = error {
-        widgets::rich_text(ui, &error, theme::regular(12.5), palette.danger);
+    // Each problem sits under the field it is about.
+    let owner = error.map(|error| match error {
+        FormError::WrongCurrent => CURRENT,
+        FormError::TooShort => NEW,
+        FormError::Mismatch => CONFIRM,
+    });
+    let mut fields: Vec<(&mut String, String, &'static str)> = Vec::new();
+    if mode != FormMode::Set {
+        fields.push((
+            &mut form.current,
+            gettext(locale, "Current password").into_owned(),
+            CURRENT,
+        ));
     }
+    if mode != FormMode::TurnOff {
+        fields.push((
+            &mut form.new,
+            gettext(locale, "New password").into_owned(),
+            NEW,
+        ));
+        fields.push((
+            &mut form.confirm,
+            gettext(locale, "Confirm new password").into_owned(),
+            CONFIRM,
+        ));
+    }
+    let focus_first = ui.memory(|memory| memory.focused().is_none());
+    let mut left = None;
+    let mut changed = None;
+    for (index, (text, label, key)) in fields.into_iter().enumerate() {
+        let id = egui::Id::unique(key);
+        // TextEdit surrenders focus on Enter; take the key before drawing it.
+        submit |= ui.memory(|memory| memory.has_focus(id))
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        ui.add_space(16.0);
+        let field_error = (owner == Some(key)).then_some(message.as_deref()).flatten();
+        let response = ui
+            .add_enabled_ui(!busy, |ui| {
+                widgets::ds_password_field(
+                    ui,
+                    &palette,
+                    locale,
+                    id,
+                    text,
+                    &label,
+                    field_error,
+                    Some(width),
+                )
+            })
+            .inner;
+        if index == 0 && focus_first && !busy {
+            response.request_focus();
+        }
+        if response.changed() {
+            changed = Some(key);
+        }
+        if widgets::ds_field_left(ui, &response) && !text.is_empty() {
+            left = Some(key);
+        }
+    }
+    // A problem goes once its field changes; leaving a field checks it.
+    if changed.is_some() && changed == owner {
+        form.error = None;
+    }
+    let too_short = form.new.chars().count() < MIN_PASSWORD_CHARS;
+    match left {
+        Some(NEW) if too_short => form.error = Some(FormError::TooShort),
+        Some(CONFIRM) if !too_short && form.confirm != form.new => {
+            form.error = Some(FormError::Mismatch);
+        }
+        _ => {}
+    }
+    ui.add_space(24.0);
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
         let confirm = match mode {
             FormMode::Set => gettext(locale, "Turn on"),
             FormMode::Change => gettext(locale, "Change password"),
             FormMode::TurnOff => gettext(locale, "Turn off"),
         };
         submit |= ui
-            .add_enabled_ui(!busy, |ui| theme::pill_button(ui, &palette, &confirm, true))
+            .add_enabled_ui(!busy, |ui| {
+                widgets::ds_primary_button(ui, &palette, &confirm)
+            })
             .inner
             .clicked();
         if busy {
             theme::spinner(ui, 16.0, palette.accent);
-        } else if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+        } else if widgets::ds_secondary_button(ui, &palette, &gettext(locale, "Cancel")).clicked() {
             app.actions.push(Action::AppLockForm(None));
         }
     });
-    ui.add_space(12.0);
+    // With the block's own 12 under it, 16 under the buttons.
+    ui.add_space(4.0);
     if submit && !busy {
         app.actions.push(Action::SubmitAppLockForm);
     }
@@ -2005,7 +2228,7 @@ fn profile(ui: &mut egui::Ui, app: &mut App) {
         &gettext(locale, "Your name"),
         25,
     );
-    ui.add_space(12.0);
+    ui.add_space(widgets::FIELD_GAP);
     submitted |= profile_field(
         ui,
         &palette,
@@ -2013,7 +2236,7 @@ fn profile(ui: &mut egui::Ui, app: &mut App) {
         &pgettext(locale, "profile", "About"),
         139,
     );
-    ui.add_space(16.0);
+    ui.add_space(widgets::FIELD_GAP);
     let mut done = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
@@ -2023,7 +2246,7 @@ fn profile(ui: &mut egui::Ui, app: &mut App) {
             (!name.is_empty() && app.me_name.as_deref() != Some(name)).then(|| name.to_owned());
         let changed_about =
             (app.me_about.as_deref().unwrap_or_default() != about).then(|| about.to_owned());
-        if theme::pill_button(ui, &palette, &gettext(locale, "Save"), true).clicked() || submitted {
+        if widgets::text_pill(ui, &palette, &gettext(locale, "Save"), true).clicked() || submitted {
             if changed_name.is_some() || changed_about.is_some() {
                 app.actions.push(Action::SetProfile {
                     name: changed_name,
@@ -2032,7 +2255,7 @@ fn profile(ui: &mut egui::Ui, app: &mut App) {
             }
             done = true;
         }
-        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+        if widgets::text_pill(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
             done = true;
         }
     });
@@ -2050,16 +2273,20 @@ fn profile_field(
     label: &str,
     limit: usize,
 ) -> bool {
-    theme::text(ui, label, theme::medium(13.0), palette.secondary);
-    ui.add_space(6.0);
-    let response = ui.add(widgets::settings_input(
+    let empty = value.is_empty();
+    let response = widgets::form_field(
+        ui,
         palette,
+        widgets::Field {
+            label,
+            ..widgets::Field::default()
+        },
         egui::TextEdit::singleline(value)
-            .font(theme::regular(14.0))
-            .text_color(palette.text)
-            .char_limit(limit)
-            .desired_width(ui.available_width()),
-    ));
+            .id(egui::Id::unique("profile-field").with(label))
+            .char_limit(limit),
+        None,
+    );
+    widgets::form_field_empty(ui, &response, empty);
     response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
 }
 
