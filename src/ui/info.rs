@@ -71,6 +71,13 @@ pub fn release_thumbnails(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// The window share of the WDS poll panel: 568 of 1268 px.
+const POLL_PANE_SHARE: f32 = 568.0 / 1268.0;
+
+/// The conversation beside the poll panel keeps room for the 336 px poll
+/// bubble and its margins, so its options never break mid-word.
+const POLL_CONVERSATION_MIN: f32 = 420.0;
+
 /// Docks the panel when there is room, before the conversation is laid out.
 /// Otherwise returns the conversation's rect for [`show_overlay`], drawn
 /// after the conversation so it lies on top.
@@ -88,19 +95,34 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) -> Option<Rect> {
         return Some(ui.available_rect_before_wrap());
     }
     // Otherwise it takes a column beside the conversation, which narrows.
-    let wanted = app.settings.info_pane_width;
+    // WDS: a poll's votes take ~45% of the window (568 of 1268 in the
+    // reference, `enquete-wds.md` §3); that width is not the one saved.
+    let poll = app.palette.showcase_dark()
+        && app
+            .info
+            .as_ref()
+            .is_some_and(|info| info.view == InfoView::PollResults);
+    let wanted = if poll {
+        (ui.ctx().content_rect().width() * POLL_PANE_SHARE).max(app.settings.info_pane_width)
+    } else {
+        app.settings.info_pane_width
+    };
     match pane::docked(
         app,
         ui,
         "chat-info-pane",
         wanted,
         pane::INFO_MIN,
-        pane::INFO_CONVERSATION_MIN,
+        if poll {
+            POLL_CONVERSATION_MIN
+        } else {
+            pane::INFO_CONVERSATION_MIN
+        },
         |app, ui| contents(app, ui, false),
     ) {
         Docking::Docked { width, wanted } => {
             // Only a drag moves the edge off the width asked for.
-            if (width - wanted).abs() > 1.0 {
+            if !poll && (width - wanted).abs() > 1.0 {
                 app.settings.info_pane_width = width;
                 app.actions.push(Action::SettingsChanged);
             }
@@ -152,7 +174,26 @@ fn contents(app: &mut App, ui: &mut egui::Ui, overlay: bool) {
             overview(app, ui, &chat, overlay);
         }
         InfoView::Permissions => permissions_view(app, ui, &chat),
+        InfoView::PollResults => poll_results_view(app, ui, &chat),
     }
+}
+
+/// A poll's votes in the panel, with the pane header's X to close it
+/// (`enquete-wds.md` §3).
+fn poll_results_view(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+    let Some(id) = app.info_poll.clone() else {
+        app.actions.push(Action::CloseInfo);
+        return;
+    };
+    let locale = app.locale;
+    let close = crate::i18n::gettext(locale, "Close");
+    let title = crate::i18n::gettext(locale, "Poll results");
+    let focus = app.info_focus == Some(InfoFocus::Back);
+    if focus {
+        app.info_focus = None;
+    }
+    header(app, ui, Icon::X, &close, &title, Action::CloseInfo, focus);
+    super::polls::showcase_results_body(app, ui, chat, &id);
 }
 
 /// The pane-style header: a button at the left, then the title. `focus`

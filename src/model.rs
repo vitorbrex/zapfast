@@ -2711,6 +2711,9 @@ pub enum InfoView {
     Media(MediaTab),
     /// A group's permissions, for its admins.
     Permissions,
+    /// A poll's votes, beside the conversation in the WDS showcase
+    /// (`enquete-wds.md` §3). The message is `App::info_poll`.
+    PollResults,
 }
 
 /// The info panel beside the conversation. It can show a member of the open

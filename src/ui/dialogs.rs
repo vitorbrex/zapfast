@@ -6,6 +6,12 @@ use crate::app::App;
 use crate::model::{Action, Dialog};
 use crate::theme::{self, Icon};
 
+/// Where the central column was last drawn, for dialogs that open in the
+/// conversation's place.
+pub(super) fn conversation_rect_id() -> egui::Id {
+    egui::Id::unique("conversation-rect")
+}
+
 /// The dialogs' `Modal`, the layer they are drawn on.
 pub(crate) fn modal_id() -> egui::Id {
     egui::Id::unique("dialog")
@@ -16,6 +22,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let palette = app.palette;
+    // WDS: a poll's votes go to the side panel instead (`enquete-wds.md` §3).
+    if palette.showcase_dark() && matches!(dialog, Dialog::PollResults { .. }) {
+        app.dialog = None;
+        app.actions.push(Action::ShowDialog(dialog));
+        return;
+    }
     // WDS poll composer: the panel colour, 20 px sides and a footer band
     // that runs to the bottom edge (`enquete-wds.md` §2).
     let showcase_poll = palette.showcase_dark() && matches!(dialog, Dialog::CreatePoll(_));
@@ -61,7 +73,17 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         } else {
             palette.modal_shadow()
         });
-    let response = egui::Modal::new(modal_id())
+    let mut modal = egui::Modal::new(modal_id());
+    if showcase_poll {
+        let screen = ctx.content_rect();
+        if let Some(column) = ctx.data(|data| data.get_temp::<Rect>(conversation_rect_id())) {
+            modal = modal.area(egui::Modal::default_area(modal_id()).anchor(
+                egui::Align2::CENTER_CENTER,
+                column.center() - screen.center(),
+            ));
+        }
+    }
+    let response = modal
         .frame(frame)
         .backdrop_color(palette.shadow)
         .show(ctx, |ui| {

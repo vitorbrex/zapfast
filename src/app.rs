@@ -606,6 +606,8 @@ pub struct App {
     /// The shown group's members in display order, sorted once per change
     /// rather than every frame.
     pub(crate) info_members: Option<(ChatId, Vec<(String, String)>)>,
+    /// The poll whose votes the panel shows, in the WDS showcase.
+    pub info_poll: Option<String>,
     /// The shown group's invite link, asked for when its row is drawn and
     /// dropped with the panel: it is a secret, never kept longer.
     pub info_invite: Option<(ChatId, crate::group_admin::LinkState)>,
@@ -1707,6 +1709,7 @@ impl App {
             info_media_request: 0,
             info_media_failed: false,
             info_members: None,
+            info_poll: None,
             info_invite: None,
             info_focus: None,
             chat_search: String::new(),
@@ -10099,6 +10102,19 @@ impl App {
                     known.favorite_position = u32::MAX;
                 }
                 self.backend.send(Command::SetFavorite(chat, favorite));
+            }
+            // WDS: a poll's votes open in the side panel, in the contact
+            // info's place, not over the conversation (`enquete-wds.md` §3).
+            Action::ShowDialog(Dialog::PollResults { chat, message })
+                if self.palette.showcase_dark() =>
+            {
+                self.dialog = None;
+                self.open_info(chat);
+                if let Some(info) = self.info.as_mut() {
+                    info.view = InfoView::PollResults;
+                    self.info_poll = Some(message);
+                    self.info_focus = Some(InfoFocus::Back);
+                }
             }
             Action::ShowDialog(dialog) => {
                 self.cancel_contact_dialog_request();

@@ -3352,13 +3352,17 @@ pub fn list_row(
     response
 }
 
-/// Round 60 px send button in the text colour with a dark arrow pointing
+/// The send disc's diameter.
+pub const SEND_DISC_SIZE: f32 = 48.0;
+
+/// Round 48 px send button in the text colour with a dark arrow pointing
 /// right (WDS poll footer, `enquete-wds.md` §2). The arrow is drawn here, a
 /// notched arrowhead, not taken from any icon set.
 pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(60.0), Sense::click());
+    let radius = SEND_DISC_SIZE / 2.0;
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(SEND_DISC_SIZE), Sense::click());
     theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, 30.0);
+    theme::focus_outline(ui, response.id, rect, radius);
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tooltip));
     let enabled = ui.is_enabled();
@@ -3370,14 +3374,15 @@ pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Respons
         palette.text
     };
     let painter = ui.painter();
-    painter.circle_filled(rect.center(), 30.0, fill);
-    // Arrowhead 18 px long, 18 px tall, its notch 4 px in from the back,
-    // nudged 1 px right so it sits optically centred.
+    painter.circle_filled(rect.center(), radius, fill);
+    // Arrowhead 15 px long, 14 px tall, its notch 3 px in from the back,
+    // nudged 1 px right: its mass sits left of the tip, so the box centre
+    // looks left of the disc's.
     let c = rect.center() + vec2(1.0, 0.0);
     let ink = Color32::from_rgb(0x0A, 0x0A, 0x0A);
-    let back_top = c + vec2(-8.0, -9.0);
-    let back_bottom = c + vec2(-8.0, 9.0);
-    let tip = c + vec2(10.0, 0.0);
+    let back_top = c + vec2(-7.0, -7.0);
+    let back_bottom = c + vec2(-7.0, 7.0);
+    let tip = c + vec2(8.0, 0.0);
     let notch = c + vec2(-4.0, 0.0);
     for points in [vec![back_top, tip, notch], vec![notch, tip, back_bottom]] {
         painter.add(egui::Shape::convex_polygon(points, ink, Stroke::NONE));

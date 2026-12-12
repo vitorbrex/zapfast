@@ -200,6 +200,10 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
             // The top of every page drags the window, beneath its own
             // widgets: the empty pane, Settings, and the Calls tab's start.
             let top = ui.max_rect();
+            // The WDS poll composer centres on this column, not the window
+            // (`enquete-wds.md` §2: it opens in the conversation's place).
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(dialogs::conversation_rect_id(), top));
             caption_drag(
                 ui,
                 egui::Rect::from_min_size(top.min, vec2(top.width(), theme::TOP_BAR_HEIGHT)),

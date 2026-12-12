@@ -198,7 +198,7 @@ fn showcase_draft(draft: &crate::model::PollDraft) -> crate::model::PollDraft {
 
 /// WDS "Create poll" panel (`enquete-wds.md` §2): fields with a line under
 /// them, a new answer field once the last one has text, the multiple
-/// answers switch, and a round send button half over the footer band.
+/// answers switch, and a round send button inside the footer band.
 fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
@@ -224,13 +224,13 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             palette.text,
         );
     });
-    // Gaps measured on the reference: the header 75 px above the first
-    // section's centre, each section title 57-60 px above its first field.
+    // Gaps from `enquete-wds.md` §2: the first section title about 60 px
+    // below the panel's top, each section title 57-60 px above its field.
     let section = |ui: &mut egui::Ui, title: &str, below: f32| {
         theme::text(ui, title, theme::bold(17.0), palette.text);
         ui.add_space(below);
     };
-    ui.add_space(54.0);
+    ui.add_space(10.0);
     ui.add_enabled_ui(!app.poll_creating, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         section(ui, &crate::i18n::gettext(locale, "Question"), 35.0);
@@ -336,11 +336,13 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     if let Err(error) = valid.as_ref() {
         theme::text(ui, error.said(locale), theme::regular(12.0), palette.dim);
     }
-    // Footer: a 74 px band across the whole panel in the neutral surface
-    // grey (the human's choice over the reference's blue), the send button
-    // 28 px below its top edge, 25 px in from the panel's right.
+    // Footer: a 76 px band across the whole panel in the neutral surface
+    // grey (the human's choice over the reference's blue). The send disc
+    // sits inside it, centred top to bottom (14 px above and below), its
+    // right edge on the fields' and switch's right edge.
     ui.add_space(30.0);
-    let (band, _) = ui.allocate_exact_size(vec2(ui.available_width(), 74.0), Sense::hover());
+    let (band, _) = ui.allocate_exact_size(vec2(ui.available_width(), 76.0), Sense::hover());
+    let disc_right = band.right();
     let band = band.expand2(vec2(SHOWCASE_CREATE_MARGIN, 0.0));
     let corner = theme::RADIUS + 4;
     ui.painter().rect_filled(
@@ -353,8 +355,8 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         palette.surface,
     );
     let disc = egui::Rect::from_center_size(
-        pos2(band.right() - 25.0 - 30.0, band.top() + 28.0),
-        vec2(60.0, 60.0),
+        pos2(disc_right - widgets::SEND_DISC_SIZE / 2.0, band.center().y),
+        egui::Vec2::splat(widgets::SEND_DISC_SIZE),
     );
     let enabled = valid.is_ok() && !app.poll_creating && app.link.is_connected();
     let label = if app.poll_creating {
@@ -1116,6 +1118,16 @@ fn showcase_results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
             palette.text,
         );
     });
+    showcase_results_body(app, ui, chat, id);
+}
+
+/// The WDS poll details under their header: the question, each option with
+/// its count and voters (`enquete-wds.md` §3). The side panel draws it.
+pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let inset = SHOWCASE_RESULTS_INSET;
+    ui.spacing_mut().item_spacing.y = 0.0;
     let padded = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(inset as i8, 0))
@@ -1148,7 +1160,11 @@ fn showcase_results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
     };
     ui.add_space(24.0);
     padded(ui, &mut |ui| {
-        widgets::rich_text(ui, question, theme::regular(20.0), palette.text);
+        // The whole question wraps: the panel never hides it behind "…".
+        let width = ui.available_width().max(1.0);
+        let lines = widgets::line(ui, question, theme::regular(20.0), palette.text, width, 8);
+        let (rect, _) = ui.allocate_exact_size(lines.size(), egui::Sense::hover());
+        lines.paint(ui, rect.min, palette.text);
         if !state.history_complete {
             ui.add_space(6.0);
             widgets::rich_text(
