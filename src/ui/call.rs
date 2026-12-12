@@ -26,8 +26,17 @@ const PADDING: f32 = 24.0;
 const CONTROL: f32 = 56.0;
 /// The gap between them.
 const CONTROL_GAP: f32 = 16.0;
-/// How much of the surface the corner preview of our own camera may take.
-const PREVIEW_SHARE: f32 = 0.24;
+/// The corner radius of the stage and of the chat panel beside it.
+const CARD_RADIUS: u8 = 16;
+/// The height of the bar under the stage: the length, the controls, the chat.
+const FOOTER: f32 = 80.0;
+/// The pills of the bar: 56 by 48, fully rounded, and the wider hang up.
+const PILL: Vec2 = vec2(56.0, 48.0);
+const PILL_HANG_UP: Vec2 = vec2(72.0, 48.0);
+/// The gap between a card and the window edge, and between the two cards.
+const CARD_MARGIN: f32 = 8.0;
+/// The chat panel's width, as long as the window leaves it room.
+const CHAT_WIDTH: f32 = 336.0;
 /// The plate under words drawn over a video picture: dark in either theme,
 /// because the picture is not themed.
 const VIDEO_SCRIM: Color32 = Color32::from_black_alpha(150);
@@ -40,6 +49,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     };
     if app.call_surface_hidden {
         return;
+    }
+    // The chat panel belongs to a live call; a finished one starts the next
+    // call with it closed and its field empty.
+    if !call.phase.is_live() && (app.call_chat_open || !app.call_chat_draft.is_empty()) {
+        app.call_chat_open = false;
+        app.call_more_open = false;
+        app.call_chat_draft.clear();
     }
     let palette = app.palette;
     let peer = app.call_name();
@@ -55,13 +71,35 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
             ui.set_min_size(screen.size());
+            // The stage is a rounded card; with the chat open a rounded panel
+            // sits beside it, 8 px from the edges and from each other.
+            let chat_open = app.call_chat_open && chat_available(&call);
+            let one_to_one =
+                call.phase != CallPhase::Incoming && !(call.group.is_some() && !people.is_empty());
+            let body = if one_to_one {
+                screen.with_max_y(screen.bottom() - FOOTER)
+            } else {
+                screen
+            };
+            let split = (chat_open || one_to_one).then(|| split_cards(body, chat_open));
+            let footer_rect = screen.with_min_y(body.bottom());
             // A peer's picture is letterboxed in black, as any video is.
-            let backdrop = if call.video && call.remote_video && app.call_remote_frame.is_some() {
+            let remote_picture = call.video && call.remote_video && app.call_remote_frame.is_some();
+            let backdrop = if remote_picture && split.is_none() {
                 Color32::BLACK
             } else {
                 palette.window
             };
             ui.painter().rect_filled(screen, 0.0, backdrop);
+            if let Some((card, _)) = split {
+                let fill = if remote_picture {
+                    Color32::BLACK
+                } else {
+                    palette.panel
+                };
+                ui.painter()
+                    .rect_filled(card, CornerRadius::same(CARD_RADIUS), fill);
+            }
             // Clicks and scrolling stop here rather than reaching the chat
             // drawn underneath.
             ui.interact(
@@ -75,7 +113,13 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui,
                 Rect::from_min_size(screen.min, vec2(screen.width(), theme::TOP_BAR_HEIGHT)),
             );
-            let inner = screen.shrink(PADDING);
+            let inner = match split {
+                Some((card, _)) => card.shrink(PADDING - CARD_MARGIN),
+                None => screen.shrink(PADDING),
+            };
+            if let Some((_, Some(panel))) = split {
+                chat_panel(ui, app, &palette, panel);
+            }
             ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
                 let picture = picture.as_deref();
                 let who = Who {
@@ -90,10 +134,177 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 } else if call.group.is_some() && !people.is_empty() {
                     group_live(ui, app, &call, &who, &palette, inner);
                 } else {
-                    live(ui, app, &call, &peer, picture, &palette, inner);
+                    live(ui, app, &call, &peer, picture, &palette, inner, footer_rect);
                 }
             });
         });
+}
+
+/// Whether the call can chat: it is up, it belongs to a chat, and it is not a
+/// call joined through a link, which has no chat to write to.
+fn chat_available(call: &CallUpdate) -> bool {
+    call.phase.is_live()
+        && !call.chat.is_empty()
+        && !call.group.as_ref().is_some_and(|group| group.link)
+}
+
+/// The stage's card and, with the chat open, the panel beside it: both
+/// rounded and 8 px from the edges of `body` and from each other.
+fn split_cards(body: Rect, chat: bool) -> (Rect, Option<Rect>) {
+    let top = body.top() + CARD_MARGIN;
+    let bottom = body.bottom() - CARD_MARGIN;
+    let left = body.left() + CARD_MARGIN;
+    let right = body.right() - CARD_MARGIN;
+    if !chat {
+        return (
+            Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom)),
+            None,
+        );
+    }
+    let width = CHAT_WIDTH.min(body.width() * 0.45);
+    let panel = Rect::from_min_max(egui::pos2(right - width, top), egui::pos2(right, bottom));
+    let card = Rect::from_min_max(
+        egui::pos2(left, top),
+        egui::pos2(panel.left() - CARD_MARGIN, bottom),
+    );
+    (card, Some(panel))
+}
+
+/// The chat beside the call: what the chat said last, a field to answer it,
+/// and a way to close it. Closing it leaves the call as it was.
+fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) {
+    let locale = app.locale;
+    let lines = app.call_chat_lines();
+    let can_send = app.call_chat_can_send();
+    let chat = app
+        .call
+        .as_ref()
+        .map(|call| call.chat.clone())
+        .unwrap_or_default();
+    ui.painter()
+        .rect_filled(panel, CornerRadius::same(CARD_RADIUS), palette.panel);
+    let inner = panel.shrink(16.0);
+    let header = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
+    let composer = Rect::from_min_max(egui::pos2(inner.left(), inner.bottom() - 48.0), inner.max);
+    let list = Rect::from_min_max(
+        egui::pos2(inner.left(), header.bottom() + 8.0),
+        egui::pos2(inner.right(), composer.top() - 8.0),
+    );
+
+    ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
+        ui.horizontal(|ui| {
+            theme::text(
+                ui,
+                gettext(locale, "Chat"),
+                theme::semibold(16.0),
+                palette.text,
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let close = gettext(locale, "Close").into_owned();
+                if theme::icon_button(ui, Icon::X, 20.0, palette.secondary, palette.text, &close)
+                    .clicked()
+                {
+                    app.call_chat_open = false;
+                }
+            });
+        });
+    });
+
+    ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                for (mine, text) in &lines {
+                    let side = if *mine { Align::Max } else { Align::Min };
+                    ui.with_layout(Layout::top_down(side), |ui| {
+                        let fill = if *mine {
+                            palette.bubble_out
+                        } else {
+                            palette.bubble_in
+                        };
+                        Frame::new()
+                            .fill(fill)
+                            .corner_radius(CornerRadius::same(12))
+                            .inner_margin(Margin::symmetric(12, 8))
+                            .show(ui, |ui| {
+                                ui.set_max_width(list.width() * 0.8);
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(text.as_str())
+                                            .font(theme::medium(14.0))
+                                            .color(palette.text),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                    });
+                }
+            });
+    });
+
+    // The field and the send button, in one row of 48.
+    let send = 40.0;
+    let field = Rect::from_min_size(composer.min, vec2(composer.width() - send - 8.0, 48.0));
+    ui.painter()
+        .rect_filled(field, CornerRadius::same(24), palette.surface);
+    let mut submit = false;
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(field.shrink2(vec2(16.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| {
+            let response = ui.add_enabled(
+                can_send,
+                egui::TextEdit::singleline(&mut app.call_chat_draft)
+                    .hint_text(gettext(locale, "Type a message"))
+                    .font(theme::medium(14.0))
+                    .text_color(palette.text)
+                    .desired_width(field.width() - 32.0)
+                    .frame(Frame::NONE),
+            );
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                submit = true;
+                response.request_focus();
+            }
+        },
+    );
+    let button = Rect::from_min_size(
+        egui::pos2(composer.right() - send, composer.top() + 4.0),
+        Vec2::splat(send),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(button), |ui| {
+        let ready = can_send && !app.call_chat_draft.trim().is_empty();
+        ui.add_enabled_ui(ready, |ui| {
+            let tip = gettext(locale, "Send").into_owned();
+            let hover = theme::blend(palette.accent, palette.on_accent, 0.12);
+            if theme::circle_button(
+                ui,
+                Icon::Send,
+                send,
+                palette.accent,
+                hover,
+                palette.on_accent,
+                &tip,
+            )
+            .clicked()
+            {
+                submit = true;
+            }
+        });
+    });
+    if submit && can_send {
+        let text = app.call_chat_draft.trim().to_owned();
+        if !text.is_empty() {
+            app.call_chat_draft.clear();
+            app.actions.push(Action::SendText {
+                chat,
+                text,
+                quoting: None,
+            });
+        }
+    }
 }
 
 /// The strip a call keeps at the bottom of the window while the reader is
@@ -160,6 +371,7 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// A call that is up, coming up, or just over.
+#[allow(clippy::too_many_arguments)]
 fn live(
     ui: &mut egui::Ui,
     app: &mut App,
@@ -168,9 +380,11 @@ fn live(
     picture: Option<&std::path::Path>,
     palette: &Palette,
     area: Rect,
+    footer: Rect,
 ) {
     let locale = app.locale;
-    let screen = area.expand(PADDING);
+    // A picture fills the rounded stage.
+    let screen = area.expand(PADDING - CARD_MARGIN);
     // The peer's picture fills the window when there is one, and everything
     // else is drawn over it.
     let remote = (call.video && call.remote_video)
@@ -184,14 +398,16 @@ fn live(
             "zapfast-call-remote",
             image,
         );
-        egui::Image::new((texture, at.size())).paint_at(ui, at);
+        egui::Image::new((texture, at.size()))
+            .corner_radius(CornerRadius::same(CARD_RADIUS))
+            .paint_at(ui, at);
     }
-    // Our own camera sits in the top corner at its own shape.
+    // Our own camera sits in the stage's bottom corner at its own shape.
     own_preview(ui, app, call, palette, area);
     if remote.is_none() {
         ui.vertical_centered(|ui| {
             ui.add_space(area.height() * 0.16);
-            let size = (area.height() * 0.26).clamp(96.0, 168.0);
+            let size = 128.0;
             if call.group.as_ref().is_some_and(|group| group.link) {
                 // A call link has no chat and no face: its own sign instead.
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
@@ -233,38 +449,28 @@ fn live(
             notes(ui, locale, call, palette);
         });
     } else {
-        // Over a picture, the name and the length sit on a plate of their own,
-        // as wide as they are.
+        // Over a picture, the name sits bottom left on a plate of its own.
         let name =
             ui.painter()
-                .layout_no_wrap(peer.to_owned(), theme::semibold(15.0), Color32::WHITE);
-        let line =
-            ui.painter()
-                .layout_no_wrap(status(locale, call), theme::medium(13.0), Color32::WHITE);
-        let inner = vec2(
-            name.size().x.max(line.size().x),
-            name.size().y + line.size().y,
-        );
-        let plate = Rect::from_center_size(
-            egui::pos2(area.center().x, area.top() + 4.0 + inner.y / 2.0 + 6.0),
-            inner + vec2(28.0, 12.0),
+                .layout_no_wrap(peer.to_owned(), theme::semibold(14.0), Color32::WHITE);
+        let plate = Rect::from_min_size(
+            egui::pos2(
+                screen.left() + 16.0,
+                screen.bottom() - 16.0 - name.size().y - 12.0,
+            ),
+            name.size() + vec2(24.0, 12.0),
         );
         ui.painter()
-            .rect_filled(plate, CornerRadius::same(14), VIDEO_SCRIM);
-        let top = plate.top() + 6.0;
+            .rect_filled(plate, CornerRadius::same(12), VIDEO_SCRIM);
         ui.painter().galley(
-            egui::pos2(plate.center().x - name.size().x / 2.0, top),
-            name.clone(),
+            egui::pos2(plate.left() + 12.0, plate.top() + 6.0),
+            name,
             Color32::WHITE,
         );
-        ui.painter().galley(
-            egui::pos2(plate.center().x - line.size().x / 2.0, top + name.size().y),
-            line,
-            Color32::WHITE,
-        );
+        let top = area.top() + 4.0;
         let below = Rect::from_min_max(
-            egui::pos2(area.left(), plate.bottom() + 6.0),
-            egui::pos2(area.right(), plate.bottom() + 60.0),
+            egui::pos2(area.left(), top + 44.0),
+            egui::pos2(area.right(), top + 100.0),
         );
         ui.scope_builder(egui::UiBuilder::new().max_rect(below), |ui| {
             ui.vertical_centered(|ui| notes(ui, locale, call, palette));
@@ -273,9 +479,9 @@ fn live(
 
     corner_buttons(ui, app, call, area, remote.is_some());
 
-    let controls_row = bottom_row(ui, area, CONTROL, |ui| controls(ui, app, call, palette));
+    footer_bar(ui, app, call, palette, footer);
     if app.call_devices_open && call.phase.is_live() {
-        let above = area.with_max_y(controls_row.top() - 20.0);
+        let above = area.with_max_y(area.bottom() - 8.0);
         bottom_row(ui, above, PICKER_HEIGHT, |ui| {
             devices(ui, app, call, palette)
         });
@@ -329,15 +535,19 @@ fn corner_buttons(
     });
 }
 
-/// Our own camera, in the top corner at its own shape and mirrored.
+/// Our own camera, in the stage's bottom corner at its own shape and
+/// mirrored, with the microphone's state in its corner.
 fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palette, area: Rect) {
     if call.video
         && call.camera_on
         && let Some(image) = app.call_local_frame.clone()
     {
-        let bounds = vec2(area.width(), area.height()) * PREVIEW_SHARE;
+        let bounds = vec2(300.0, 170.0).min(vec2(area.width(), area.height()) * 0.4);
         let size = fit_inside(Rect::from_min_size(area.min, bounds), image_size(&image)).size();
-        let at = Rect::from_min_size(egui::pos2(area.right() - size.x, area.top() + 48.0), size);
+        let at = Rect::from_min_size(
+            egui::pos2(area.right() - size.x, area.bottom() - size.y),
+            size,
+        );
         let texture = call_texture(
             ui,
             &mut app.call_local_texture,
@@ -354,6 +564,242 @@ fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pa
             egui::Stroke::new(1.0, palette.outline),
             egui::StrokeKind::Outside,
         );
+        if call.muted {
+            let center = egui::pos2(at.right() - 20.0, at.top() + 20.0);
+            ui.painter().circle_filled(center, 12.0, VIDEO_SCRIM);
+            Icon::MicOff
+                .image(Color32::WHITE, 16.0)
+                .paint_at(ui, Rect::from_center_size(center, Vec2::splat(16.0)));
+        }
+    }
+}
+
+/// One pill of the bar: fully rounded, 56 by 48, or the wider hang up.
+fn pill(
+    ui: &mut egui::Ui,
+    size: Vec2,
+    icon: Icon,
+    (fill, tint): (Color32, Color32),
+    tooltip: &str,
+    enabled: bool,
+) -> egui::Response {
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tooltip));
+    #[cfg(any(test, feature = "demo"))]
+    crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
+    let fill = if !enabled {
+        fill.gamma_multiply(0.6)
+    } else if response.hovered() {
+        theme::blend(fill, tint, 0.12)
+    } else {
+        fill
+    };
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same((size.y / 2.0) as u8), fill);
+    icon.image(tint, 20.0)
+        .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(20.0)));
+    if enabled {
+        response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tooltip)
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
+/// The bar under the stage: the length on the left, the pills in the middle
+/// and the chat on the right.
+fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palette, rect: Rect) {
+    let locale = app.locale;
+    let live = call.phase.is_live();
+    let connected = call.phase.is_connected();
+    // The microphone and the camera take the alert tone when they are off.
+    let neutral = (palette.surface_active, palette.text);
+    let alert = (palette.danger, Color32::WHITE);
+    let active = (palette.text, palette.window);
+    let camera = call.group.is_none() || call.video;
+    let pills = 3.0 + f32::from(u8::from(camera));
+    let width = pills * PILL.x + PILL_HANG_UP.x + pills * 8.0;
+    let middle = Rect::from_center_size(rect.center(), vec2(width, PILL.y));
+    let mut more_at = middle;
+
+    // Left: how long the call has been up, or its state.
+    let left = Rect::from_min_max(
+        egui::pos2(rect.left() + 24.0, rect.top()),
+        egui::pos2(
+            (middle.left() - 16.0).max(rect.left() + 24.0),
+            rect.bottom(),
+        ),
+    );
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(left)
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| {
+            theme::text(
+                ui,
+                status(locale, call),
+                theme::medium(14.0),
+                status_color(call, palette),
+            );
+        },
+    );
+
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(middle)
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let (icon, tip, colors) = if call.muted {
+                (Icon::MicOff, gettext(locale, "Unmute"), alert)
+            } else {
+                (Icon::Mic, gettext(locale, "Mute"), neutral)
+            };
+            if pill(ui, PILL, icon, colors, &tip, connected).clicked() {
+                app.actions.push(Action::SetCallMuted(!call.muted));
+            }
+            if camera {
+                let (icon, tip, colors) = if !call.video {
+                    (Icon::Video, gettext(locale, "Start video"), neutral)
+                } else if call.camera_on {
+                    (Icon::Video, gettext(locale, "Turn the camera off"), neutral)
+                } else {
+                    (Icon::VideoOff, gettext(locale, "Turn the camera on"), alert)
+                };
+                if pill(ui, PILL, icon, colors, &tip, connected).clicked() {
+                    app.actions.push(Action::SetCallCamera(!call.camera_on));
+                }
+            }
+            let open = app.call_devices_open;
+            let tip = gettext(locale, "Devices");
+            let colors = if open { active } else { neutral };
+            if pill(ui, PILL, Icon::Volume2, colors, &tip, live).clicked() {
+                app.call_devices_open = !open;
+            }
+            let open = app.call_more_open;
+            let tip = gettext(locale, "More");
+            let colors = if open { active } else { neutral };
+            let response = pill(ui, PILL, Icon::Ellipsis, colors, &tip, live);
+            more_at = response.rect;
+            if response.clicked() {
+                app.call_more_open = !open;
+            }
+            let tip = gettext(locale, "Hang up");
+            let colors = (palette.danger, Color32::WHITE);
+            if pill(ui, PILL_HANG_UP, Icon::PhoneOff, colors, &tip, live).clicked() {
+                app.actions.push(Action::HangupCall);
+            }
+        },
+    );
+
+    // Right: the chat, beside the call.
+    if chat_available(call) {
+        let right = Rect::from_min_max(
+            egui::pos2(middle.right() + 16.0, rect.top()),
+            egui::pos2(rect.right() - 24.0, rect.bottom()),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(right)
+                .layout(Layout::right_to_left(Align::Center)),
+            |ui| {
+                let open = app.call_chat_open;
+                let tint = if open { palette.accent } else { palette.text };
+                let tip = gettext(locale, "Chat").into_owned();
+                if theme::icon_button(ui, Icon::MessageCircle, 24.0, tint, palette.accent, &tip)
+                    .clicked()
+                {
+                    app.call_chat_open = !open;
+                }
+            },
+        );
+    }
+
+    if app.call_more_open && live {
+        more_menu(ui, app, palette, more_at);
+    }
+}
+
+/// The menu of more options: only what ZapFast has.
+fn more_menu(ui: &mut egui::Ui, app: &mut App, palette: &Palette, anchor: Rect) {
+    let locale = app.locale;
+    let ctx = ui.ctx().clone();
+    let (full_icon, full_label) = if app.call_fullscreen {
+        (Icon::Minimize, gettext(locale, "Exit full screen"))
+    } else {
+        (Icon::Maximize, gettext(locale, "Full screen"))
+    };
+    let items = [
+        (full_icon, full_label.into_owned(), 0),
+        (Icon::Volume2, gettext(locale, "Devices").into_owned(), 1),
+    ];
+    let response = egui::Area::new(egui::Id::unique("zapfast-call-more"))
+        .order(egui::Order::Tooltip)
+        .pivot(egui::Align2::CENTER_BOTTOM)
+        .fixed_pos(egui::pos2(anchor.center().x, anchor.top() - 8.0))
+        .show(&ctx, |ui| {
+            Frame::new()
+                .fill(palette.surface)
+                .stroke(egui::Stroke::new(1.0, palette.outline))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(200.0);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (icon, label, which) in items {
+                        let (rect, row) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), 40.0),
+                            egui::Sense::click(),
+                        );
+                        row.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &label)
+                        });
+                        if row.hovered() {
+                            ui.painter().rect_filled(
+                                rect,
+                                CornerRadius::same(8),
+                                palette.surface_hover,
+                            );
+                        }
+                        icon.image(palette.text, 20.0).paint_at(
+                            ui,
+                            Rect::from_center_size(
+                                egui::pos2(rect.left() + 20.0, rect.center().y),
+                                Vec2::splat(20.0),
+                            ),
+                        );
+                        ui.painter().text(
+                            egui::pos2(rect.left() + 44.0, rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            label,
+                            theme::medium(14.0),
+                            palette.text,
+                        );
+                        if row.clicked() {
+                            if which == 0 {
+                                app.actions.push(Action::ToggleCallFullscreen);
+                            } else {
+                                app.call_devices_open = !app.call_devices_open;
+                            }
+                            app.call_more_open = false;
+                        }
+                    }
+                });
+        })
+        .response;
+    // A press outside the menu and its button closes it.
+    if ctx.input(|input| input.pointer.any_pressed())
+        && let Some(at) = ctx.input(|input| input.pointer.interact_pos())
+        && !response.rect.contains(at)
+        && !anchor.contains(at)
+    {
+        app.call_more_open = false;
     }
 }
 
@@ -510,7 +956,8 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
     // library refuses to turn a group's voice call into one, so no button
     // offers it.
     let camera = call.group.is_none() || call.video;
-    let buttons = if camera { 4.0 } else { 3.0 };
+    let chat = chat_available(call);
+    let buttons = 3.0 + f32::from(u8::from(camera)) + f32::from(u8::from(chat));
     {
         ui.spacing_mut().item_spacing.x = CONTROL_GAP;
         let width = buttons * CONTROL + (buttons - 1.0) * CONTROL_GAP;
@@ -573,6 +1020,20 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
         };
         if control(ui, Icon::Volume2, fill, tint, &tip, live).clicked() {
             app.call_devices_open = !open;
+        }
+
+        // The chat beside the call: opening it leaves the call running.
+        if chat {
+            let open = app.call_chat_open;
+            let tip = gettext(locale, "Chat");
+            let (fill, tint) = if open {
+                (palette.text, palette.window)
+            } else {
+                (palette.surface_active, palette.text)
+            };
+            if control(ui, Icon::MessageCircle, fill, tint, &tip, live).clicked() {
+                app.call_chat_open = !open;
+            }
         }
 
         let tip = gettext(locale, "Hang up");

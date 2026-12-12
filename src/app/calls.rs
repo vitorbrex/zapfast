@@ -184,6 +184,43 @@ impl App {
         self.with_call_account(|app| app.avatar(&chat))
     }
 
+    /// The last messages of the call's chat as `(ours, text)`, oldest first,
+    /// for the call screen's chat panel. Nothing while the lock hides the chat
+    /// or when the call belongs to no chat.
+    pub(crate) fn call_chat_lines(&mut self) -> Vec<(bool, String)> {
+        let Some(call) = self.call.as_ref() else {
+            return Vec::new();
+        };
+        if call.chat.is_empty() || self.call_is_private() {
+            return Vec::new();
+        }
+        let chat = call.chat.clone();
+        let locale = self.locale;
+        self.with_call_account(|app| {
+            let Some(conversation) = app.account().conversations.get(&chat) else {
+                return Vec::new();
+            };
+            let skip = conversation.messages.len().saturating_sub(40);
+            conversation
+                .messages
+                .iter()
+                .skip(skip)
+                .map(|message| (message.from_me, message.summary_in(locale)))
+                .collect()
+        })
+    }
+
+    /// Whether the call's chat panel can send: only for the account on screen,
+    /// because a send goes out through that one.
+    pub(crate) fn call_chat_can_send(&self) -> bool {
+        let Some(call) = self.call.as_ref() else {
+            return false;
+        };
+        !call.chat.is_empty()
+            && !self.call_is_private()
+            && self.call_account.as_ref() == Some(&self.account().id)
+    }
+
     /// The backend of the account the call is on.
     fn call_backend(&self) -> Option<&Backend> {
         let account = self.call_account.as_ref()?;
