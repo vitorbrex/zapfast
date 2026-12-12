@@ -68,6 +68,7 @@ const STRIP_GAP: f32 = 8.0;
 pub const MEDIA_ROW_STOP: u8 = 10;
 const PERMISSIONS_STOP: u8 = 11;
 const ADD_MEMBERS_STOP: u8 = 12;
+const ADD_DESCRIPTION_STOP: u8 = 25;
 const COPY_LINK_STOP: u8 = 13;
 const RESET_LINK_STOP: u8 = 14;
 const TAB_STOP: u8 = 20;
@@ -475,8 +476,11 @@ fn list_row_with(
 ) -> (Rect, egui::Response) {
     // A subtitle that wraps to two lines needs more than the standard row.
     let height = subtitle.map_or(LIST_ROW, |text| {
-        let width = (ui.available_width() - LIST_ICON - PAD * 3.0 - trailing.map_or(0.0, |_| 80.0))
-            .max(20.0);
+        let width = (ui.available_width()
+            - widgets::section::TEXT_COLUMN
+            - PAD
+            - trailing.map_or(0.0, |_| 80.0))
+        .max(20.0);
         let second = widgets::line(ui, text, theme::regular(13.0), palette.secondary, width, 2);
         LIST_ROW.max(second.size().y + 19.0 + 2.0 + 16.0)
     });
@@ -535,7 +539,7 @@ fn paint_row(
         (Tone::Normal, true) => (palette.text, palette.secondary),
     };
     let column = Rect::from_center_size(
-        pos2(rect.left() + PAD + LIST_ICON / 2.0, rect.center().y),
+        pos2(rect.left() + widgets::section::AXIS, rect.center().y),
         Vec2::splat(LIST_ICON),
     );
     theme::paint_icon(ui, icon, column, LIST_ICON, icon_ink);
@@ -551,7 +555,7 @@ fn paint_row(
         ui.painter().galley(at, galley.clone(), palette.secondary);
         right = at.x - 8.0;
     }
-    let left = column.right() + PAD;
+    let left = rect.left() + widgets::section::TEXT_COLUMN;
     let line = widgets::line(
         ui,
         label,
@@ -997,6 +1001,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     actions(app, ui, shown, mine, editable);
     ui.add_space(8.0);
     let describing = app.group_description_edit.take().filter(|_| group_editable);
+    let offer_description = describing.is_none() && group_editable && shown.description.is_none();
     padded(ui, |ui| {
         if let Some(mut draft) = describing {
             ui.add_space(8.0);
@@ -1007,13 +1012,6 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                 }),
                 Some(false) => app.actions.push(Action::CloseGroupDescription),
                 None => app.group_description_edit = Some(draft),
-            }
-        } else if group_editable && shown.description.is_none() {
-            ui.add_space(8.0);
-            let add = crate::i18n::gettext(app.locale, "Add group description");
-            if widgets::menu_item(ui, &palette, Some(Icon::Pencil), add.as_ref()) {
-                app.actions
-                    .push(Action::EditGroupDescription(String::new()));
             }
         } else if let Some(description) = shown.description.as_deref() {
             ui.add_space(8.0);
@@ -1095,6 +1093,23 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             }
         }
     });
+    if offer_description {
+        let add = crate::i18n::gettext(app.locale, "Add group description");
+        let (_, response) = list_row(
+            ui,
+            &palette,
+            Icon::Pencil,
+            &add,
+            Tone::Normal,
+            true,
+            None,
+            ADD_DESCRIPTION_STOP,
+        );
+        if response.clicked() {
+            app.actions
+                .push(Action::EditGroupDescription(String::new()));
+        }
+    }
     // A locked chat's media stays in the locked folder: the section is not
     // there, rather than empty.
     if let Some(chat_snapshot) = app.chat(id).cloned()
@@ -1125,11 +1140,25 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     if shown.can_manage {
         ui.add_space(4.0);
         let label = crate::i18n::gettext(app.locale, "Group permissions");
-        let response = padded(ui, |ui| {
-            nav_row(app, ui, Icon::Shield, &label, PERMISSIONS_STOP)
-        });
+        let (rect, response) = list_row(
+            ui,
+            &palette,
+            Icon::Shield,
+            &label,
+            Tone::Normal,
+            true,
+            None,
+            PERMISSIONS_STOP,
+        );
+        // The chevron says the row leads to another view, as in the member
+        // list's "Add members".
+        let chevron = Rect::from_center_size(
+            pos2(rect.right() - PAD + 4.0, rect.center().y),
+            Vec2::splat(18.0),
+        );
+        theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
         ui.ctx()
-            .data_mut(|data| data.insert_temp(permissions_row_id(), response.rect));
+            .data_mut(|data| data.insert_temp(permissions_row_id(), rect));
         if response.clicked() {
             app.actions.push(Action::ShowInfo(InfoView::Permissions));
         }
@@ -2033,7 +2062,7 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
                         }
                         let picture = app.avatar(group);
                         let avatar = egui::Rect::from_center_size(
-                            egui::pos2(rect.left() + 16.0, rect.center().y),
+                            egui::pos2(rect.left() + MEMBER_AXIS, rect.center().y),
                             egui::Vec2::splat(24.0),
                         );
                         widgets::paint_avatar(
@@ -2049,12 +2078,15 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
                             name,
                             theme::regular(13.0),
                             palette.text,
-                            (rect.width() - 38.0).max(20.0),
+                            (rect.width() - MEMBER_TEXT - 4.0).max(20.0),
                             1,
                         );
                         line.paint(
                             ui,
-                            egui::pos2(rect.left() + 34.0, rect.center().y - line.size().y / 2.0),
+                            egui::pos2(
+                                rect.left() + MEMBER_TEXT,
+                                rect.center().y - line.size().y / 2.0,
+                            ),
                             palette.text,
                         );
                     }
@@ -2635,8 +2667,8 @@ pub fn domain(url: &str) -> String {
     }
 }
 
-/// A row that leads somewhere: an icon in a round tile, a label, and a
-/// chevron, as the panel's "Group permissions" and "Add members".
+/// A row that leads somewhere in the member list: an icon in a round tile that
+/// stands where an avatar would, a label, and a chevron, as "Add members".
 fn nav_row(app: &mut App, ui: &mut egui::Ui, icon: Icon, label: &str, stop: u8) -> egui::Response {
     let palette = app.palette;
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
