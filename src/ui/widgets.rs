@@ -395,6 +395,12 @@ pub mod section {
     pub const LETTER_ROW: f32 = 24.0;
     /// Space between the letter's ink and the top of the avatar below it.
     pub const LETTER_TO_AVATAR: f32 = 8.0;
+    /// Distance from the left edge of the info panel to the centre of a
+    /// member's avatar, and of every round tile that sits in the member list.
+    pub const AXIS: f32 = 48.0;
+    /// Distance from the left edge of the info panel to the start of the text
+    /// beside those avatars and tiles (a member's name, "Add members").
+    pub const TEXT_COLUMN: f32 = 88.0;
 
     /// The box around the visible glyphs of `galley`, relative to its origin.
     /// `None` for a line with nothing to see.
