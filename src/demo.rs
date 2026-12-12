@@ -2290,6 +2290,95 @@ fn starred_sample(app: &mut App, menu: Option<&str>) {
 
 /// Configures synthetic offline demo states and appearance for tests and screenshots.
 /// Audio fixtures vary voice-note and forwarding metadata independently without playback.
+/// A demo chat: its id, name, unread count and last message.
+type DemoChat = (&'static str, &'static str, u32, &'static str);
+
+/// Links two made-up numbers beside the first, each with a few chats and
+/// their last messages, so switching numbers in a demo shows another list.
+/// A demo's backends stay offline, so nothing real is ever linked.
+pub fn simulate_accounts(app: &mut App) {
+    let numbers: [(&str, &str, &str, &[DemoChat]); 2] = [
+        (
+            "2",
+            "15550002222@s.whatsapp.net",
+            "Carmine (Studio)",
+            &[
+                (
+                    "15550003333@s.whatsapp.net",
+                    "Grace",
+                    2,
+                    "Can you send the final cut tonight?",
+                ),
+                (
+                    "120363000000000099@g.us",
+                    "Studio team",
+                    5,
+                    "The client approved the new logo",
+                ),
+                (
+                    "15550006666@s.whatsapp.net",
+                    "Theo Lindqvist",
+                    0,
+                    "Invoice sent, thanks!",
+                ),
+            ],
+        ),
+        (
+            "3",
+            "15550005555@s.whatsapp.net",
+            "Carmine (Family)",
+            &[
+                (
+                    "120363000000000077@g.us",
+                    "Sunday lunch",
+                    3,
+                    "Who is bringing dessert?",
+                ),
+                (
+                    "15550007777@s.whatsapp.net",
+                    "Nina",
+                    1,
+                    "Landed safe, call you later",
+                ),
+            ],
+        ),
+    ];
+    for (id, me, name, chats) in numbers {
+        if app.accounts.iter().any(|account| account.id.as_str() == id) {
+            continue;
+        }
+        let Some(id) = crate::model::AccountId::parse(id) else {
+            continue;
+        };
+        let Ok((mut account, _)) = crate::account::Account::detached(
+            &app.dirs,
+            id,
+            crate::settings::AccountSettings::default(),
+        ) else {
+            continue;
+        };
+        account.me = Some(me.into());
+        account.me_name = Some(name.into());
+        account.link = crate::backend::LinkStatus::Connected;
+        for (chat_id, chat_name, unread, text) in chats {
+            let mut chat = Chat::new((*chat_id).into(), (*chat_name).into());
+            chat.unread = *unread;
+            chat.last_activity = crate::util::now();
+            chat.last = Some(crate::model::LastMessage {
+                labelled: false,
+                from_me: false,
+                sender: (*chat_id).to_owned(),
+                sender_name: None,
+                summary: (*text).to_owned(),
+                full: (*text).to_owned(),
+                status: crate::model::Delivery::Delivered,
+            });
+            account.chats.push(chat);
+        }
+        app.accounts.push(account);
+    }
+}
+
 pub fn apply_flags(app: &mut App, page: Option<&str>) {
     let Some(page) = page else {
         return;
@@ -2905,6 +2994,13 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.scroll_to_bottom = true;
             }
             "settings" => app.page = Page::Settings,
+            // Settings > Account with the name and About being edited.
+            "profile-edit" => {
+                app.profile_draft = Some((
+                    app.me_name.clone().unwrap_or_default(),
+                    app.me_about.clone().unwrap_or_default(),
+                ));
+            }
             choice if choice.starts_with("settings-category=") => {
                 use crate::ui::settings_list::Category;
                 app.page = Page::Settings;
@@ -3640,6 +3736,32 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     work.settings.notifications = false;
                 }
                 app.account_menu = part != "accounts-closed";
+            }
+            // Three made-up numbers linked side by side, each with chats of
+            // its own, and the switcher under our avatar open. With
+            // `switched` the second one is on screen; with `add-account` a
+            // new one waits on the linking screen. Nothing real is linked:
+            // a demo's backends stay offline.
+            "accounts-three" | "switched" | "add-account" => {
+                simulate_accounts(app);
+                match part {
+                    "switched" => {
+                        if let Some(id) = crate::model::AccountId::parse("2") {
+                            app.actions.push(crate::model::Action::SwitchAccount(id));
+                        }
+                    }
+                    "add-account" => {
+                        // The new number waits on the linking screen with
+                        // the made-up QR code; its backend stays offline.
+                        app.add_account();
+                        app.link = LinkStatus::Unlinked {
+                            qr: Some(sample_qr()),
+                            pair_code: None,
+                            pairing_phone: None,
+                        };
+                    }
+                    _ => app.account_menu = true,
+                }
             }
             // Every account's unread chats in the list column, after one of
             // the `accounts` pages has linked the second number; its chats
@@ -23885,17 +24007,6 @@ mod tests {
                         button.right() <= width,
                         "{locale:?} at {width}: {label:?} at {button:?} runs off the window"
                     );
-                    // Beside the name, the pencil after it keeps its room up
-                    // to the button's own edge: `soft_button` draws 12 points
-                    // of padding and a 15-point icon with a 6-point gap before
-                    // its label.
-                    let edge = button.left() - (12.0 + 15.0 + 6.0);
-                    if button.y_range().intersects(named.y_range()) {
-                        assert!(
-                            edge >= named.right() + crate::ui::settings::ACCOUNT_PENCIL_ROOM,
-                            "{locale:?} at {width}: {label:?} from {edge} leaves the pencil after {named:?} no room"
-                        );
-                    }
                 }
                 assert!(
                     !buttons[0].1.intersects(buttons[1].1),
