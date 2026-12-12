@@ -469,20 +469,21 @@ fn empty(app: &mut App, ui: &mut egui::Ui) {
     }
     let rect = ui.max_rect();
     let center = rect.center() - vec2(0.0, 30.0);
-    theme::logo(
-        ui,
-        center - vec2(0.0, 60.0),
-        72.0,
-        palette.surface,
-        palette.dim,
+    // The official logo, the z beside the word zapfast, in place of the
+    // old disc and title.
+    let logo_height = 40.0;
+    let logo = Rect::from_center_size(
+        center - vec2(0.0, 20.0),
+        vec2(logo_height * 193.07 / 48.0, logo_height),
     );
-    ui.painter().text(
-        center,
-        Align2::CENTER_CENTER,
-        "ZapFast",
-        theme::bold(24.0),
-        palette.text,
-    );
+    let source = if palette.dark {
+        egui::include_image!("../../assets/brand/logo-horizontal-escuro.svg")
+    } else {
+        egui::include_image!("../../assets/brand/logo-horizontal-claro.svg")
+    };
+    egui::Image::new(source)
+        .fit_to_exact_size(logo.size())
+        .paint_at(ui, logo);
     ui.painter().text(
         center + vec2(0.0, 30.0),
         Align2::CENTER_CENTER,
