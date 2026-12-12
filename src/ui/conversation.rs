@@ -127,7 +127,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     {
         widgets::paint_fade_below(
             ui,
-            header_fill(app, ui.ctx(), &chat.id),
+            header_fill(app),
             header.left(),
             header.right(),
             header.bottom(),
@@ -622,7 +622,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
     let fill = if palette.vibrant() {
         Color32::TRANSPARENT
     } else {
-        header_fill(app, ui.ctx(), &chat.id)
+        header_fill(app)
     };
     let rect = egui::Panel::top("chat-header")
         .show_separator_line(false)
@@ -1338,11 +1338,8 @@ fn presence_dot(app: &App, chat: &Chat) -> Option<bool> {
     app.presence.get(&chat.id).map(|presence| presence.online)
 }
 
-/// How far below the header scrolled messages fade into its tone.
-const HEADER_FADE: f32 = 12.0;
-/// How far toward the text colour the header's tone moves once messages
-/// have scrolled out under it: a light change, not a line or a shadow.
-const HEADER_SCROLLED_TINT: f32 = 0.035;
+/// How far below the header scrolled messages dissolve into its colour.
+const HEADER_FADE: f32 = 10.0;
 
 /// Whether the messages of `chat` have scrolled out under its header, as
 /// the message list last measured them.
@@ -1352,15 +1349,10 @@ fn scrolled_under_header(ctx: &egui::Context, chat: &ChatId) -> bool {
 }
 
 /// The fill of a plain chat header: the conversation's background, so the
-/// two read as one surface, a shade toward the text once messages scroll
-/// out under it. The presence dot's ring takes it too.
-fn header_fill(app: &App, ctx: &egui::Context, chat: &ChatId) -> Color32 {
-    let base = app.wallpaper().color;
-    if scrolled_under_header(ctx, chat) {
-        base.lerp_to_gamma(app.palette.text, HEADER_SCROLLED_TINT)
-    } else {
-        base
-    }
+/// two read as one surface at rest and while scrolling. The presence dot's
+/// ring takes it too.
+fn header_fill(app: &App) -> Color32 {
+    app.wallpaper().color
 }
 
 /// Where the chat header was last laid out, for the panes beside it.
