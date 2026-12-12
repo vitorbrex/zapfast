@@ -878,7 +878,7 @@ fn sections(app: &App) -> Vec<Section> {
     let wallpaper = super::wallpaper::summary(app);
     appearance.nav(
         translated(locale, "Wallpaper"),
-        "",
+        translated(locale, "The background behind your chats."),
         wallpaper,
         Some(Icon::ChevronRight),
         |app| {
@@ -1165,7 +1165,7 @@ fn sections(app: &App) -> Vec<Section> {
     });
     privacy.account_toggle(
         translated(locale, "Show when you are typing"),
-        "",
+        translated(locale, "People see “typing…” while you write to them."),
         |settings| &mut settings.send_typing,
     );
     let receipts_note = if app.account_receipts_off {
@@ -1198,7 +1198,7 @@ fn sections(app: &App) -> Vec<Section> {
         .unwrap_or_default();
     privacy.nav(
         translated(locale, "Blocked contacts"),
-        "",
+        translated(locale, "They cannot message or call you."),
         blocked,
         Some(Icon::ChevronRight),
         |app| {
