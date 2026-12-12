@@ -45,7 +45,11 @@ pub struct Palette {
     pub accent: Color32,
     pub accent_hover: Color32,
     pub on_accent: Color32,
+    /// Red for text and icons of a destructive action.
     pub danger: Color32,
+    /// Red that fills a destructive button. White text on it reaches
+    /// 4.5:1 in every palette; see `white_reads_on_every_danger_fill`.
+    pub danger_fill: Color32,
     pub warning: Color32,
     pub overlay: Color32,
     pub shadow: Color32,
@@ -106,6 +110,7 @@ impl Palette {
             accent_hover: Color32::from_rgb(0xc6, 0xc7, 0xc9),
             on_accent: Color32::from_rgb(0x0a, 0x0a, 0x0a),
             danger: Color32::from_rgb(0xfb, 0x50, 0x61),
+            danger_fill: Color32::from_rgb(0xd4, 0x2a, 0x3a),
             warning: Color32::from_rgb(0xff, 0xd2, 0x79),
             // Level 3: menus, popovers and dialogs.
             overlay: Color32::from_rgb(0x38, 0x39, 0x3e),
@@ -143,6 +148,7 @@ impl Palette {
             accent_hover: Color32::from_rgb(0x40, 0x9c, 0xff),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xff, 0x45, 0x3a),
+            danger_fill: Color32::from_rgb(0xd0, 0x30, 0x2a),
             warning: Color32::from_rgb(0xff, 0xd6, 0x0a),
             overlay: Color32::from_rgb(0x2c, 0x2c, 0x2e),
             shadow: Color32::from_black_alpha(150),
@@ -175,6 +181,7 @@ impl Palette {
             accent_hover: Color32::from_rgb(0x00, 0x68, 0xda),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xd7, 0x00, 0x15),
+            danger_fill: Color32::from_rgb(0xd7, 0x00, 0x15),
             warning: Color32::from_rgb(0xa0, 0x5a, 0x00),
             overlay: Color32::WHITE,
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
@@ -211,6 +218,7 @@ impl Palette {
             accent_hover: Color32::from_rgb(0x45, 0x45, 0x45),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xea, 0x00, 0x38),
+            danger_fill: Color32::from_rgb(0xea, 0x00, 0x38),
             warning: Color32::from_rgb(0xff, 0xb9, 0x38),
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
@@ -671,6 +679,7 @@ impl fastframe_theme::Palette for Palette {
             "accent_hover" => self.accent_hover = color,
             "on_accent" => self.on_accent = color,
             "danger" => self.danger = color,
+            "danger_fill" => self.danger_fill = color,
             "warning" => self.warning = color,
             "overlay" => self.overlay = color,
             "shadow" => self.shadow = color,
@@ -716,6 +725,9 @@ impl fastframe_theme::Palette for Palette {
         }
         if given.contains("panel") && !given.contains("overlay") {
             self.overlay = self.panel;
+        }
+        if given.contains("danger") && !given.contains("danger_fill") {
+            self.danger_fill = fill_for_white(self.danger);
         }
     }
 }
@@ -1459,32 +1471,12 @@ pub fn wordmark(ui: &mut egui::Ui, palette: &Palette, height: f32) -> Response {
     ui.add(egui::Image::new(source).fit_to_exact_size(size))
 }
 
-/// A pill-shaped text button: filled for the primary action, outlined
-/// otherwise. fastframe-ui's button, which the look draws as a pill.
+/// A pill-shaped text button: the design system's [`text_pill`], brand
+/// green for the primary action and the text variant otherwise.
+///
+/// [`text_pill`]: crate::ui::widgets::text_pill
 pub fn pill_button(ui: &mut egui::Ui, palette: &Palette, label: &str, primary: bool) -> Response {
-    let role = if primary {
-        fastframe_ui::ButtonRole::Primary
-    } else {
-        fastframe_ui::ButtonRole::Normal
-    };
-    let response = ui.add(
-        fastframe_ui::Button::new(label)
-            .role(role)
-            .size(fastframe_ui::Size::Large),
-    );
-    reveal_focus(&response);
-    focus_outline_on_fill(
-        ui,
-        response.id,
-        response.rect,
-        response.rect.height() / 2.0,
-        if primary {
-            palette.accent
-        } else {
-            Color32::TRANSPARENT
-        },
-    );
-    response
+    crate::ui::widgets::text_pill(ui, palette, label, primary)
 }
 
 /// Subtle button with an optional icon and label: fastframe-ui's ghost
@@ -1737,6 +1729,18 @@ pub fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
         mix(a.b(), b.b()),
         mix(a.a(), b.a()),
     )
+}
+
+/// `color`, darkened only as far as white text on it needs to reach 4.5:1:
+/// a destructive button's fill from a theme's red.
+pub fn fill_for_white(color: Color32) -> Color32 {
+    let mut step = 0.0;
+    let mut fill = color;
+    while step < 1.0 && contrast(Color32::WHITE, fill) < 4.5 {
+        step += 0.02;
+        fill = color.lerp_to_gamma(Color32::BLACK, step);
+    }
+    fill
 }
 
 /// WCAG contrast ratio between two opaque colours, from 1 to 21.
@@ -2321,6 +2325,7 @@ mod tests {
             "accent_hover",
             "on_accent",
             "danger",
+            "danger_fill",
             "warning",
             "overlay",
             "shadow",
@@ -2381,6 +2386,35 @@ mod tests {
             include_str!("../contrib/omarchy/zapfast-theme").replace("\r\n", "\n"),
             fastframe_theme::omarchy::hook_script("zapfast")
         );
+    }
+
+    /// A destructive button's label is white on its fill, at 4.5:1 or
+    /// more, in every palette: the built-in ones, and a theme file that
+    /// gives only a light red, whose fill is derived darker.
+    #[test]
+    fn white_reads_on_every_danger_fill() {
+        let custom: Palette =
+            fastframe_theme::parse_palette(r##"{"base":"dark","colors":{"danger":"#ff8080"}}"##)
+                .unwrap();
+        let explicit: Palette = fastframe_theme::parse_palette(
+            r##"{"base":"dark","colors":{"danger":"#ff8080","danger_fill":"#a01020"}}"##,
+        )
+        .unwrap();
+        assert_eq!(explicit.danger_fill, Color32::from_rgb(0xa0, 0x10, 0x20));
+        for (name, palette) in [
+            ("dark", Palette::dark()),
+            ("light", Palette::light()),
+            ("messages", Palette::messages()),
+            ("messages light", Palette::messages_light()),
+            ("custom", custom),
+        ] {
+            let ratio = contrast(Color32::WHITE, palette.danger_fill);
+            assert!(ratio >= 4.5, "{name}: {ratio:.2}");
+            for darker in [0.12, 0.24] {
+                let state = palette.danger_fill.lerp_to_gamma(Color32::BLACK, darker);
+                assert!(contrast(Color32::WHITE, state) >= ratio, "{name} {darker}");
+            }
+        }
     }
 
     #[test]

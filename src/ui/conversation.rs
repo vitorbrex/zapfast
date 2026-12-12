@@ -1119,7 +1119,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                             crate::i18n::gettext(app.locale, "Hang up")
                                                 .into_owned(),
                                             Icon::PhoneOff,
-                                            palette.danger,
+                                            palette.danger_fill,
                                             Action::HangupCall,
                                         )
                                     } else {
@@ -1143,7 +1143,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         theme::button::ICON_MD,
                                         theme::button::GLYPH_LG,
                                         call_fill,
-                                        palette.text,
+                                        if call_here {
+                                            Color32::WHITE
+                                        } else {
+                                            palette.text
+                                        },
                                         &call_tooltip,
                                     );
                                     if palette.vibrant() {
@@ -2471,6 +2475,12 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                     menu = menu.at_position(response.rect.left_bottom());
                                 }
                                 let mut first_item = None;
+                                let menu_labels: Vec<String> = ["Cut", "Copy", "Select all", "Paste", "Bold", "Italic", "Strikethrough", "Monospace"]
+                                    .iter()
+                                    .map(|label| crate::i18n::gettext(app.locale, label).into_owned())
+                                    .collect();
+                                let menu_labels: Vec<&str> = menu_labels.iter().map(String::as_str).collect();
+                                let menu = menu.width(widgets::menu_width(ui, &menu_labels, false)).frame(widgets::menu_frame(&palette));
                                 let shown_menu = menu.show(|ui| {
                                     use crate::model::ComposerFormat;
                                     let range = output.state.cursor.char_range().map(|range| range.as_sorted_char_range());
@@ -2482,7 +2492,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                         (true, crate::i18n::gettext(app.locale, "Select all"), Action::SelectComposerAll),
                                         (true, crate::i18n::gettext(app.locale, "Paste"), Action::PasteComposer),
                                     ] {
-                                        let button = ui.add_enabled(enabled, egui::Button::new(label));
+                                        let button = widgets::menu_item_response(ui, &palette, None, &label, enabled);
                                         if enabled && first_item.is_none() {
                                             first_item = Some(button.id);
                                         }
@@ -2491,7 +2501,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                             ui.close();
                                         }
                                     }
-                                    ui.separator();
+                                    widgets::menu_separator(ui, &palette);
                                     ui.add_enabled_ui(selected, |ui| {
                                         for (format, label) in [
                                             (ComposerFormat::Bold, crate::i18n::gettext(app.locale, "Bold")),
@@ -2499,7 +2509,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                             (ComposerFormat::Strikethrough, crate::i18n::gettext(app.locale, "Strikethrough")),
                                             (ComposerFormat::Monospace, crate::i18n::gettext(app.locale, "Monospace")),
                                         ] {
-                                            let button = ui.button(label);
+                                            let button = widgets::menu_item_response(ui, &palette, None, &label, selected);
                                             if first_item.is_none() && ui.is_visible() {
                                                 first_item = Some(button.id);
                                             }
@@ -8119,7 +8129,10 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
                                 );
                                 if reaction.from_me {
                                     if ui
-                                        .add_enabled(view.chat.can_send(), egui::Button::new(&who))
+                                        .add_enabled_ui(view.chat.can_send(), |ui| {
+                                            widgets::text_pill(ui, &palette, &who, false)
+                                        })
+                                        .inner
                                         .on_hover_text(crate::i18n::gettext(
                                             view.locale,
                                             "Remove reaction",

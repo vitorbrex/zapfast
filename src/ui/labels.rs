@@ -248,14 +248,25 @@ pub fn manager(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         );
     } else {
         ui.horizontal(|ui| {
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut app.label_name)
-                    .id(name_field_id())
-                    .hint_text(gettext(locale, "New label"))
-                    .char_limit(crate::archive::NAME_LIMIT)
-                    .desired_width(160.0)
-                    .font(theme::regular(14.0)),
-            );
+            let field = ui
+                .allocate_ui(vec2(160.0, super::widgets::LINE_FIELD_HEIGHT), |ui| {
+                    super::widgets::line_field(
+                        ui,
+                        palette,
+                        egui::TextEdit::singleline(&mut app.label_name)
+                            .id(name_field_id())
+                            .hint_text(
+                                egui::RichText::new(gettext(locale, "New label"))
+                                    .color(palette.dim)
+                                    .font(theme::regular(14.0)),
+                            )
+                            .char_limit(crate::archive::NAME_LIMIT),
+                        theme::regular(14.0),
+                        0.0,
+                        None,
+                    )
+                })
+                .inner;
             if field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
                 create(app);
             }

@@ -3155,35 +3155,26 @@ fn group_name_field(app: &App, ui: &mut egui::Ui, draft: &mut String) -> Option<
             Align::LEFT
         };
         let hint = crate::i18n::gettext(app.locale, "Group name");
-        let field = Frame::new()
-            .fill(palette.surface)
-            .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(10, 5))
-            .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(draft)
-                        .id(group_name_field_id())
-                        .hint_text(
-                            egui::RichText::new(hint.as_ref())
-                                .color(palette.dim)
-                                .font(theme::semibold(15.0)),
-                        )
-                        .font(theme::semibold(15.0))
-                        .text_color(palette.text)
-                        .frame(Frame::NONE)
-                        // WhatsApp refuses longer names.
-                        .char_limit(crate::model::GROUP_NAME_LIMIT)
-                        .desired_width(width - 20.0)
-                        .align(egui::Align2([align, egui::Align::TOP]))
-                        .layouter(&mut layouter),
-                )
-            });
-        theme::focus_outline(
-            ui,
-            field.inner.id,
-            field.response.rect,
-            f32::from(theme::RADIUS),
-        );
+        let field = ui.allocate_ui(vec2(width, super::widgets::LINE_FIELD_HEIGHT), |ui| {
+            super::widgets::line_field(
+                ui,
+                &palette,
+                egui::TextEdit::singleline(draft)
+                    .id(group_name_field_id())
+                    .hint_text(
+                        egui::RichText::new(hint.as_ref())
+                            .color(palette.dim)
+                            .font(theme::semibold(15.0)),
+                    )
+                    // WhatsApp refuses longer names.
+                    .char_limit(crate::model::GROUP_NAME_LIMIT)
+                    .align(egui::Align2([align, egui::Align::TOP]))
+                    .layouter(&mut layouter),
+                theme::semibold(15.0),
+                0.0,
+                None,
+            )
+        });
         // Read before focus is requested again below: egui answers
         // `lost_focus` from the current focus, not from this frame's input.
         if field.inner.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {

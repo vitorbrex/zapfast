@@ -4035,8 +4035,8 @@ pub fn ds_primary_button(ui: &mut Ui, palette: &Palette, label: &str) -> egui::R
     text_pill(ui, palette, label, true)
 }
 
-/// The design system's secondary button: [`text_pill`] outlined, the same
-/// height and radius as [`ds_primary_button`].
+/// The design system's secondary button: [`text_pill`]'s text variant, the
+/// same height and radius as [`ds_primary_button`].
 pub fn ds_secondary_button(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
     text_pill(ui, palette, label, false)
 }
@@ -4380,14 +4380,96 @@ pub fn secondary_pill(
     response
 }
 
+/// The one filled button of a destructive action: [`text_pill`]'s size
+/// (40 px, fully round, 20 px either side, 14 px semibold) on
+/// [`Palette::danger_fill`] with a white label. Hover and press darken it;
+/// no shadow, no gradient.
+pub fn danger_pill(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), Color32::WHITE);
+    let width = (galley.size().x + 2.0 * 20.0).max(88.0).ceil();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, PILL_HEIGHT / 2.0);
+    if ui.is_rect_visible(rect) {
+        let darker = if response.is_pointer_button_down_on() {
+            0.24
+        } else if response.hovered() {
+            0.12
+        } else {
+            0.0
+        };
+        let fill = palette.danger_fill.lerp_to_gamma(Color32::BLACK, darker);
+        ui.painter().rect_filled(rect, PILL_HEIGHT / 2.0, fill);
+        ui.painter()
+            .galley(rect.center() - galley.size() / 2.0, galley, Color32::WHITE);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Height of a [`text_pill`] and a [`secondary_pill`].
 pub const PILL_HEIGHT: f32 = 40.0;
 
-/// Compact text button of the forms, sized to its label: 40 px tall, fully
-/// round, 14 px semibold, 20 px either side of the text. The primary one is
-/// filled with the text colour and labelled in the panel's, as
-/// [`confirm_button`]; the other is [`secondary_pill`]'s outline with its
-/// label in the brand colour. No shadow.
+/// The kind of a dialog's main button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FooterAction {
+    /// The brand-green [`text_pill`].
+    Primary,
+    /// The red [`danger_pill`] of a destructive action.
+    Danger,
+}
+
+/// What the person pressed in a [`dialog_footer`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FooterPress {
+    /// The main button.
+    pub confirm: bool,
+    /// The dismiss button.
+    pub cancel: bool,
+}
+
+/// The footer row of every dialog: right-aligned, the main button last (at
+/// the right edge), the dismiss button before it in [`text_pill`]'s text
+/// variant, 8 px apart. `confirm_enabled` greys only the main button.
+pub fn dialog_footer(
+    ui: &mut Ui,
+    palette: &Palette,
+    cancel: Option<&str>,
+    confirm: Option<(&str, FooterAction)>,
+    confirm_enabled: bool,
+) -> FooterPress {
+    let mut press = FooterPress::default();
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), PILL_HEIGHT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if let Some((label, kind)) = confirm {
+                press.confirm = ui
+                    .add_enabled_ui(confirm_enabled, |ui| match kind {
+                        FooterAction::Primary => text_pill(ui, palette, label, true),
+                        FooterAction::Danger => danger_pill(ui, palette, label),
+                    })
+                    .inner
+                    .clicked();
+            }
+            if let Some(label) = cancel {
+                press.cancel = text_pill(ui, palette, label, false).clicked();
+            }
+        },
+    );
+    press
+}
+
+/// The design system's text button, sized to its label: 40 px tall, fully
+/// round, 14 px semibold, 20 px either side of the text, at least 88 wide.
+/// The primary one is filled with the brand green and labelled in
+/// `on_accent`; the other is the text variant: no fill and no outline at
+/// rest, the label in the text colour, `surface` on hover and
+/// `surface_active` while pressed. No shadow. A dialog's footer puts them
+/// right-aligned, the primary last ([`dialog_footer`]).
 pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> egui::Response {
     // A disabled primary is neutral, not a pale green: egui halves its
     // opacity, and the text colour still reads on a grey fill.
@@ -4397,7 +4479,7 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
     } else if primary {
         palette.on_accent
     } else {
-        palette.brand()
+        palette.text
     };
     let galley = ui
         .painter()
@@ -4428,19 +4510,13 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
             painter.rect_filled(rect, radius, fill);
         } else {
             let fill = if pressed {
-                palette.text.gamma_multiply(0.2)
+                palette.surface_active
             } else if hovered {
-                palette.text.gamma_multiply(0.1)
+                palette.surface
             } else {
                 Color32::TRANSPARENT
             };
             painter.rect_filled(rect, radius, fill);
-            painter.rect_stroke(
-                rect,
-                radius,
-                Stroke::new(1.0, field_line(palette)),
-                egui::StrokeKind::Inside,
-            );
         }
         let top_left = rect.center() - galley.size() / 2.0;
         painter.galley(top_left, galley, ink);
@@ -4953,4 +5029,154 @@ pub fn paint_voice_badge(ui: &Ui, palette: &Palette, rect: Rect, diameter: f32) 
         theme::button::GLYPH_MD,
         palette.accent,
     );
+}
+
+/// Guards the design system's inputs and buttons: a raw egui `TextEdit`,
+/// `Button`, `Checkbox` or `selectable_label` outside the DS helpers fails,
+/// unless it is listed here with the reason it stays.
+#[cfg(test)]
+mod raw_controls {
+    use std::path::Path;
+
+    /// Raw egui controls that are not used anywhere else.
+    const RAW: &[&str] = &[
+        "TextEdit::singleline",
+        "TextEdit::multiline",
+        "Button::new(",
+        "ui.button(",
+        ".small_button(",
+        ".selectable_label(",
+        "Checkbox::new",
+        "ui.checkbox(",
+    ];
+
+    /// A `TextEdit` built inside one of these calls takes the DS look.
+    const DS_FIELDS: &[&str] = &["form_field(", "line_field(", "ds_password_field("];
+
+    /// `(file, function)`: raw controls that stay, with the reason.
+    const ALLOWED: &[(&str, &str, &str)] = &[
+        ("call.rs", "chat_panel", "composer of the call chat"),
+        ("call.rs", "show", "items of the device combo box"),
+        (
+            "chat_export.rs",
+            "show",
+            "checkbox of an option, not a button",
+        ),
+        ("conversation.rs", "composer", "message composer"),
+        (
+            "dialogs.rs",
+            "new_contact",
+            "legacy theme only; the DS uses new_contact_showcase",
+        ),
+        ("info.rs", "identity", "inline name in the panel header"),
+        (
+            "info.rs",
+            "group_description_field",
+            "four-line description",
+        ),
+        ("labels.rs", "manager", "inline rename of a label row"),
+        (
+            "media_gallery.rs",
+            "search_field",
+            "search has its own field",
+        ),
+        (
+            "new_group.rs",
+            "naming_details",
+            "legacy theme only; the DS uses new_chat_panel",
+        ),
+        ("picker.rs", "pill_search", "search has its own field"),
+        (
+            "picker.rs",
+            "gif_tab",
+            "key field with its buttons on one row",
+        ),
+        (
+            "picker.rs",
+            "new_pack_row",
+            "name field with its buttons on one row",
+        ),
+        (
+            "picker.rs",
+            "import_row",
+            "link field with its buttons on one row",
+        ),
+        (
+            "polls.rs",
+            "create",
+            "legacy theme only; the DS uses showcase_create",
+        ),
+        ("settings.rs", "sections", "with the Settings task"),
+        ("updates.rs", "composer", "status composer"),
+        ("widgets.rs", "search_field", "search has its own field"),
+        ("widgets.rs", "ds_field", "the DS field itself"),
+        ("widgets.rs", "frame", "test"),
+        ("widgets.rs", "shown_submenu", "test"),
+        ("focus.rs", "a_relayout_does_not_advance_tab_twice", "test"),
+        ("theme.rs", "soft_button", "the DS ghost button itself"),
+    ];
+
+    fn function_of(lines: &[&str], at: usize) -> String {
+        lines[..=at]
+            .iter()
+            .rev()
+            .find_map(|line| {
+                let line = line.trim_start();
+                let line = match line.strip_prefix("pub(") {
+                    Some(rest) => rest.split_once(") ").map_or(line, |(_, rest)| rest),
+                    None => line.strip_prefix("pub ").unwrap_or(line),
+                };
+                let rest = line.strip_prefix("fn ")?;
+                Some(
+                    rest.chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect(),
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn inputs_and_buttons_use_the_design_system() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files: Vec<_> = std::fs::read_dir(root.join("ui"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+            .collect();
+        files.push(root.join("theme.rs"));
+        let mut stray = Vec::new();
+        for path in files {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let source = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<&str> = source.lines().collect();
+            for (at, line) in lines.iter().enumerate() {
+                // The list above names the patterns; it is not a use.
+                if name == "widgets.rs" && line.trim_start().starts_with('"') {
+                    continue;
+                }
+                let Some(raw) = RAW.iter().find(|raw| line.contains(*raw)) else {
+                    continue;
+                };
+                let before = lines[at.saturating_sub(14)..at].join("\n");
+                if raw.starts_with("TextEdit") && DS_FIELDS.iter().any(|ds| before.contains(ds)) {
+                    continue;
+                }
+                let function = function_of(&lines, at);
+                if ALLOWED
+                    .iter()
+                    .any(|(file, allowed, _)| *file == name && *allowed == function)
+                {
+                    continue;
+                }
+                stray.push(format!("{name}:{} {function}: {raw}", at + 1));
+            }
+        }
+        assert!(
+            stray.is_empty(),
+            "use the DS helpers (form_field, line_field, text_pill, danger_pill, \
+             menu_item) or list the reason in ALLOWED:\n{}",
+            stray.join("\n")
+        );
+    }
 }

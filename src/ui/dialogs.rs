@@ -48,23 +48,26 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // The showcase's shortcuts and destructive confirmations: a plain card,
     // no outline and no shadow, 24 px inside, as WhatsApp Web draws them.
     let showcase_plain = palette.showcase() && plain_in_showcase(&dialog);
+    // Every other dialog of the design system wears the same card: no
+    // outline, no shadow, 24 px inside, the 16 px corner.
+    let showcase_card = palette.showcase() && !showcase_poll && !showcase_results;
     let frame = Frame::new()
         .fill(if showcase_poll || showcase_results {
             palette.panel
         } else {
             palette.overlay
         })
-        .stroke(if showcase_poll || showcase_results || showcase_plain {
+        .stroke(if showcase_poll || showcase_results || showcase_card {
             Stroke::NONE
         } else {
             Stroke::new(1.0, palette.outline)
         })
-        .corner_radius(CornerRadius::same(if showcase_plain {
+        .corner_radius(CornerRadius::same(if showcase_card {
             SHOWCASE_DIALOG_RADIUS
         } else {
             theme::RADIUS + 4
         }))
-        .inner_margin(if showcase_plain {
+        .inner_margin(if showcase_card {
             Margin::same(SHOWCASE_DIALOG_MARGIN as i8)
         } else if showcase_poll {
             let side = super::polls::SHOWCASE_CREATE_MARGIN as i8;
@@ -88,7 +91,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 22
             })
         })
-        .shadow(if showcase_poll || showcase_results || showcase_plain {
+        .shadow(if showcase_poll || showcase_results || showcase_card {
             egui::epaint::Shadow::NONE
         } else {
             palette.modal_shadow()
@@ -145,8 +148,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::StickerMaker => 400.0,
                 Dialog::Forward { .. } => {
                     let width = ui.ctx().content_rect().width();
+                    // The design system's card stops at 560: a wider one
+                    // leaves the count and the button far apart.
+                    let widest = if showcase_card { 560.0 } else { 760.0 };
                     (width * 0.6)
-                        .clamp(420.0, 760.0)
+                        .clamp(420.0, widest)
                         .min((width - 48.0).max(1.0))
                 }
                 Dialog::CreatePoll(_) if showcase_poll => {
@@ -1359,6 +1365,7 @@ fn plain_in_showcase(dialog: &Dialog) -> bool {
             | Dialog::ConfirmStartOver
             | Dialog::ConfirmResetInviteLink(_)
             | Dialog::ConfirmRemoveMember { .. }
+            | Dialog::ConfirmJoinCallLink { .. }
     )
 }
 
@@ -1380,13 +1387,31 @@ fn showcase_question(ui: &mut egui::Ui, palette: &theme::Palette, heading: &str,
 /// The showcase's foot: Cancel and the red button at the right edge. True
 /// when the red one is clicked; Cancel closes the dialog itself.
 fn showcase_confirm_row(app: &mut App, ui: &mut egui::Ui, button: &str, enabled: bool) -> bool {
+    showcase_confirm_row_as(app, ui, button, enabled, true)
+}
+
+/// [`showcase_confirm_row`] whose last button is the red one when the
+/// action destroys something, and the primary one when it does not.
+fn showcase_confirm_row_as(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    button: &str,
+    enabled: bool,
+    danger: bool,
+) -> bool {
     let palette = app.palette;
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
     let mut confirmed = false;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         confirmed = ui
-            .add_enabled_ui(enabled, |ui| showcase_button(ui, &palette, button, true))
+            .add_enabled_ui(enabled, |ui| {
+                if danger {
+                    showcase_button(ui, &palette, button, true)
+                } else {
+                    widgets::text_pill(ui, &palette, button, true)
+                }
+            })
             .inner
             .clicked();
         if showcase_button(ui, &palette, &cancel, false).clicked() {
@@ -1417,58 +1442,20 @@ fn confirm_clear_chat_showcase(app: &mut App, ui: &mut egui::Ui, id: &str) {
     }
 }
 
-/// A showcase dialog button: a 40 px pill. `danger` fills it red; the quiet
-/// one is its label alone until the pointer finds it.
+/// A showcase dialog button: a 40 px pill. `danger` is the design system's
+/// [`widgets::danger_pill`]; the quiet one is its label alone until the
+/// pointer finds it, with the same 20 px either side.
 fn showcase_button(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
     label: &str,
     danger: bool,
 ) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        theme::semibold(14.0),
-        // Painted in the ink chosen below.
-        egui::Color32::PLACEHOLDER,
-    );
-    let size = vec2(galley.size().x + 48.0, 40.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let pressed = response.is_pointer_button_down_on();
-        let (fill, ink) = if danger {
-            let fill = if pressed {
-                palette.danger.lerp_to_gamma(palette.overlay, 0.24)
-            } else if response.hovered() {
-                palette.danger.lerp_to_gamma(palette.overlay, 0.12)
-            } else {
-                palette.danger
-            };
-            // Dark ink on the dark theme's light red, white on the light
-            // theme's deep one: both above 4.5:1.
-            let ink = if palette.dark {
-                palette.on_accent
-            } else {
-                egui::Color32::WHITE
-            };
-            (fill, ink)
-        } else {
-            let fill = if pressed {
-                palette.surface_active
-            } else if response.hovered() {
-                palette.surface
-            } else {
-                egui::Color32::TRANSPARENT
-            };
-            (fill, palette.text)
-        };
-        ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
-        ui.painter()
-            .galley(rect.center() - galley.size() / 2.0, galley, ink);
+    if danger {
+        widgets::danger_pill(ui, palette, label)
+    } else {
+        widgets::text_pill(ui, palette, label, false)
     }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// One piece of a shortcut's keys: a key in its own pill, or the word
@@ -1960,28 +1947,19 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
             );
         });
     }
-    Frame::new()
-        .fill(palette.surface)
-        .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut draft.emojis)
-                    .id(egui::Id::unique("sticker-maker-emojis"))
-                    .hint_text(
-                        egui::RichText::new(crate::i18n::gettext(
-                            locale,
-                            "Emojis that describe it, like 😂 or ❤️",
-                        ))
-                        .color(palette.dim)
-                        .font(theme::regular(13.0)),
-                    )
-                    .font(theme::regular(13.0))
-                    .text_color(palette.text)
-                    .frame(Frame::NONE)
-                    .desired_width(f32::INFINITY),
-            );
-        });
+    let emojis_label = crate::i18n::gettext(locale, "Emojis that describe it, like 😂 or ❤️");
+    let empty = draft.emojis.is_empty();
+    let field = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: emojis_label.as_ref(),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut draft.emojis).id(egui::Id::unique("sticker-maker-emojis")),
+        None,
+    );
+    widgets::form_field_empty(ui, &field, empty);
     app.sticker_draft = Some(draft);
     ui.add_space(10.0);
     let can_send = app.open_chat.is_some();
@@ -2280,11 +2258,6 @@ fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
 fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video: bool) {
     let palette = app.palette;
     let locale = app.locale;
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Join the call?").as_ref(),
-    );
     let said = if video {
         crate::i18n::gettext(
             locale,
@@ -2296,13 +2269,25 @@ fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video
             "This link joins a voice call. Your microphone turns on as you join.",
         )
     };
+    let heading = crate::i18n::gettext(locale, "Join the call?");
+    let join = crate::i18n::gettext(locale, "Join");
+    // Joining destroys nothing: the primary button, not the red one.
+    if palette.showcase() {
+        showcase_question(ui, &palette, &heading, &[&said]);
+        if showcase_confirm_row_as(app, ui, &join, true, false) {
+            app.actions.push(Action::JoinCallLink { token, video });
+        }
+        return;
+    }
+    title(ui, app, heading.as_ref());
     theme::paragraph(ui, said, theme::regular(13.5), palette.text);
     ui.add_space(10.0);
-    confirm_buttons(
+    confirm_buttons_as(
         app,
         ui,
-        crate::i18n::gettext(locale, "Join").as_ref(),
+        join.as_ref(),
         Action::JoinCallLink { token, video },
+        false,
     );
 }
 
@@ -2365,18 +2350,32 @@ fn confirm_remove_member(app: &mut App, ui: &mut egui::Ui, chat: &str, member: &
 
 /// A destructive button and Cancel, at the right.
 fn confirm_buttons(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action) {
+    confirm_buttons_as(app, ui, label, action, true);
+}
+
+/// [`confirm_buttons`] whose button is the red one when `danger`, and the
+/// primary one otherwise.
+fn confirm_buttons_as(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action, danger: bool) {
     let palette = app.palette;
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if danger_button(ui, app, label).clicked() {
-                app.actions.push(action);
-            }
-            if widgets::text_pill(ui, &palette, cancel.as_ref(), false).clicked() {
-                app.actions.push(Action::CloseDialog);
-            }
-        });
-    });
+    let kind = if danger {
+        widgets::FooterAction::Danger
+    } else {
+        widgets::FooterAction::Primary
+    };
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(cancel.as_ref()),
+        Some((label, kind)),
+        true,
+    );
+    if press.confirm {
+        app.actions.push(action);
+    }
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
 }
 
 fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
@@ -2479,12 +2478,14 @@ fn leave_group_showcase(
         }
     });
     let cancel = crate::i18n::gettext(locale, "Cancel");
+    // As wide as `showcase_button` draws it.
     let width = |label: &str| {
-        ui.painter()
+        let text = ui
+            .painter()
             .layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.text)
             .size()
-            .x
-            + 48.0
+            .x;
+        (text + 2.0 * 20.0).max(88.0).ceil()
     };
     let gap = 8.0;
     let one_line = archive.as_ref().is_none_or(|archive| {
@@ -2501,22 +2502,28 @@ fn leave_group_showcase(
         );
         ui.add_space(gap);
     }
+    // One 40 px row, as tall as its buttons: a plain `horizontal` would
+    // take the row's whole height and push the second line down.
     let leave_clicked = ui
-        .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            if let Some(archive) = archive.as_ref().filter(|_| one_line) {
-                archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        .allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), theme::button::TEXT_MD),
+            Layout::left_to_right(Align::Center),
+            |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                let leave_clicked = showcase_button(ui, &palette, &leave, true).clicked();
-                if showcase_button(ui, &palette, &cancel, false).clicked() {
-                    app.actions.push(Action::CloseDialog);
+                if let Some(archive) = archive.as_ref().filter(|_| one_line) {
+                    archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
                 }
-                leave_clicked
-            })
-            .inner
-        })
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let leave_clicked = showcase_button(ui, &palette, &leave, true).clicked();
+                    if showcase_button(ui, &palette, &cancel, false).clicked() {
+                        app.actions.push(Action::CloseDialog);
+                    }
+                    leave_clicked
+                })
+                .inner
+            },
+        )
         .inner;
     if leave_clicked || archive_clicked {
         app.actions.push(Action::LeaveGroup {
@@ -2546,38 +2553,23 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
     let id = egui::Id::unique("pair-phone");
     let submit = ui.memory(|memory| memory.has_focus(id))
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    let field = Frame::new()
-        .fill(palette.surface)
-        .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                // Set the row height from the field instead of the shorter label.
-                ui.set_min_height(
-                    ui.ctx()
-                        .fonts_mut(|fonts| fonts.row_height(&theme::regular(16.0)))
-                        + 4.0,
-                );
-                theme::text(ui, "+", theme::semibold(16.0), palette.secondary);
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut app.pair_phone)
-                        .id(id)
-                        .hint_text(
-                            egui::RichText::new("15551234567")
-                                .color(palette.dim)
-                                .font(theme::regular(16.0)),
-                        )
-                        .font(theme::regular(16.0))
-                        .text_color(palette.text)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(f32::INFINITY),
-                );
-                if !response.has_focus() && app.pair_phone.is_empty() {
-                    response.request_focus();
-                }
-            });
-        });
-    theme::focus_outline(ui, id, field.response.rect, f32::from(theme::RADIUS));
+    let phone_label = crate::i18n::gettext(app.locale, "Phone");
+    let empty = app.pair_phone.is_empty();
+    let field = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: phone_label.as_ref(),
+            icon: Some(Icon::Phone),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut app.pair_phone).id(id),
+        None,
+    );
+    widgets::form_field_empty(ui, &field, empty);
+    if !field.has_focus() && empty {
+        field.request_focus();
+    }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -3062,39 +3054,10 @@ pub struct TimerRow {
     pub rect: egui::Rect,
 }
 
-/// A filled button for a destructive action.
+/// A filled button for a destructive action: the design system's
+/// [`widgets::danger_pill`].
 pub(super) fn danger_button(ui: &mut egui::Ui, app: &mut App, label: &str) -> egui::Response {
-    let palette = app.palette;
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        theme::semibold(14.0),
-        egui::Color32::WHITE,
-    );
-    let size = egui::vec2(
-        (galley.size().x + 2.0 * 20.0).max(88.0).ceil(),
-        widgets::PILL_HEIGHT,
-    );
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    // Announced like every other button: AccessKit reads its label. In a
-    // dialog egui's own Tab order reaches it; in the info panel the caller
-    // puts it in the main cycle.
-    theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let fill = if response.hovered() {
-            palette.danger.gamma_multiply(0.85)
-        } else {
-            palette.danger
-        };
-        ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
-        ui.painter().galley(
-            rect.center() - galley.size() / 2.0,
-            galley,
-            egui::Color32::WHITE,
-        );
-    }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    widgets::danger_pill(ui, &app.palette, label)
 }
 
 #[cfg(test)]

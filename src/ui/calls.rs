@@ -746,7 +746,8 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(12.0);
         theme::text(ui, label.as_ref(), theme::semibold(15.0), palette.text);
         ui.add_space(18.0);
-        ui.set_max_width(360.0);
+        // The pane can be narrower than the column: keep 24 on each side.
+        ui.set_max_width(360.0_f32.min(ui.available_width() - 48.0).max(120.0));
         ui.add(
             egui::Label::new(
                 egui::RichText::new(gettext(
