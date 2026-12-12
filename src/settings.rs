@@ -87,6 +87,19 @@ impl FontChoice {
     }
 }
 
+/// Where a conversation's background comes from. One choice serves every
+/// conversation of the account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallpaperChoice {
+    /// One of the ready-made backgrounds shipped with the app, by index.
+    Preset(u8),
+    /// A flat colour picked from the colour grid.
+    Solid,
+    /// The reader's own uploaded image.
+    Upload,
+}
+
 /// Background colours offered by WhatsApp's wallpaper picker, after the
 /// active theme's own chat colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -476,6 +489,13 @@ pub struct Settings {
     /// ZapFast's own copy of the chosen wallpaper image, drawn in place of the
     /// colour and doodles in light and dark mode alike.
     pub wallpaper_image: Option<std::path::PathBuf>,
+    /// Which background every conversation shows. Unset, it follows what the
+    /// older settings imply: an uploaded image, a picked colour, or the first
+    /// ready-made background.
+    pub wallpaper_choice: Option<WallpaperChoice>,
+    /// The colour of the bubbles you send, as the dark-mode base; the light
+    /// theme lightens it. Unset, the theme's own green.
+    pub sent_bubble: Option<[u8; 3]>,
     /// Last open chat, restored at startup.
     pub last_chat: Option<String>,
     /// The hint bar under the composer, hidden with its × and shown again
@@ -585,6 +605,8 @@ impl Default for Settings {
             wallpaper_color: WallpaperColor::Theme,
             dark_wallpaper_color: WallpaperColor::Theme,
             wallpaper_image: None,
+            wallpaper_choice: None,
+            sent_bubble: None,
             last_chat: None,
             show_shortcut_hints: true,
             recent_emoji: Vec::new(),
@@ -641,6 +663,18 @@ impl Settings {
         } else {
             self.wallpaper_color
         }
+    }
+
+    /// The background every conversation shows now. `uploaded` says whether
+    /// the account has an image of its own.
+    pub fn wallpaper_choice_for(&self, uploaded: bool, dark: bool) -> WallpaperChoice {
+        self.wallpaper_choice.unwrap_or(if uploaded {
+            WallpaperChoice::Upload
+        } else if self.wallpaper_color_for(dark) != WallpaperColor::Theme {
+            WallpaperChoice::Solid
+        } else {
+            WallpaperChoice::Preset(0)
+        })
     }
 
     /// The wallpaper colour for `palette`, with Theme resolved against it.
