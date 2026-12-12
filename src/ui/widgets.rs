@@ -1104,6 +1104,50 @@ pub fn menu_frame(palette: &Palette) -> egui::Frame {
         .shadow(palette.float_shadow())
 }
 
+/// A text link over a 2 px underline in the link green, the links of the
+/// reference's sign-in card (`entrada-qr-wds.md`). The text turns green on
+/// hover. `trailing` draws an icon of the text's size after it.
+pub fn underlined_link(
+    ui: &mut Ui,
+    palette: &Palette,
+    label: &str,
+    font: egui::FontId,
+    trailing: Option<Icon>,
+) -> egui::Response {
+    const GAP: f32 = 4.0;
+    const UNDERLINE: f32 = 2.0;
+    let measure = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font.clone(), palette.text);
+    let icon = font.size;
+    let text_width = measure.size().x;
+    let width = text_width + trailing.map_or(0.0, |_| GAP + icon);
+    let height = measure.size().y + 1.0 + UNDERLINE;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let color = if response.hovered() {
+        palette.link
+    } else {
+        palette.text
+    };
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, color);
+    let text_height = galley.size().y;
+    ui.painter().galley(rect.left_top(), galley, color);
+    let underline = rect.top() + text_height + 1.0 + UNDERLINE / 2.0;
+    ui.painter().hline(
+        rect.left()..=rect.left() + text_width,
+        underline,
+        Stroke::new(UNDERLINE, palette.link),
+    );
+    if let Some(trailing) = trailing {
+        let slot = Rect::from_min_size(
+            pos2(rect.left() + text_width + GAP, rect.top()),
+            vec2(icon, text_height),
+        );
+        theme::paint_icon(ui, trailing, slot, icon, color);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 pub fn empty_state(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body: &str) {
     ui.add_space(48.0);
     ui.vertical_centered(|ui| {

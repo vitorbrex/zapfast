@@ -3702,6 +3702,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     pairing_phone: None,
                 };
             }
+            "connecting" => {
+                unlink(app);
+                app.link = LinkStatus::Starting;
+            }
             "pair" => {
                 unlink(app);
                 app.link = LinkStatus::Unlinked {
