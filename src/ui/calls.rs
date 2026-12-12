@@ -637,7 +637,7 @@ fn new_call_list(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn section(ui: &mut egui::Ui, palette: &theme::Palette, label: &str) {
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     Frame::new()
         .inner_margin(Margin {
             left: 16,
@@ -730,10 +730,11 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
     ui.vertical_centered(|ui| {
         ui.add_space((height / 2.0 - 110.0).max(24.0));
         let label = gettext(locale, "Start call");
-        let response = theme::circle_button(
+        let response = theme::circle_button_sized(
             ui,
             Icon::PhonePlus,
-            72.0,
+            theme::button::CIRCLE_LG,
+            theme::button::GLYPH_LG,
             palette.accent,
             palette.accent_hover,
             palette.on_accent,
@@ -742,7 +743,7 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
         if response.clicked() {
             app.actions.push(Action::ShowNewCall(true));
         }
-        ui.add_space(10.0);
+        ui.add_space(12.0);
         theme::text(ui, label.as_ref(), theme::semibold(15.0), palette.text);
         ui.add_space(18.0);
         ui.set_max_width(360.0);

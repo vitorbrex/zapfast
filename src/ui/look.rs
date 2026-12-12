@@ -125,8 +125,8 @@ fn shape(palette: &Palette) -> Shape {
 /// [`Size::Medium`] round it: [`theme::ICON_BUTTON_PAD`].
 fn controls() -> ControlSizes {
     ControlSizes {
-        heights: PerSize::new(26.0, 28.0, 30.0, 32.0),
-        paddings: PerSize::new(12.0, 12.0, 12.0, 18.0),
+        heights: PerSize::new(24.0, 28.0, 32.0, 40.0),
+        paddings: PerSize::new(12.0, 12.0, 12.0, 20.0),
         text_sizes: PerSize::all(13.0),
         icon_sizes: PerSize::all(16.0),
         gaps: PerSize::all(6.0),
