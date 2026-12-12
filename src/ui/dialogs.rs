@@ -34,19 +34,29 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // WDS poll details: the panel colour, its rows run edge to edge
     // (`enquete-wds.md` §3).
     let showcase_results = palette.showcase_dark() && matches!(dialog, Dialog::PollResults { .. });
+    // The showcase's clear-chat and shortcuts dialogs: a plain card, no
+    // outline and no shadow, 24 px inside, as WhatsApp Web draws them.
+    let showcase_plain =
+        palette.showcase() && matches!(dialog, Dialog::Shortcuts | Dialog::ConfirmClearChat(_));
     let frame = Frame::new()
         .fill(if showcase_poll || showcase_results {
             palette.panel
         } else {
             palette.overlay
         })
-        .stroke(if showcase_poll || showcase_results {
+        .stroke(if showcase_poll || showcase_results || showcase_plain {
             Stroke::NONE
         } else {
             Stroke::new(1.0, palette.outline)
         })
-        .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-        .inner_margin(if showcase_poll {
+        .corner_radius(CornerRadius::same(if showcase_plain {
+            SHOWCASE_DIALOG_RADIUS
+        } else {
+            theme::RADIUS + 4
+        }))
+        .inner_margin(if showcase_plain {
+            Margin::same(SHOWCASE_DIALOG_MARGIN as i8)
+        } else if showcase_poll {
             let side = super::polls::SHOWCASE_CREATE_MARGIN as i8;
             Margin {
                 left: side,
@@ -68,7 +78,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 22
             })
         })
-        .shadow(if showcase_poll || showcase_results {
+        .shadow(if showcase_poll || showcase_results || showcase_plain {
             egui::epaint::Shadow::NONE
         } else {
             palette.modal_shadow()
@@ -104,6 +114,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::ConfirmDeleteChat(_) | Dialog::JoinGroup | Dialog::ConfirmStartOver => {
                     380.0
                 }
+                Dialog::ConfirmClearChat(_) if showcase_plain => SHOWCASE_CLEAR_WIDTH.min(
+                    (ui.ctx().content_rect().width() - 48.0 - 2.0 * SHOWCASE_DIALOG_MARGIN)
+                        .max(180.0),
+                ),
                 Dialog::ConfirmClearChat(_) => 380.0,
                 Dialog::ExportChat { .. } => {
                     380.0_f32.min((ui.ctx().content_rect().width() - 48.0).max(180.0))
@@ -157,6 +171,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
                 Dialog::Labels => super::labels::manager(app, ui, &palette),
+                Dialog::Shortcuts if showcase_plain => shortcuts_showcase(app, ui),
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
                 Dialog::ConfirmUnlink => confirm_unlink(app, ui),
@@ -169,6 +184,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::UnlockLockedChats => unlock_locked_chats(app, ui),
                 Dialog::ConfirmLockChat(id) => confirm_lock_chat(app, ui, &id),
                 Dialog::ConfirmDeleteChat(id) => confirm_delete_chat(app, ui, &id),
+                Dialog::ConfirmClearChat(id) if showcase_plain => {
+                    confirm_clear_chat_showcase(app, ui, &id)
+                }
                 Dialog::ConfirmClearChat(id) => confirm_clear_chat(app, ui, &id),
                 Dialog::ExportChat {
                     chat,
@@ -1241,10 +1259,8 @@ fn confirm_delete_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
 
 fn confirm_clear_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
     let locale = app.locale;
-    let name = app.chat(id).map_or_else(
-        || crate::i18n::gettext(locale, "this chat").into_owned(),
-        |chat| chat.name.clone(),
-    );
+    let name = clear_chat_subject(app, id)
+        .unwrap_or_else(|| crate::i18n::gettext(locale, "this chat").into_owned());
     let body = crate::i18n::gettext(
         locale,
         "This clears every message in your chat with {name}, including downloaded media, on this computer and on your phone. The chat itself stays. It cannot be undone.",
@@ -1258,6 +1274,397 @@ fn confirm_clear_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
         &crate::i18n::gettext(locale, "Clear chat"),
         [Action::ClearChat(id.to_owned())],
     );
+}
+
+/// Who a clear-chat dialog names: a group by its title; a person by the
+/// name saved in the address book, or else by their phone number, never
+/// by the name they gave their own profile. `None` for a chat not loaded.
+pub(crate) fn clear_chat_subject(app: &App, id: &str) -> Option<String> {
+    let chat = app.chat(id)?;
+    if chat.is_group() || app.me.as_deref() == Some(id) {
+        return Some(app.chat_title(chat));
+    }
+    let contact = app.contacts.get(id);
+    if let Some(saved) = contact
+        .and_then(|contact| contact.full_name.as_deref())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        return Some(saved.to_owned());
+    }
+    // A chat filed under a name with no contact behind it carries the name
+    // the phone's address book gave it; a known contact without a saved
+    // name is not in the address book.
+    if contact.is_none()
+        && !chat.name.trim().is_empty()
+        && !crate::model::is_number_only(&chat.name)
+    {
+        return Some(chat.name.clone());
+    }
+    Some(match crate::model::phone_of(id) {
+        Some(digits) => crate::util::phone(digits),
+        None => app.chat_title(chat),
+    })
+}
+
+/// The radius, inner margin and width of the showcase's plain dialogs.
+const SHOWCASE_DIALOG_RADIUS: u8 = 16;
+const SHOWCASE_DIALOG_MARGIN: f32 = 24.0;
+const SHOWCASE_CLEAR_WIDTH: f32 = 432.0;
+
+/// The showcase's clear-chat confirmation, as WhatsApp Web asks it: the
+/// person or group in the title, one quiet paragraph, and the two buttons
+/// at the foot's right edge.
+fn confirm_clear_chat_showcase(app: &mut App, ui: &mut egui::Ui, id: &str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let name = clear_chat_subject(app, id)
+        .unwrap_or_else(|| crate::i18n::gettext(locale, "this chat").into_owned());
+    let heading = crate::i18n::gettext(locale, "Clear chat with {name}?").replace("{name}", &name);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    theme::paragraph(ui, heading, theme::medium(20.0), palette.text);
+    ui.add_space(16.0);
+    theme::paragraph(
+        ui,
+        crate::i18n::gettext(
+            locale,
+            "Every message, including downloaded media, is removed from this computer and your phone. The chat itself stays. This cannot be undone.",
+        ),
+        theme::regular(14.0),
+        palette.secondary,
+    );
+    ui.add_space(32.0);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let clear = crate::i18n::gettext(locale, "Clear chat");
+        if showcase_button(ui, &palette, &clear, true).clicked() {
+            app.actions.push(Action::ClearChat(id.to_owned()));
+            app.actions.push(Action::CloseDialog);
+        }
+        let cancel = crate::i18n::gettext(locale, "Cancel");
+        if showcase_button(ui, &palette, &cancel, false).clicked() {
+            app.actions.push(Action::CloseDialog);
+        }
+    });
+}
+
+/// A showcase dialog button: a 40 px pill. `danger` fills it red; the quiet
+/// one is its label alone until the pointer finds it.
+fn showcase_button(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    label: &str,
+    danger: bool,
+) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::semibold(14.0),
+        // Painted in the ink chosen below.
+        egui::Color32::PLACEHOLDER,
+    );
+    let size = vec2(galley.size().x + 48.0, 40.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    if ui.is_rect_visible(rect) {
+        let pressed = response.is_pointer_button_down_on();
+        let (fill, ink) = if danger {
+            let fill = if pressed {
+                palette.danger.lerp_to_gamma(palette.overlay, 0.24)
+            } else if response.hovered() {
+                palette.danger.lerp_to_gamma(palette.overlay, 0.12)
+            } else {
+                palette.danger
+            };
+            // Dark ink on the dark theme's light red, white on the light
+            // theme's deep one: both above 4.5:1.
+            let ink = if palette.dark {
+                palette.on_accent
+            } else {
+                egui::Color32::WHITE
+            };
+            (fill, ink)
+        } else {
+            let fill = if pressed {
+                palette.surface_active
+            } else if response.hovered() {
+                palette.surface
+            } else {
+                egui::Color32::TRANSPARENT
+            };
+            (fill, palette.text)
+        };
+        ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
+        ui.painter()
+            .galley(rect.center() - galley.size() / 2.0, galley, ink);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// One piece of a shortcut's keys: a key in its own pill, or the word
+/// between two ways to press it ("/") or two steps of one (",").
+#[derive(Debug, PartialEq, Eq)]
+enum KeyPart {
+    Key(String),
+    Or,
+    Then,
+}
+
+/// Splits a shortcut as `keys::SHORTCUTS` writes it into its pills:
+/// `Ctrl+Shift+[ / ]` is Ctrl, Shift, [, or ]; `Ctrl++` is Ctrl and +.
+fn key_parts(label: &str) -> Vec<KeyPart> {
+    let mut parts = Vec::new();
+    for (index, alternative) in label.split(" / ").enumerate() {
+        if index > 0 {
+            parts.push(KeyPart::Or);
+        }
+        for (step, chord) in alternative.split(", ").enumerate() {
+            if step > 0 {
+                parts.push(KeyPart::Then);
+            }
+            parts.extend(chord_keys(chord).into_iter().map(KeyPart::Key));
+        }
+    }
+    parts
+}
+
+/// The keys of one chord, split at each `+` that joins two of them; a key
+/// that is itself `+` stays one.
+fn chord_keys(chord: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut rest = chord.trim();
+    loop {
+        let first = rest.chars().next().map_or(0, char::len_utf8);
+        match rest[first..].find('+').map(|index| index + first) {
+            Some(index) => {
+                keys.push(rest[..index].to_owned());
+                rest = &rest[index + 1..];
+            }
+            None => {
+                if !rest.is_empty() {
+                    keys.push(rest.to_owned());
+                }
+                break;
+            }
+        }
+    }
+    keys
+}
+
+/// The height of a showcase shortcut row with one line of text.
+const SHOWCASE_SHORTCUT_ROW: f32 = 40.0;
+
+/// One showcase shortcut, `width` wide: what it does on the left, wrapped
+/// when it must, and its keys as pills on the right.
+fn shortcut_pill_row(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    width: f32,
+    keys: &str,
+    what: &str,
+    min_height: f32,
+) {
+    let painter = ui.painter().clone();
+    let key_font = theme::medium(12.0);
+    let label = super::keys::label(keys);
+    // Each piece with whether it is a key, which gets a pill.
+    let parts: Vec<(bool, std::sync::Arc<egui::Galley>)> = key_parts(&label)
+        .into_iter()
+        .map(|part| match part {
+            KeyPart::Key(key) => (
+                true,
+                painter.layout_no_wrap(key, key_font.clone(), palette.text),
+            ),
+            KeyPart::Or => (
+                false,
+                painter.layout_no_wrap("/".to_owned(), key_font.clone(), palette.secondary),
+            ),
+            KeyPart::Then => (
+                false,
+                painter.layout_no_wrap(",".to_owned(), key_font.clone(), palette.secondary),
+            ),
+        })
+        .collect();
+    let pill = |galley: &egui::Galley| (galley.size().x + 16.0).max(24.0);
+    let gap = 4.0;
+    let keys_width = parts
+        .iter()
+        .map(|(key, galley)| if *key { pill(galley) } else { galley.size().x })
+        .sum::<f32>()
+        + gap * parts.len().saturating_sub(1) as f32;
+    let text_width = (width - keys_width - 16.0).max(60.0);
+    let text = painter.layout(
+        what.to_owned(),
+        theme::regular(14.0),
+        palette.text,
+        text_width,
+    );
+    let height = min_height.max(shortcut_row_height(&text));
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let spoken = format!("{what}: {label}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    painter.galley(
+        pos2(rect.left(), rect.center().y - text.size().y / 2.0),
+        text,
+        palette.text,
+    );
+    let mut x = rect.right() - keys_width;
+    for (key, galley) in parts {
+        if key {
+            let size = vec2(pill(&galley), 24.0);
+            let pill_rect = Rect::from_min_size(pos2(x, rect.center().y - 12.0), size);
+            painter.rect_filled(pill_rect, 12.0, palette.surface);
+            painter.galley(
+                pill_rect.center() - galley.size() / 2.0,
+                galley,
+                palette.text,
+            );
+            x += size.x + gap;
+        } else {
+            let size = galley.size();
+            painter.galley(
+                pos2(x, rect.center().y - size.y / 2.0),
+                galley,
+                palette.secondary,
+            );
+            x += size.x + gap;
+        }
+    }
+}
+
+/// The height a shortcut row needs for its wrapped description.
+fn shortcut_row_height(text: &egui::Galley) -> f32 {
+    SHOWCASE_SHORTCUT_ROW.max(text.size().y + 16.0)
+}
+
+/// Measures the row [`shortcut_pill_row`] draws for `keys`, so the cells of
+/// one line can share the tallest height.
+fn measure_shortcut_row(ui: &egui::Ui, width: f32, keys: &str, what: &str) -> f32 {
+    let painter = ui.painter();
+    let key_font = theme::medium(12.0);
+    let keys_width = key_parts(&super::keys::label(keys))
+        .into_iter()
+        .map(|part| {
+            let text = match part {
+                KeyPart::Key(key) => key,
+                KeyPart::Or => "/".to_owned(),
+                KeyPart::Then => ",".to_owned(),
+            };
+            let is_key = !matches!(text.as_str(), "/" | ",");
+            let size = painter
+                .layout_no_wrap(text, key_font.clone(), egui::Color32::PLACEHOLDER)
+                .size()
+                .x;
+            if is_key {
+                (size + 16.0).max(24.0)
+            } else {
+                size
+            }
+        })
+        .collect::<Vec<_>>();
+    let total = keys_width.iter().sum::<f32>() + 4.0 * keys_width.len().saturating_sub(1) as f32;
+    let text = painter.layout(
+        what.to_owned(),
+        theme::regular(14.0),
+        egui::Color32::PLACEHOLDER,
+        (width - total - 16.0).max(60.0),
+    );
+    shortcut_row_height(&text)
+}
+
+/// The showcase's keyboard shortcuts, as WhatsApp Web lists them: a 20 px
+/// title with the close button, then two columns of rows whose keys sit in
+/// pills on the right.
+fn shortcuts_showcase(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.horizontal(|ui| {
+        theme::text(
+            ui,
+            crate::i18n::gettext(locale, "Keyboard shortcuts"),
+            theme::medium(20.0),
+            palette.text,
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if theme::icon_button(
+                ui,
+                Icon::X,
+                20.0,
+                palette.secondary,
+                palette.text,
+                &crate::i18n::gettext(locale, "Close"),
+            )
+            .clicked()
+            {
+                app.actions.push(Action::CloseDialog);
+            }
+        });
+    });
+    ui.add_space(16.0);
+    let width = ui.available_width();
+    let columns = if width >= SHORTCUTS_WIDE { 2 } else { 1 };
+    let column = (width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
+    let rows = super::keys::SHORTCUTS.len().div_ceil(columns);
+    // End the visible part halfway through a row, so a list that goes on
+    // shows it does.
+    let room = (ui.ctx().content_rect().height() - 220.0).max(120.0);
+    let height = ((room / SHOWCASE_SHORTCUT_ROW).floor() - 0.5) * SHOWCASE_SHORTCUT_ROW;
+    egui::ScrollArea::vertical()
+        .id_salt("shortcuts")
+        .max_height(height)
+        .auto_shrink([false, true])
+        .min_scrolled_height(height)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(SHORTCUTS_GUTTER, 0.0);
+            // Read left to right, line by line, so the list keeps its order
+            // while it scrolls; both cells of a line share the taller height.
+            for row in 0..rows {
+                let line: Vec<(&str, String)> = (0..columns)
+                    .filter_map(|column| super::keys::SHORTCUTS.get(row * columns + column))
+                    .map(|(keys, what)| (*keys, super::keys::does(locale, what).into_owned()))
+                    .collect();
+                let height = line
+                    .iter()
+                    .map(|(keys, what)| measure_shortcut_row(ui, column, keys, what))
+                    .fold(0.0, f32::max);
+                ui.horizontal_top(|ui| {
+                    for (keys, what) in &line {
+                        shortcut_pill_row(ui, &palette, column, keys, what, height);
+                    }
+                });
+            }
+        });
+    ui.add_space(16.0);
+    let mut hints = app.settings.show_shortcut_hints;
+    let changed = ui
+        .scope(|ui| {
+            let widgets = &mut ui.visuals_mut().widgets;
+            for state in [
+                &mut widgets.inactive,
+                &mut widgets.hovered,
+                &mut widgets.active,
+            ] {
+                state.bg_fill = egui::Color32::TRANSPARENT;
+                state.bg_stroke = Stroke::new(1.5, palette.secondary);
+                state.fg_stroke = Stroke::new(2.0, palette.text);
+            }
+            widgets.hovered.bg_stroke = Stroke::new(1.5, palette.text);
+            ui.checkbox(
+                &mut hints,
+                crate::i18n::gettext(locale, "Show shortcut hints under the message box"),
+            )
+            .changed()
+        })
+        .inner;
+    if changed {
+        app.actions.push(Action::SetShortcutHints(hints));
+    }
 }
 
 fn join_group(app: &mut App, ui: &mut egui::Ui) {
@@ -2650,6 +3057,124 @@ mod deletion_count_tests {
                 super::selected_message_count(crate::i18n::Locale::Russian, count),
                 expected
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod showcase_dialog_tests {
+    use super::{KeyPart, clear_chat_subject, key_parts};
+    use crate::app::App;
+    use crate::model::{Chat, Contact};
+    use crate::paths::AppDirs;
+    use crate::settings::Settings;
+
+    fn app() -> App {
+        let root = std::env::temp_dir().join(format!("zapfast-dialogs-{}", std::process::id()));
+        App::headless(AppDirs::under(&root), Settings::default()).0
+    }
+
+    fn contact(id: &str, full: Option<&str>, push: Option<&str>) -> Contact {
+        Contact {
+            id: id.into(),
+            full_name: full.map(Into::into),
+            first_name: None,
+            push_name: push.map(Into::into),
+            saved: false,
+        }
+    }
+
+    #[test]
+    fn clear_chat_names_a_saved_contact_and_numbers_anyone_else() {
+        let mut app = app();
+        let saved = "393331234567@s.whatsapp.net";
+        let unsaved = "441632960123@s.whatsapp.net";
+        let group = "120363000000000001@g.us";
+        let bare = "77777@lid";
+        app.chats.push(Chat::new(saved.into(), "Ada L.".into()));
+        app.chats.push(Chat::new(unsaved.into(), String::new()));
+        app.chats.push(Chat::new(group.into(), "Book club".into()));
+        app.chats.push(Chat::new(bare.into(), "Someone".into()));
+        app.contacts
+            .insert(saved.into(), contact(saved, Some("Ada Lovelace"), None));
+        app.contacts
+            .insert(unsaved.into(), contact(unsaved, None, Some("Grace")));
+        app.contacts
+            .insert(bare.into(), contact(bare, None, Some("Someone")));
+        assert_eq!(
+            clear_chat_subject(&app, saved).as_deref(),
+            Some("Ada Lovelace")
+        );
+        assert_eq!(
+            clear_chat_subject(&app, unsaved),
+            Some(crate::util::phone("441632960123"))
+        );
+        assert_eq!(
+            clear_chat_subject(&app, group).as_deref(),
+            Some("Book club")
+        );
+        // No number to show: the title the chat list gives it.
+        let chat = app.chat(bare).unwrap().clone();
+        assert_eq!(clear_chat_subject(&app, bare), Some(app.chat_title(&chat)));
+        assert_eq!(clear_chat_subject(&app, "nobody@s.whatsapp.net"), None);
+    }
+
+    #[test]
+    fn clear_chat_keeps_a_long_name_or_number_whole() {
+        let mut app = app();
+        let long = "A name long enough to wrap across the dialog's title twice over";
+        let id = "393331234567@s.whatsapp.net";
+        app.chats.push(Chat::new(id.into(), String::new()));
+        app.contacts
+            .insert(id.into(), contact(id, Some(long), None));
+        assert_eq!(clear_chat_subject(&app, id).as_deref(), Some(long));
+        let number = "999999999999999";
+        let id = format!("{number}@s.whatsapp.net");
+        app.chats.push(Chat::new(id.clone(), number.into()));
+        assert_eq!(
+            clear_chat_subject(&app, &id),
+            Some(crate::util::phone(number))
+        );
+    }
+
+    fn keys(label: &str) -> Vec<String> {
+        key_parts(label)
+            .into_iter()
+            .map(|part| match part {
+                KeyPart::Key(key) => key,
+                KeyPart::Or => "/".into(),
+                KeyPart::Then => ",".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shortcut_keys_split_into_pills() {
+        assert_eq!(keys("Ctrl++ / Ctrl+-"), ["Ctrl", "+", "/", "Ctrl", "-"]);
+        assert_eq!(keys("? / Ctrl+/"), ["?", "/", "Ctrl", "/"]);
+        assert_eq!(keys("Ctrl+Shift+[ / ]"), ["Ctrl", "Shift", "[", "/", "]"]);
+        assert_eq!(keys("↑ / ↓, Enter"), ["↑", "/", "↓", ",", "Enter"]);
+        assert_eq!(keys("Ctrl+1..9"), ["Ctrl", "1..9"]);
+        assert_eq!(keys("Ctrl+,"), ["Ctrl", ","]);
+    }
+
+    #[test]
+    fn every_shortcut_has_pills_and_no_loose_separator() {
+        for (label, _) in crate::ui::keys::SHORTCUTS {
+            let parts = key_parts(&crate::ui::keys::label(label));
+            assert!(matches!(parts.first(), Some(KeyPart::Key(_))), "{label}");
+            assert!(matches!(parts.last(), Some(KeyPart::Key(_))), "{label}");
+            for pair in parts.windows(2) {
+                assert!(
+                    matches!(pair[0], KeyPart::Key(_)) || matches!(pair[1], KeyPart::Key(_)),
+                    "{label}"
+                );
+            }
+            for part in &parts {
+                if let KeyPart::Key(key) = part {
+                    assert!(!key.trim().is_empty(), "{label}");
+                }
+            }
         }
     }
 }

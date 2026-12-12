@@ -59,7 +59,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             let rect = ui.max_rect();
             let now = ui.input(|input| input.time);
-            let id = ui.id().with("loading");
+            let id = ui.scope_id().with("loading");
             let started = ui
                 .ctx()
                 .data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
