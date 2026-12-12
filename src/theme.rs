@@ -1110,6 +1110,9 @@ fastframe_icons::icons! {
         Camera => "camera",
         Check => lucide "check",
         CheckCheck => "check-check",
+        /// Icoonia's single check, cut from its double check: the mark of a
+        /// picked round check.
+        CheckMark => "check",
         ChevronDown => lucide "chevron-down",
         ChevronLeft => lucide "chevron-left",
         ChevronRight => lucide "chevron-right",
