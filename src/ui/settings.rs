@@ -626,6 +626,12 @@ fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
     let locale = app.locale;
     let searching = !app.settings_search.trim().is_empty();
     let category = match app.settings_category {
+        // Keyboard shortcuts open as a dialog, not a page: no card here
+        // belongs to them, so the pane keeps its placeholder.
+        Some(Category::Shortcuts) if !searching => {
+            super::settings_list::placeholder(app, ui);
+            return;
+        }
         Some(category) => category,
         None if searching => Category::Account,
         None => {
@@ -642,7 +648,9 @@ fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
         Category::System => 4,
         Category::Account => 5,
         Category::Storage => 6,
-        Category::Shortcuts | Category::Help => 7,
+        // Searching from the shortcuts' row shows every match from the top.
+        Category::Shortcuts => 0,
+        Category::Help => 7,
     };
     egui::ScrollArea::vertical()
         .id_salt("settings")
