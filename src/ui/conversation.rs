@@ -12728,7 +12728,7 @@ fn voice_player(
     let palette = view.palette;
     let status = view.player.status(&message.id);
     let button = 36.0;
-    let bar_height = 30.0;
+    let bar_height = 28.0;
     let chip = 44.0;
     let voice_note = matches!(
         message.content,
@@ -12805,13 +12805,15 @@ fn voice_player(
                         } else {
                             (Icon::Play, crate::i18n::gettext(view.locale, "Play"))
                         };
+                        // Bare glyph at rest, as in WhatsApp Web: the round
+                        // wash appears only under the pointer.
                         let response = theme::circle_button(
                             ui,
                             icon,
                             button,
-                            fill,
+                            Color32::TRANSPARENT,
                             hover,
-                            palette.accent,
+                            palette.secondary,
                             &tooltip,
                         );
                         controls = controls.union(response.rect);
@@ -12883,13 +12885,16 @@ fn voice_player(
                         );
                     }
                 }
-                if (!voice_note || matches!(status.state, State::Playing | State::Paused))
-                    && rect.width() >= 10.0
+                if (!voice_note
+                    || response.hovered()
+                    || matches!(status.state, State::Playing | State::Paused))
+                    && rect.width() >= 12.0
                 {
-                    let knob = played_until.clamp(rect.left() + 5.0, rect.right() - 5.0);
+                    let radius = if response.hovered() { 7.0 } else { 6.0 };
+                    let knob = played_until.clamp(rect.left() + radius, rect.right() - radius);
                     ui.painter().circle_filled(
                         egui::pos2(knob, rect.center().y),
-                        5.0,
+                        radius,
                         palette.accent,
                     );
                 }
@@ -13054,8 +13059,13 @@ fn voice_player(
 /// Voice-recording controls and live waveform.
 fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let (elapsed, levels, listening) = match app.recording.as_ref() {
-        Some(recorder) => (recorder.elapsed(), recorder.levels(), recorder.listening()),
+    let (elapsed, levels, listening, paused) = match app.recording.as_ref() {
+        Some(recorder) => (
+            recorder.elapsed(),
+            recorder.levels(),
+            recorder.listening(),
+            recorder.paused(),
+        ),
         None => return,
     };
     // As tall as the one-line composer it replaces, so the field keeps its
@@ -13082,7 +13092,7 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                 ui,
                 Icon::Trash,
                 button,
-                palette.surface,
+                Color32::TRANSPARENT,
                 palette.surface_hover,
                 palette.secondary,
                 crate::i18n::gettext(app.locale, "Discard").as_ref(),
@@ -13094,7 +13104,9 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
             // The light pulses red once sound arrives; while the microphone
             // wakes it stays dim, and the time at zero.
             let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-            let light = if listening {
+            let light = if paused {
+                palette.secondary.gamma_multiply(0.5)
+            } else if listening {
                 let pulse = 0.55 + 0.45 * (elapsed.as_secs_f32() * 3.0).sin().abs();
                 // The showcase takes WhatsApp Web's ptt-draft-button-stop.
                 let red = if palette.showcase_dark() {
@@ -13115,13 +13127,25 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
             );
             // Recent audio levels, newest on the right against send.
             let spacing = ui.spacing().item_spacing.x;
-            let wave_width = (ui.available_width() - button - spacing).max(0.0);
+            let wave_width = (ui.available_width() - 2.0 * (button + spacing)).max(0.0);
             let (rect, _) = ui.allocate_exact_size(vec2(wave_width, 28.0), Sense::hover());
             ui.ctx()
                 .data_mut(|data| data.insert_temp(recording_wave_id(), rect));
             let pitch = 3.0;
             let count = (rect.width() / pitch).floor() as usize;
             let shown = &levels[levels.len().saturating_sub(count)..];
+            // Ahead of the first bar, a dotted line stands for the room the
+            // recording has not filled yet, as in WhatsApp Web.
+            let dots_end = rect.right() - shown.len() as f32 * pitch;
+            let mut x = rect.left() + 1.0;
+            while x < dots_end - 1.0 {
+                ui.painter().circle_filled(
+                    egui::pos2(x, rect.center().y),
+                    0.75,
+                    palette.secondary.gamma_multiply(0.6),
+                );
+                x += pitch;
+            }
             // The showcase takes ptt-waveform-preview-played (white at 60%).
             let wave = if palette.showcase_dark() {
                 palette.deemphasized()
@@ -13136,6 +13160,34 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                     1.0,
                     wave,
                 );
+            }
+            let (pause_icon, pause_label) = if paused {
+                (
+                    Icon::Mic,
+                    crate::i18n::gettext(app.locale, "Resume recording"),
+                )
+            } else {
+                (
+                    Icon::Pause,
+                    crate::i18n::gettext(app.locale, "Pause recording"),
+                )
+            };
+            if theme::circle_button(
+                ui,
+                pause_icon,
+                button,
+                Color32::TRANSPARENT,
+                palette.surface_hover,
+                if paused {
+                    palette.danger
+                } else {
+                    palette.secondary
+                },
+                pause_label.as_ref(),
+            )
+            .clicked()
+            {
+                app.actions.push(Action::TogglePauseRecording);
             }
             if theme::circle_button(
                 ui,
