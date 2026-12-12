@@ -107,7 +107,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                     left: 8,
                     right: 8,
                     top: 2,
-                    bottom: 10,
+                    bottom: 12,
                 }),
         )
         .show(ui, |ui| {
@@ -304,7 +304,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut close = false;
     ui.painter()
         .rect_filled(ui.available_rect_before_wrap(), 0.0, palette.surface);
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(8.0);

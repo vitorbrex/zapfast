@@ -332,7 +332,7 @@ fn section(
         return;
     }
     for recipient in recipients {
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let name = app.display_name(&recipient.id);
         let picture = app.avatar(&recipient.id);
         ui.horizontal(|ui| {

@@ -104,7 +104,7 @@ pub fn paint_card_badge(
     center_y: f32,
 ) -> f32 {
     const PILL_HEIGHT: f32 = 18.0;
-    const PAD: f32 = 7.0;
+    const PAD: f32 = 8.0;
     let max_text_width = max_width - 2.0 * PAD;
     if name.is_empty() || max_text_width < 24.0 {
         return 0.0;
@@ -594,7 +594,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
     let mut close = false;
     let rect = Frame::new()
         .fill(palette.panel)
-        .inner_margin(Margin::symmetric(14, 8))
+        .inner_margin(Margin::symmetric(16, 8))
         .show(ui, |ui| {
             let room = super::pane::caption_header(ui, vec2(14.0, 8.0));
             ui.horizontal(|ui| {
@@ -759,7 +759,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             .fill(palette.surface)
                             .stroke(Stroke::new(1.0, palette.outline))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::symmetric(14, 12))
+                            .inner_margin(Margin::symmetric(16, 12))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 theme::paragraph(
@@ -933,7 +933,7 @@ pub fn switcher_popup(
             28.0,
             picture.as_deref(),
         );
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         ui.vertical(|ui| {
             let name = widgets::line(
                 ui,
@@ -1126,7 +1126,7 @@ pub fn info_section(
     let palette = app.palette;
     let locale = app.locale;
     let visible = visible_subgroups(app, community);
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     theme::text(
         ui,
         gettext(locale, "Community").as_ref(),
@@ -1137,9 +1137,9 @@ pub fn info_section(
         .fill(palette.surface)
         .stroke(Stroke::new(1.0, palette.outline))
         .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(10, 10))
+        .inner_margin(Margin::symmetric(12, 12))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
                 let picture = app.avatar(&community.id);
                 widgets::avatar(
@@ -1150,7 +1150,7 @@ pub fn info_section(
                     36.0,
                     picture.as_deref(),
                 );
-                ui.add_space(6.0);
+                ui.add_space(8.0);
                 ui.vertical(|ui| {
                     theme::text(ui, &community.name, theme::semibold(13.5), palette.text);
                     let groups = groups_count_label(locale, visible.len());

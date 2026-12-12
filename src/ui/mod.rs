@@ -599,7 +599,7 @@ fn drop_target(app: &mut App, ctx: &egui::Context) {
                 .fill(palette.overlay)
                 .stroke(Stroke::new(2.0, palette.accent))
                 .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-                .inner_margin(Margin::symmetric(28, 20))
+                .inner_margin(Margin::symmetric(32, 20))
                 .show(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         theme::icon(ui, Icon::Paperclip, 28.0, palette.accent);
@@ -680,7 +680,7 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
         .frame(
             Frame::new()
                 .fill(palette.panel)
-                .inner_margin(Margin::symmetric(14, 6)),
+                .inner_margin(Margin::symmetric(16, 8)),
         )
         .show(ui, |ui| {
             // Over a page with no header (Settings, or no chat open) the
@@ -783,7 +783,7 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                     .fill(palette.overlay)
                     .stroke(Stroke::new(1.0, palette.outline))
                     .corner_radius(CornerRadius::same(theme::RADIUS))
-                    .inner_margin(Margin::symmetric(14, 10))
+                    .inner_margin(Margin::symmetric(16, 12))
                     .shadow(palette.float_shadow())
                     .show(ui, |ui| {
                         // Size to the message up to a readable maximum.

@@ -297,7 +297,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
             // chips: the header ends with its row, as tall as the chat
             // header beside it, and the rows start under it.
             if app.page != Page::Updates && !every_accounts_unread(app) {
-                ui.add_space(6.0);
+                ui.add_space(8.0);
                 search_and_filters(app, ui);
             }
         });
@@ -755,7 +755,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
     drag.max.y = drag.min.y + 60.0;
     super::titlebar_drag(ui, drag);
     Frame::new()
-        .inner_margin(Margin::symmetric(14, 8))
+        .inner_margin(Margin::symmetric(16, 8))
         .show(ui, |ui| {
             let row = ui.horizontal(|ui| {
                 ui.set_min_height(super::conversation::HEADER_ROW);
@@ -858,7 +858,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
             // chips: the header ends with its row, as tall as the chat
             // header beside it, and the rows start under it.
             if app.page != Page::Updates && !every_accounts_unread(app) {
-                ui.add_space(6.0);
+                ui.add_space(8.0);
                 search_and_filters(app, ui);
             }
         });
@@ -898,7 +898,7 @@ fn filter_chips(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(8.0);
     let output = widgets::chip_scroll_row(ui, "chat-filters", |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+            ui.spacing_mut().item_spacing = vec2(4.0, 8.0);
             for filter in ChatFilter::EVERY {
                 let count = match filter {
                     ChatFilter::All => 0,
@@ -1764,13 +1764,13 @@ fn offscreen(ui: &egui::Ui, height: f32) -> bool {
 }
 
 fn section(ui: &mut egui::Ui, palette: &Palette, label: &str) {
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     Frame::new()
         .inner_margin(Margin {
-            left: 14,
-            right: 14,
+            left: 16,
+            right: 16,
             top: 0,
-            bottom: 10,
+            bottom: 12,
         })
         .show(ui, |ui| {
             theme::text(ui, label, theme::semibold(12.5), palette.accent);

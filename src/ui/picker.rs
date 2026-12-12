@@ -25,12 +25,12 @@ const HEIGHT: f32 = 400.0;
 const PANEL_WIDTH: f32 = 552.0;
 const PANEL_HEIGHT: f32 = 552.0;
 /// Side margin of the panel's search field and grids.
-const INSET: i8 = 18;
+const INSET: i8 = 20;
 /// Height of the top strip of category icons, and of the bottom selector block.
 const STRIP_HEIGHT: f32 = 56.0;
 const FOOTER_HEIGHT: f32 = 60.0;
 /// Frame inner margin on each side. Placement uses the outer size.
-const FRAME_MARGIN: i8 = 10;
+const FRAME_MARGIN: i8 = 12;
 /// Minimum emoji cell width. Columns expand to fill the grid.
 const CELL: f32 = 40.0;
 
@@ -697,7 +697,7 @@ fn reaction_picker(app: &mut App, ctx: &egui::Context) {
                         .show(ui, |ui| {
                             ui.set_width(width);
                             ui.set_height(HEIGHT);
-                            ui.spacing_mut().item_spacing.y = 6.0;
+                            ui.spacing_mut().item_spacing.y = 8.0;
                             ui.horizontal(|ui| {
                                 theme::text(
                                     ui,
@@ -1365,7 +1365,7 @@ fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         ui.add_space(8.0);
         if let Some(error) = app.gif_error.as_ref().filter(|error| error.bad_key) {
             theme::paragraph(ui, &error.message, theme::regular(13.0), palette.danger);
-            ui.add_space(6.0);
+            ui.add_space(8.0);
         }
         theme::paragraph(
             ui,
@@ -1377,7 +1377,7 @@ fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             theme::regular(13.0),
             palette.text,
         );
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         if theme::link(
             ui,
             "developers.giphy.com",
@@ -1389,11 +1389,11 @@ fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             app.actions
                 .push(Action::OpenUrl("https://developers.giphy.com/".to_owned()));
         }
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let field = Frame::new()
             .fill(palette.surface)
             .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(10, 6))
+            .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.settings.giphy_key)
@@ -1933,7 +1933,7 @@ fn add_page(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             );
             ui.add_space(4.0);
             import_row(app, ui, palette);
-            ui.add_space(14.0);
+            ui.add_space(16.0);
             theme::text(
                 ui,
                 gettext(locale, "Make your own"),
@@ -1951,7 +1951,7 @@ fn add_page(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             );
             ui.add_space(4.0);
             new_pack_row(app, ui, palette);
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             if theme::soft_button(
                 ui,
                 palette,
@@ -1976,7 +1976,7 @@ fn new_pack_row(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         let field = Frame::new()
             .fill(palette.surface)
             .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(10, 6))
+            .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut app.sticker_pack_name)
@@ -2025,7 +2025,7 @@ fn import_row(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         let field = Frame::new()
             .fill(palette.surface)
             .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(10, 6))
+            .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut app.sticker_link)

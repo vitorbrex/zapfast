@@ -230,7 +230,7 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         theme::text(ui, title, theme::bold(17.0), palette.text);
         ui.add_space(below);
     };
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     ui.add_enabled_ui(!app.poll_creating, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         section(ui, &crate::i18n::gettext(locale, "Question"), 35.0);
@@ -631,8 +631,8 @@ fn showcase_ballot(
         ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = 0.0;
-            // Bubble padding is 8; the title starts 14 below the bubble top.
-            ui.add_space(6.0);
+            // Bubble padding is 8; the title starts 16 below the bubble top.
+            ui.add_space(8.0);
             let title = widgets::line(
                 ui,
                 question,
@@ -645,7 +645,7 @@ fn showcase_ballot(
             if ui.is_rect_visible(rect) {
                 title.paint(ui, rect.min, palette.text);
             }
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             let hint = if state.selectable == 1 {
                 crate::i18n::gettext(locale, "Select one answer")
             } else {
@@ -666,7 +666,7 @@ fn showcase_ballot(
                     palette.secondary,
                 );
             }
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             for (index, option) in options.iter().enumerate() {
                 let selected = state.selected.contains(&index);
                 let count = state.counts.get(index).copied().unwrap_or_default();
@@ -1166,7 +1166,7 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
         let (rect, _) = ui.allocate_exact_size(lines.size(), egui::Sense::hover());
         lines.paint(ui, rect.min, palette.text);
         if !state.history_complete {
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             widgets::rich_text(
                 ui,
                 &crate::i18n::gettext(

@@ -21,7 +21,7 @@ const HEADER: f32 = 56.0;
 /// Height of the album strip along the bottom.
 const STRIP: f32 = 78.0;
 const THUMB: f32 = 56.0;
-const STRIP_GAP: f32 = 6.0;
+const STRIP_GAP: f32 = 8.0;
 const STRIP_PAD: f32 = 4.0;
 
 /// The viewer's `Modal`, the layer it is drawn on.
