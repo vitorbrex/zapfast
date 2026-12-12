@@ -226,7 +226,8 @@ fn account_row(app: &App, ui: &mut egui::Ui, entry: &Entry) -> Option<RowClick> 
             } else {
                 palette.surface_hover
             };
-            ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(widgets::MENU_ROW_RADIUS), fill);
         }
         let avatar = Rect::from_center_size(
             pos2(rect.left() + 8.0 + ROW_AVATAR / 2.0, rect.center().y),

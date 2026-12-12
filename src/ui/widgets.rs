@@ -1109,7 +1109,7 @@ const MENU_RADIUS: u8 = 16;
 /// A menu row's height: room to aim at, as WhatsApp Web's rows give.
 const MENU_ROW_HEIGHT: f32 = 36.0;
 /// The hovered row's corner, nested inside [`MENU_RADIUS`].
-const MENU_ROW_RADIUS: u8 = 12;
+pub(crate) const MENU_ROW_RADIUS: u8 = 12;
 
 pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
