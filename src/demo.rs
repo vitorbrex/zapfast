@@ -3477,6 +3477,51 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     info_sample(app, &chat, view);
                 }
             }
+            "info-typing" | "info-lastseen" | "info-nostatus" | "info-longname"
+            | "info-unsaved" => {
+                // The contact header in each state it can take: someone typing,
+                // last seen, nothing known, a very long name, and a number
+                // that is not in the address book.
+                let person = SAMPLES[0].id;
+                match part {
+                    "info-typing" => {
+                        app.typing.insert(
+                            person.to_owned(),
+                            vec![(
+                                person.to_owned(),
+                                crate::model::ChatActivity::Typing,
+                                std::time::Instant::now(),
+                            )],
+                        );
+                    }
+                    "info-lastseen" => {
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |elapsed| elapsed.as_secs() as i64);
+                        app.presence.insert(
+                            person.to_owned(),
+                            Presence {
+                                online: false,
+                                last_seen: Some(now - 5 * 3600),
+                            },
+                        );
+                    }
+                    "info-nostatus" => {
+                        app.presence.remove(person);
+                    }
+                    "info-longname" => {
+                        if let Some(chat) = app.chats.iter_mut().find(|chat| chat.id == person) {
+                            chat.name = "Augusta Ada King-Noel, Countess of Lovelace".to_owned();
+                        }
+                    }
+                    _ => {
+                        if let Some(chat) = app.chats.iter_mut().find(|chat| chat.id == person) {
+                            chat.name = String::new();
+                        }
+                    }
+                }
+                info_sample(app, person, InfoView::Overview);
+            }
             "info-saved" | "info-member" => {
                 // The same person as `info`, saved in the address book, and
                 // opened from a group's member list (the group stays open).
@@ -10836,6 +10881,11 @@ mod tests {
             "info-docs",
             "info-links",
             "info-saved",
+            "info-typing",
+            "info-lastseen",
+            "info-nostatus",
+            "info-longname",
+            "info-unsaved",
             "info-member",
             "group-info",
             "group-info-rename",

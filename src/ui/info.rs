@@ -658,6 +658,50 @@ fn disc_button(
     }
 }
 
+/// What the header says under a contact's name: someone typing comes first,
+/// then being online, then when they were last seen. Only typing is coloured,
+/// as in the chat header; being online shows as a green dot beside the word.
+fn contact_status(app: &App, id: &str) -> Option<(String, Color32, bool)> {
+    let palette = app.palette;
+    if let Some((_, _, activity)) = app.typing_in(id).first() {
+        let text = if *activity == crate::model::ChatActivity::RecordingAudio {
+            crate::i18n::gettext(app.locale, "recording audio…")
+        } else {
+            crate::i18n::gettext(app.locale, "typing…")
+        };
+        return Some((text.into_owned(), palette.accent, false));
+    }
+    let presence = app.presence.get(id)?;
+    if presence.online {
+        return Some(("online".to_owned(), palette.secondary, true));
+    }
+    let text = crate::util::last_seen(app.locale, presence.last_seen?);
+    (!text.is_empty()).then_some((text, palette.secondary, false))
+}
+
+/// A status line centred on the panel's axis. The dot of someone online hangs
+/// beside the text, as the pencil hangs beside a name, so the word stays on
+/// the axis.
+fn status_line(ui: &mut egui::Ui, palette: &theme::Palette, text: &str, color: Color32, dot: bool) {
+    const DOT: f32 = 8.0;
+    const GAP: f32 = 6.0;
+    let line = widgets::line(
+        ui,
+        text,
+        theme::regular(12.5),
+        color,
+        ui.available_width(),
+        1,
+    );
+    let (rect, _) = ui.allocate_exact_size(line.size(), Sense::hover());
+    if dot {
+        let center = pos2(rect.left() - GAP - DOT / 2.0, rect.center().y);
+        ui.painter()
+            .circle_filled(center, DOT / 2.0, palette.brand());
+    }
+    line.paint(ui, rect.min, color);
+}
+
 /// Opens a profile picture in the image viewer. It belongs to no message, so
 /// the viewer has no album of a chat to browse from it.
 fn view_photo(picture: &std::path::Path) -> Action {
@@ -689,7 +733,18 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     let group_editable = shown.can_edit_info && !saving;
     let mut renaming = app.group_name_edit.take().filter(|_| group_editable);
     let mut group_action = None;
+    // A contact's header spaces its lines by hand: name, number and status are
+    // one group, and the rows below stand apart from it.
+    let contact_header = !shown.group;
+    let status = if contact_header && !mine {
+        contact_status(app, id)
+    } else {
+        None
+    };
     ui.vertical_centered(|ui| {
+        if contact_header {
+            ui.spacing_mut().item_spacing.y = 0.0;
+        }
         if group_editable {
             group_action = group_photo(app, ui, name, id, photo, picture.as_deref());
         } else if let Some(picture) = picture.as_deref() {
@@ -705,7 +760,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         } else {
             widgets::avatar(ui, &palette, name, id, photo, None);
         }
-        ui.add_space(6.0);
+        ui.add_space(if contact_header { 12.0 } else { 6.0 });
         if let Some(draft) = renaming.as_mut() {
             match group_name_field(app, ui, draft) {
                 Some(true) => {
@@ -832,16 +887,28 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                 saved = Some((first.trim().to_owned(), last.trim().to_owned()));
             }
         } else {
-            widgets::selectable_rich_text(ui, name, theme::bold(19.0), palette.text);
+            // A long name stops at the panel's margin, not at its edge.
+            Frame::new()
+                .inner_margin(Margin::symmetric(
+                    if contact_header { PAD as i8 } else { 0 },
+                    0,
+                ))
+                .show(ui, |ui| {
+                    widgets::selectable_rich_text(ui, name, theme::bold(19.0), palette.text);
+                });
         }
-        if let Some(phone) = &shown.phone {
+        // A person with no saved name is titled by the number, which is not
+        // said twice.
+        let number_text = shown.phone.as_deref().map(crate::util::phone);
+        if let Some((phone, number_text)) = shown
+            .phone
+            .as_ref()
+            .zip(number_text)
+            .filter(|(_, text)| text.as_str() != name.trim())
+        {
+            ui.add_space(4.0);
             // The number copies on a click, as WhatsApp Web offers it.
-            let number = theme::text(
-                ui,
-                crate::util::phone(phone),
-                theme::regular(13.5),
-                palette.secondary,
-            );
+            let number = theme::text(ui, number_text, theme::regular(13.5), palette.secondary);
             let label = crate::i18n::gettext(locale, "Copy number");
             let number = ui
                 .interact(number.rect, number.id.with("copy"), Sense::click())
@@ -877,17 +944,9 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             job.append(after, 0.0, plain(palette.secondary));
             ui.add(egui::Label::new(job).selectable(false));
         }
-        if let Some(presence) = app.presence.get(id) {
-            let status = if presence.online {
-                "online".to_owned()
-            } else if let Some(seen) = presence.last_seen {
-                crate::util::last_seen(app.locale, seen)
-            } else {
-                String::new()
-            };
-            if !status.is_empty() {
-                theme::text(ui, status, theme::regular(12.5), palette.dim);
-            }
+        if let Some((text, color, dot)) = status {
+            ui.add_space(4.0);
+            status_line(ui, &palette, &text, color, dot);
         }
         // Keep a known timer visible even when the group's permissions make
         // it read-only. An editable chat with no known timer still offers the
@@ -909,6 +968,10 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             )
         });
         if showable {
+            if contact_header {
+                // The timer is a setting, not part of who the person is.
+                ui.add_space(16.0);
+            }
             let text = label.as_str();
             // A hover highlight painted under the row: the placeholder is
             // added first and filled in once the row's rect is known.
@@ -1011,7 +1074,8 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     if let Some(action) = group_action {
         app.actions.push(action);
     }
-    ui.add_space(4.0);
+    // The rows' own spacing adds 8 above and below this gap.
+    ui.add_space(if contact_header { 8.0 } else { 4.0 });
     actions(app, ui, shown, mine, editable);
     ui.add_space(8.0);
     let describing = app.group_description_edit.take().filter(|_| group_editable);
