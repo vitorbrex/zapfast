@@ -2051,11 +2051,15 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             {
                 unsent_voice_strip(app, ui, samples);
             }
+            // A reply is one component with the field: its card sits inside
+            // the pill, above the row of controls (drawn below).
+            let mut reply_card_for: Option<Message> = None;
             if app.editing.is_some() {
                 edit_strip(app, ui);
             } else if let Some(reply_id) = app.reply_to.clone() {
                 let quoted = app.reply_preview(&reply_id, &chat.id).cloned();
                 match quoted {
+                    Some(quoted) if app.recording.is_none() => reply_card_for = Some(quoted),
                     Some(quoted) => reply_strip(app, ui, &quoted),
                     None if reply_id.chat.is_some() => {
                         // Losing the source page must never silently turn a
@@ -2154,7 +2158,13 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             let line = (line_height + COMPOSER_PADDING)
                 .round()
                 .max(COMPOSER_LINE);
-            let button_width = if review_send.is_some() { 0.0 } else { line };
+            // The send and record button is a design-system circle, and the
+            // gap after it equals the plus button's gap before it.
+            let button_width = if review_send.is_some() {
+                0.0
+            } else {
+                theme::button::CIRCLE_MD + COMPOSER_EDGE_GAP - f32::from(COMPOSER_INSET)
+            };
             let view_once = app.editing.is_none()
                 && (app.pending_supports_view_once() || app.pending_view_once);
             let view_once_width = if view_once { COMPOSER_CONTROL + ui.spacing().item_spacing.x } else { 0.0 };
@@ -2189,13 +2199,16 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 .clamp(min_text_height, min_text_height * 6.0);
             let row_height = (text_height + 2.0 * field_margin).max(line);
             let pill = widgets::raised(ui, &palette, composer_pill(&palette), |ui| {
+            if let Some(quoted) = &reply_card_for {
+                reply_card(app, ui, quoted);
+            }
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), row_height),
                 Layout::left_to_right(Align::Max),
                 |ui| {
                 // The plus sits in the field's rounded left end, centred as
                 // the send button is in the right one.
-                ui.add_space((line / 2.0 + f32::from(COMPOSER_INSET) - PLUS_EDGE / 2.0).max(0.0));
+                ui.add_space(COMPOSER_EDGE_GAP);
                 if app.editing.is_none() {
                     // A 40-point target round each 24-point icon.
                     let padding = ui.spacing().button_padding;
@@ -2597,12 +2610,16 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     (egui::Color32::TRANSPARENT, palette.surface_hover, palette.dim)
                 };
                 if review_send.is_none() {
+                // Nothing follows the button but the space that closes the row,
+                // equal to the plus's before it.
+                ui.spacing_mut().item_spacing.x = 0.0;
                 last_line(ui, line, |ui| if !ready && app.editing.is_none() {
                     // An empty composer changes the send button to record.
-                    if theme::circle_button(
+                    if theme::circle_button_sized(
                         ui,
                         Icon::Mic,
-                        button_width,
+                        theme::button::CIRCLE_MD,
+                        theme::button::GLYPH_LG,
                         fill,
                         hover,
                         if palette.showcase_dark() { palette.text } else { palette.secondary },
@@ -2619,10 +2636,11 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     } else {
                         Icon::Send
                     };
-                    if theme::circle_button(
+                    if theme::circle_button_sized(
                         ui,
                         icon_kind,
-                        button_width,
+                        theme::button::CIRCLE_MD,
+                        theme::button::GLYPH_LG,
                         fill,
                         hover,
                         icon,
@@ -2634,6 +2652,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         send_click = true;
                     }
                 });
+                ui.add_space(COMPOSER_EDGE_GAP - f32::from(COMPOSER_INSET));
                 }
             },
                     );
@@ -2716,8 +2735,15 @@ const COMPOSER_PAIR_GAP: f32 = 0.0;
 /// gap: at it, the text starts as far from the emoji's ink as the emoji
 /// starts from the plus's.
 pub(crate) const COMPOSER_TEXT_GAP: f32 = 6.0;
-/// Width of the plus button: its icon padded to a 40-point target.
-const PLUS_EDGE: f32 = COMPOSER_CONTROL;
+/// Space from the pill's inner edge to the plus button. The send and record
+/// button is this far from the pill's outer edge, as far as from its bottom,
+/// so their centres sit as far from the ends.
+const COMPOSER_EDGE_GAP: f32 = 8.0;
+/// Space from the pill's edge to the reply card on every side. The card's
+/// corner is concentric: the pill's radius less this space.
+const REPLY_CARD_GAP: f32 = 8.0;
+/// Width of the reply card's bar.
+const REPLY_CARD_BAR: f32 = 4.0;
 
 /// The message field.
 pub(crate) fn composer_id() -> egui::Id {
@@ -3069,6 +3095,97 @@ fn edit_strip(app: &mut App, ui: &mut egui::Ui) {
         });
     });
     strip_gap(ui);
+}
+
+/// The reply, inside the composer's pill and above its row of controls: a
+/// card a shade off the pill's fill with a corner concentric to the pill's,
+/// the quoted sender's colour on a thin bar and name, the quote in grey, and
+/// the cancel button at the right, centred on the card.
+fn reply_card(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
+    let palette = app.palette;
+    let who = if quoted.from_me {
+        crate::i18n::gettext(app.locale, "You").into_owned()
+    } else {
+        app.display_name_or(&quoted.sender, quoted.sender_name.as_deref())
+    };
+    let summary = markup::plain(&quoted.summary_in(app.locale), &app.mention_list(quoted));
+    let pill_fill = if palette.vibrant() {
+        palette.glass()
+    } else {
+        palette.bubble_in
+    };
+    let tint = theme::readable_on(
+        pill_fill,
+        if quoted.from_me {
+            palette.accent
+        } else {
+            palette.sender(crate::util::hue(&quoted.sender))
+        },
+        palette.text,
+        3.0,
+    );
+    let outer = REPLY_CARD_GAP - f32::from(COMPOSER_INSET);
+    let radius = (f32::from(COMPOSER_RADIUS) - REPLY_CARD_GAP).max(0.0) as u8;
+    let gap = REPLY_CARD_GAP as i8;
+    let card = Frame::new()
+        .fill(palette.text.gamma_multiply(0.06))
+        .corner_radius(CornerRadius::same(radius))
+        .inner_margin(Margin {
+            left: gap,
+            right: gap,
+            top: gap,
+            bottom: gap,
+        })
+        .outer_margin(Margin {
+            left: outer as i8,
+            right: outer as i8,
+            top: outer as i8,
+            bottom: 0,
+        })
+        .show(ui, |ui| {
+            ui.set_width((ui.available_width()).max(0.0));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let text_height = 2.0 * 17.0;
+                let (bar, _) =
+                    ui.allocate_exact_size(vec2(REPLY_CARD_BAR, text_height), Sense::hover());
+                ui.painter().rect_filled(bar, 2.0, tint);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.set_max_width(
+                        (ui.available_width()
+                            - theme::button::ICON_SM
+                            - ui.spacing().item_spacing.x)
+                            .max(0.0),
+                    );
+                    widgets::rich_text(ui, &who, theme::semibold(13.5), tint);
+                    widgets::rich_text(ui, &summary, theme::regular(13.5), palette.secondary);
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.set_height(text_height);
+                    if theme::icon_button_sized(
+                        ui,
+                        Icon::X,
+                        theme::button::ICON_SM,
+                        theme::button::GLYPH_SM,
+                        palette.secondary,
+                        palette.text,
+                        crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
+                    )
+                    .clicked()
+                    {
+                        app.actions.push(Action::CancelReply);
+                    }
+                });
+            });
+        });
+    // The frame's rect carries its outer margin; the card is what it holds.
+    let shown = Rect::from_min_max(
+        card.response.rect.min + vec2(outer, outer),
+        card.response.rect.max - vec2(outer, 0.0),
+    );
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(reply_strip_id(), shown));
 }
 
 fn reply_strip(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
@@ -12843,7 +12960,7 @@ fn voice_player(
                 // past its settled card width, out to the right, and the whole
                 // transcript with it.
                 ui.set_width(wave_width.max(0.0));
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing.y = 4.0;
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(wave_width, bar_height), Sense::click());
                 wave_middle = Some(rect.center().y);
@@ -13002,13 +13119,19 @@ fn voice_player(
                 // with the middle of the waveform rather than the whole row.
                 let size = vec2(chip, 20.0);
                 let (slot, _) = ui.allocate_exact_size(size, Sense::hover());
-                let at = Rect::from_center_size(
-                    egui::pos2(slot.center().x, wave_middle.unwrap_or(slot.center().y)),
-                    size,
-                );
                 // A voice note at rest wears the round microphone badge;
                 // the speed chip takes its place once the clip plays.
                 let resting = voice_note && status.state == State::Idle;
+                // The 32-point badge ends with the 28-point waveform band, so
+                // the time and ticks below it never touch it.
+                let lift = if resting { 2.0 } else { 0.0 };
+                let at = Rect::from_center_size(
+                    egui::pos2(
+                        slot.center().x,
+                        wave_middle.unwrap_or(slot.center().y) - lift,
+                    ),
+                    size,
+                );
                 let response = ui
                     .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                         speed_pill(ui, view, size, speed, speed > 1.0, preparing, resting)

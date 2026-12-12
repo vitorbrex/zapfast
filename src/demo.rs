@@ -26101,10 +26101,21 @@ mod tests {
             strip.expect("the strip is drawn"),
             pill.expect("the composer"),
         );
-        let gap = pill.top() - strip.bottom();
+        // The reply is one component with the field: its card sits inside the
+        // pill, a design-system gap from the pill's top and sides.
         assert!(
-            (gap - crate::ui::conversation::STRIP_GAP).abs() < 0.5,
-            "the strip ends {gap} above the composer"
+            pill.contains_rect(strip),
+            "the reply card {strip:?} is inside the composer {pill:?}"
+        );
+        let gap = strip.top() - pill.top();
+        assert!(
+            (gap - 8.0).abs() < 0.5,
+            "the reply card starts {gap} below the composer's top"
+        );
+        assert!(
+            ((strip.left() - pill.left()) - 8.0).abs() < 0.5
+                && ((pill.right() - strip.right()) - 8.0).abs() < 0.5,
+            "the reply card is 8 from both sides of the composer"
         );
     }
 
@@ -28855,7 +28866,8 @@ mod bubble_detail_tests {
                 "{id}: the bubble closes under the time ({footer:?} in {frame:?})"
             );
             assert!(
-                frame.height() <= 60.0,
+                // The waveform band, a 4-point gap and the duration's line.
+                frame.height() <= 62.0,
                 "{id}: no line of its own for the time ({footer:?} in {frame:?})"
             );
         }
