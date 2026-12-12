@@ -44,7 +44,7 @@ pub(super) fn card(
 ) {
     let palette = app.palette;
     egui::CentralPanel::default()
-        .frame(Frame::new().fill(palette.window))
+        .frame(Frame::new().fill(backdrop(&palette)))
         .show(ui, |ui| {
             let rect = ui.max_rect();
             let card_width = (460.0_f32.min(rect.width() - 24.0)).max(0.0);
@@ -65,7 +65,6 @@ pub(super) fn card(
             );
             let shown = Frame::new()
                 .fill(palette.overlay)
-                .stroke(Stroke::new(1.0, palette.outline))
                 .corner_radius(CornerRadius::same(theme::RADIUS))
                 .inner_margin(Margin::same(32))
                 .show(&mut card_ui, |ui| {
@@ -84,6 +83,20 @@ pub(super) fn card(
                 ui.ctx().request_repaint();
             }
         });
+}
+
+/// The window behind the card. The card has no border, so only its fill sets
+/// it apart: where a theme paints the overlay like the window (the light
+/// themes, both white), the window takes the surface token instead.
+fn backdrop(palette: &theme::Palette) -> egui::Color32 {
+    let [r, g, b, _] = palette.overlay.to_array();
+    let [wr, wg, wb, _] = palette.window.to_array();
+    let apart = r.abs_diff(wr) as u16 + g.abs_diff(wg) as u16 + b.abs_diff(wb) as u16;
+    if apart < 12 {
+        palette.surface
+    } else {
+        palette.window
+    }
 }
 
 fn body(app: &mut App, ui: &mut egui::Ui) {
@@ -494,7 +507,8 @@ pub(super) fn busy(ui: &mut egui::Ui, color: egui::Color32, label: &str) {
 fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
     let palette = app.palette;
     let locale = app.locale;
-    theme::text(
+    // Wraps, centred, in a narrow window instead of cutting.
+    theme::paragraph(
         ui,
         crate::i18n::gettext(locale, "Link this computer"),
         theme::medium(20.0),
@@ -509,23 +523,11 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
             theme::paint_icon(ui, Icon::CircleAlert, rect, 32.0, palette.danger);
         }
     }
-    ui.add_space(4.0);
+    ui.add_space(8.0);
     let step1 = crate::i18n::gettext(locale, "Open WhatsApp on your phone");
     let step2 = crate::i18n::gettext(locale, "Tap Menu or Settings, then Linked devices");
     let step3 = crate::i18n::gettext(locale, "Tap Link a device and point the phone at this code");
-    let steps = [&step1, &step2, &step3];
-    for (index, step) in steps.iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.add_space(12.0);
-            theme::text(
-                ui,
-                format!("{}.", index + 1),
-                theme::medium(14.0),
-                palette.accent,
-            );
-            theme::text(ui, step.as_ref(), theme::regular(14.0), palette.secondary);
-        });
-    }
+    steps(ui, &palette, [&step1, &step2, &step3]);
     ui.add_space(8.0);
     if theme::link(
         ui,
@@ -542,7 +544,8 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
 fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&str>) {
     let palette = app.palette;
     let locale = app.locale;
-    theme::text(
+    // Wraps, centred, in a narrow window instead of cutting.
+    theme::paragraph(
         ui,
         crate::i18n::gettext(locale, "Enter this code on your phone"),
         theme::medium(20.0),
@@ -572,9 +575,37 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
         locale,
         "Tap Link a device, then Link with phone number instead",
     );
-    let steps = [&step1, &step2, &step3];
+    steps(ui, &palette, [&step1, &step2, &step3]);
+    ui.add_space(8.0);
+    let label = crate::i18n::gettext(locale, "Copy code");
+    if copy_button(ui, &palette, &label).clicked() {
+        app.actions.push(Action::CopyText(code.to_owned()));
+    }
+}
+
+/// The design system's secondary pill, as wide as its icon and label plus
+/// 24 on each side, centred in the card's column like the code above it.
+fn copy_button(ui: &mut egui::Ui, palette: &theme::Palette, label: &str) -> egui::Response {
+    let text = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.brand())
+        .size()
+        .x;
+    let width = (text + 18.0 + 8.0 + 48.0).min(ui.available_width());
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, 40.0),
+        Layout::top_down(Align::Center),
+        |ui| super::widgets::secondary_pill(ui, palette, Some(Icon::Copy), label),
+    )
+    .inner
+}
+
+/// The numbered steps under a code. A step too long for a narrow window
+/// wraps instead of cutting its last words.
+fn steps(ui: &mut egui::Ui, palette: &theme::Palette, steps: [&dyn AsRef<str>; 3]) {
     for (index, step) in steps.iter().enumerate() {
-        ui.horizontal(|ui| {
+        // Top-aligned, so a wrapped step keeps its number on its first line.
+        ui.horizontal_top(|ui| {
             ui.add_space(12.0);
             theme::text(
                 ui,
@@ -582,24 +613,9 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
                 theme::medium(14.0),
                 palette.accent,
             );
-            theme::text(ui, step.as_ref(), theme::regular(14.0), palette.secondary);
+            theme::paragraph(ui, step.as_ref(), theme::regular(14.0), palette.secondary);
         });
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.add_space((ui.available_width() - 200.0).max(0.0) / 2.0);
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::Copy),
-            &crate::i18n::gettext(locale, "Copy code"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::CopyText(code.to_owned()));
-        }
-    });
 }
 
 /// Whether the archive's key is gone for good, rather than the keyring being

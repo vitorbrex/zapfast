@@ -4719,6 +4719,13 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 }
                 app.scroll_to_bottom = true;
             }
+            // Any page in another language, as "pair,lang=de".
+            other if other.starts_with("lang=") => {
+                match crate::i18n::Locale::from_system(&other["lang=".len()..]) {
+                    Some(locale) => app.locale = locale,
+                    None => log::warn!("unknown demo language {other}"),
+                }
+            }
             other => {
                 if app.chat(other).is_some() {
                     app.open_chat = Some(other.to_owned());
@@ -16641,6 +16648,72 @@ mod tests {
                     "{page} {size:?}: {lock:?}"
                 );
             }
+        }
+    }
+
+    /// The phone-code screen: the title and the last step wrap instead of
+    /// ending in "…", and Copy code sits in the middle of the column.
+    #[test]
+    fn phone_code_screen_wraps_its_steps_and_centres_copy_code() {
+        fn text_rect(shapes: &[egui::epaint::ClippedShape], needle: &str) -> (egui::Rect, String) {
+            fn find(shape: &egui::Shape, needle: &str) -> Option<(egui::Rect, String)> {
+                match shape {
+                    // A centred galley's rect sits left of its anchor.
+                    egui::Shape::Text(text) if text.galley.text().contains(needle) => Some((
+                        text.galley.rect.translate(text.pos.to_vec2()),
+                        text.galley.text().to_owned(),
+                    )),
+                    egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, needle)),
+                    _ => None,
+                }
+            }
+            shapes
+                .iter()
+                .find_map(|shape| find(&shape.shape, needle))
+                .unwrap_or_else(|| panic!("no {needle:?}"))
+        }
+        for size in [egui::vec2(1180.0, 780.0), egui::vec2(320.0, 640.0)] {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some("pair"));
+            let mut shapes = Vec::new();
+            for _ in 0..10 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let ctx = ui.ctx().clone();
+                        app.background_frame(&ctx);
+                        app.frame_ui(ui);
+                    },
+                );
+                output.textures_delta.clear();
+                shapes = output.shapes;
+            }
+            let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            for needle in ["Enter this code", "Tap Link a device"] {
+                let (rect, text) = text_rect(&shapes, needle);
+                assert!(!text.contains('…'), "{size:?}: {text:?}");
+                assert!(window.contains_rect(rect), "{size:?}: {rect:?}");
+            }
+            let (step, text) = text_rect(&shapes, "Tap Link a device");
+            assert!(text.ends_with("number instead"), "{size:?}: {text:?}");
+            let (copy, _) = text_rect(&shapes, "Copy code");
+            let (code, _) = text_rect(&shapes, "FWAP-1234");
+            // The label sits right of its icon, so the pill's middle is left
+            // of the label's; the code above is centred on the column.
+            assert!(copy.top() > step.bottom(), "{size:?}");
+            assert!(
+                (code.center().x - window.center().x).abs() < 1.0,
+                "{size:?}: {code:?}"
+            );
+            assert!(
+                (copy.center().x - 13.0 - window.center().x).abs() < 1.5,
+                "{size:?}: {copy:?}"
+            );
         }
     }
 
