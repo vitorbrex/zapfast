@@ -335,6 +335,48 @@ pub fn selectable_rich_text(
     response
 }
 
+/// Optical alignment: a centred title with an icon beside it. The text is
+/// centred on the column's axis; the icon hangs 8 px to its right, outside
+/// the centring. A name too long for both is cut before the icon would pass
+/// the margin, and the icon never moves the text off the axis. Returns the
+/// text's rect and what `trailing` returned.
+pub fn centered_title_with_trailing<R>(
+    ui: &mut Ui,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    trailing_width: f32,
+    trailing: impl FnOnce(&mut Ui) -> R,
+) -> (Rect, R) {
+    const GAP: f32 = 8.0;
+    const HEIGHT: f32 = 30.0;
+    let available = ui.available_width();
+    // Room for the icon on both sides keeps the text on the axis.
+    let room = (available - 2.0 * (trailing_width + GAP)).max(40.0);
+    let width = line(ui, text, font.clone(), color, room, 1).size().x;
+    let (row, _) = ui.allocate_exact_size(vec2(available, HEIGHT), Sense::hover());
+    let text_rect = Rect::from_center_size(row.center(), vec2(width + 1.0, HEIGHT));
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(text_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        |ui| selectable_rich_text(ui, text, font, color),
+    );
+    let icon = Rect::from_min_size(
+        pos2(text_rect.right() + GAP, row.top()),
+        vec2(trailing_width, HEIGHT),
+    );
+    let inner = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(icon)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            trailing,
+        )
+        .inner;
+    (text_rect, inner)
+}
+
 /// An image for a local file, registered so egui's caches for it can be
 /// released once it leaves the screen.
 pub fn file_image(ui: &Ui, path: &Path) -> egui::Image<'static> {
@@ -2545,6 +2587,57 @@ fn unread_chats_label(locale: crate::i18n::Locale, label: &str, count: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The text of a title with an icon beside it sits on the column's axis,
+    /// short or long, wide or narrow; the icon stays inside the margin.
+    #[test]
+    fn a_centred_title_keeps_its_text_on_the_axis_and_its_icon_inside() {
+        let long = "A very long group name that cannot fit beside its pencil in a narrow column";
+        for (name, column) in [
+            ("Rust", 380.0),
+            (long, 380.0),
+            (long, 240.0),
+            ("Ada", 160.0),
+        ] {
+            let ctx = egui::Context::default();
+            crate::theme::install(&ctx);
+            let mut measured = None;
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(column + 40.0, 200.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let area = Rect::from_min_size(pos2(20.0, 20.0), vec2(column, 100.0));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+                        let (text, icon) = centered_title_with_trailing(
+                            ui,
+                            name,
+                            crate::theme::bold(19.0),
+                            Color32::WHITE,
+                            27.0,
+                            |ui| ui.min_rect(),
+                        );
+                        measured = Some((area, text, icon));
+                    });
+                });
+                output.textures_delta.clear();
+            }
+            let (area, text, icon) = measured.expect("drawn");
+            assert!(
+                (text.center().x - area.center().x).abs() <= 1.0,
+                "{name:?} in {column}: text centre {} vs axis {}",
+                text.center().x,
+                area.center().x
+            );
+            assert!(
+                icon.right() <= area.right() + 0.5,
+                "{name:?} in {column}: icon passes the margin"
+            );
+        }
+    }
 
     /// A person known only by their number gets the person icon, never two
     /// of its digits (#1209); names keep their initials and groups their icon.

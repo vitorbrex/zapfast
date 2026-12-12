@@ -3420,6 +3420,26 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     info_sample(app, &chat, view);
                 }
             }
+            "info-saved" | "info-member" => {
+                // The same person as `info`, saved in the address book, and
+                // opened from a group's member list (the group stays open).
+                let person = SAMPLES[0].id;
+                if part == "info-saved" {
+                    app.contacts.insert(
+                        person.to_owned(),
+                        Contact {
+                            id: person.to_owned(),
+                            full_name: Some("Ada Lovelace".to_owned()),
+                            first_name: None,
+                            push_name: None,
+                            saved: true,
+                        },
+                    );
+                } else {
+                    app.open_chat = Some(SAMPLES[1].id.to_owned());
+                }
+                info_sample(app, person, InfoView::Overview);
+            }
             "group-admin"
             | "group-admin-menu"
             | "group-permissions"
@@ -10727,6 +10747,8 @@ mod tests {
             "info-media",
             "info-docs",
             "info-links",
+            "info-saved",
+            "info-member",
             "group-info",
             "group-info-rename",
             "group-info-locked",
@@ -12417,14 +12439,14 @@ mod tests {
         for clipped in &shapes {
             texts(&clipped.shape, &mut drawn);
         }
-        let copy = crate::i18n::gettext(app.locale, "Copy number");
-        assert_ne!(copy, "Copy number", "the catalog translates the label");
+        let copy = crate::i18n::gettext(app.locale, "Search");
+        assert_ne!(copy, "Search", "the catalog translates the label");
         assert!(
             drawn.iter().any(|text| **text == *copy),
             "the panel draws {copy:?}: {drawn:?}"
         );
         assert!(
-            !drawn.iter().any(|text| text == "Copy number"),
+            !drawn.iter().any(|text| text == "Search"),
             "and no longer its English: {drawn:?}"
         );
     }
@@ -12827,8 +12849,8 @@ mod tests {
         };
         for (page, permissions, add, link, reset, menus) in [
             ("group-admin", true, true, true, true, true),
-            ("group-info", false, true, true, false, false),
-            ("group-info-locked", false, false, false, false, false),
+            ("group-info", false, true, true, false, true),
+            ("group-info-locked", false, false, false, false, true),
         ] {
             let mut app = app();
             let ctx = egui::Context::default();
