@@ -5,7 +5,7 @@
 //! room, the list steps aside. In the narrow window mode it is a page of its
 //! own over the chat, with Back.
 
-use egui::{Align, Align2, Color32, CornerRadius, Frame, Margin, Rect, Sense, Stroke, Vec2};
+use egui::{Align, Color32, CornerRadius, Frame, Margin, Rect, Sense, Stroke, Vec2};
 use egui::{pos2, vec2};
 
 use crate::app::{App, InfoFocus};
@@ -32,7 +32,25 @@ const PHOTO_STOP: u8 = 0;
 const PENCIL_STOP: u8 = 1;
 const NAME_CHECK_STOP: u8 = 2;
 const ACTION_STOP: u8 = 3;
-const BLOCK_STOP: u8 = 9;
+/// The list rows after the media row, in reading order.
+const STARRED_STOP: u8 = 15;
+const MUTE_STOP: u8 = 16;
+const PIN_STOP: u8 = 17;
+const ARCHIVE_STOP: u8 = 18;
+const EXPORT_STOP: u8 = 19;
+const CLEAR_STOP: u8 = 21;
+const BLOCK_STOP: u8 = 22;
+const DELETE_STOP: u8 = 23;
+
+/// The side padding of the panel's rows and text blocks.
+const PAD: f32 = 24.0;
+/// A list row's height, its icon, and the gap between icon and text.
+const LIST_ROW: f32 = 56.0;
+const LIST_ICON: f32 = 24.0;
+/// The round action buttons under the name.
+const DISC: f32 = 56.0;
+/// The gap between the thumbnails of the media strip.
+const STRIP_GAP: f32 = 8.0;
 pub const MEDIA_ROW_STOP: u8 = 10;
 const PERMISSIONS_STOP: u8 = 11;
 const ADD_MEMBERS_STOP: u8 = 12;
@@ -286,6 +304,8 @@ struct Shown {
     muted: bool,
     pinned: bool,
     archived: bool,
+    /// A locked chat cannot be exported.
+    locked: bool,
     /// A chat we have left. It stays readable but takes no new settings.
     left: bool,
     /// A group's description, when it has one.
@@ -326,6 +346,7 @@ impl Shown {
             muted: chat.muted(crate::util::now()),
             pinned: chat.pinned,
             archived: chat.archived,
+            locked: chat.locked,
             left: chat.left,
             description: chat
                 .group_description
@@ -363,13 +384,181 @@ fn overview(app: &mut App, ui: &mut egui::Ui, id: &str, overlay: bool) {
         .id_salt(("chat-info", id))
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            Frame::new()
-                .inner_margin(Margin::symmetric(MARGIN as i8, 12))
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    identity(app, ui, &shown, overlay);
-                });
+            // Rows reach both edges for their hover; text blocks pad
+            // themselves with `padded`.
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.add_space(16.0);
+            identity(app, ui, &shown, overlay);
+            ui.add_space(8.0);
         });
+}
+
+/// A block of the panel inset by the side padding.
+fn padded<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    Frame::new()
+        .inner_margin(Margin::symmetric(PAD as i8, 0))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            add(ui)
+        })
+        .inner
+}
+
+/// A thin line between the panel's sections, inset by the side padding, with
+/// 8 above and below.
+fn divider(ui: &mut egui::Ui, palette: &theme::Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 17.0), Sense::hover());
+    let y = (rect.top() + 8.0).round() + 0.5;
+    ui.painter().hline(
+        (rect.left() + PAD)..=(rect.right() - PAD),
+        y,
+        Stroke::new(1.0, palette.outline),
+    );
+}
+
+/// How a list row looks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tone {
+    Normal,
+    /// Red text and icon: clearing, blocking, deleting, leaving.
+    Danger,
+}
+
+/// One list row: an icon in a fixed column, the label, and an optional text
+/// at the end. The hover fills the row from edge to edge. The caller paints
+/// anything else (a switch) over the row's end.
+#[allow(clippy::too_many_arguments)]
+fn list_row(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    icon: Icon,
+    label: &str,
+    tone: Tone,
+    enabled: bool,
+    trailing: Option<&str>,
+    stop: u8,
+) -> (Rect, egui::Response) {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), LIST_ROW),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let response = if enabled {
+        response.tab_stop(Stop::InfoControl(stop))
+    } else {
+        response
+    };
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, 0.0);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    paint_row(
+        ui, palette, rect, &response, icon, label, tone, enabled, trailing,
+    );
+    (
+        rect,
+        if enabled {
+            response.on_hover_cursor(egui::CursorIcon::PointingHand)
+        } else {
+            response
+        },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_row(
+    ui: &egui::Ui,
+    palette: &theme::Palette,
+    rect: Rect,
+    response: &egui::Response,
+    icon: Icon,
+    label: &str,
+    tone: Tone,
+    enabled: bool,
+    trailing: Option<&str>,
+) {
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    if enabled && response.hovered() {
+        ui.painter().rect_filled(rect, 0.0, palette.surface_hover);
+    }
+    let (ink, icon_ink) = match (tone, enabled) {
+        (_, false) => (palette.dim, palette.dim),
+        (Tone::Danger, true) => (palette.danger, palette.danger),
+        (Tone::Normal, true) => (palette.text, palette.secondary),
+    };
+    let column = Rect::from_center_size(
+        pos2(rect.left() + PAD + LIST_ICON / 2.0, rect.center().y),
+        Vec2::splat(LIST_ICON),
+    );
+    theme::paint_icon(ui, icon, column, LIST_ICON, icon_ink);
+    let mut right = rect.right() - PAD;
+    if let Some(text) = trailing {
+        let galley =
+            ui.painter()
+                .layout_no_wrap(text.to_owned(), theme::regular(14.0), palette.secondary);
+        let at = pos2(
+            right - galley.size().x,
+            rect.center().y - galley.size().y / 2.0,
+        );
+        ui.painter().galley(at, galley.clone(), palette.secondary);
+        right = at.x - 8.0;
+    }
+    let left = column.right() + PAD;
+    let line = widgets::line(
+        ui,
+        label,
+        theme::regular(16.0),
+        ink,
+        (right - left).max(20.0),
+        1,
+    );
+    line.paint(ui, pos2(left, rect.center().y - line.size().y / 2.0), ink);
+}
+
+/// A round action button with its label under it.
+fn disc_button(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    icon: Icon,
+    shown: &str,
+    full: &str,
+    width: f32,
+    stop: u8,
+) -> egui::Response {
+    let font = theme::regular(13.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, DISC + 8.0 + 16.0), Sense::click());
+    let response = response.tab_stop(Stop::InfoControl(stop));
+    let disc = Rect::from_center_size(
+        pos2(rect.center().x, rect.top() + DISC / 2.0),
+        Vec2::splat(DISC),
+    );
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, disc, DISC / 2.0);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, full));
+    if ui.is_rect_visible(rect) {
+        let fill = if response.is_pointer_button_down_on() {
+            palette.surface_active
+        } else if response.hovered() {
+            palette
+                .surface_hover
+                .lerp_to_gamma(palette.surface_active, 0.5)
+        } else {
+            palette.surface
+        };
+        ui.painter().circle_filled(disc.center(), DISC / 2.0, fill);
+        theme::paint_icon(ui, icon, disc, LIST_ICON, palette.text);
+        let line = widgets::line(ui, shown, font, palette.text, width, 1);
+        line.paint(
+            ui,
+            pos2(rect.center().x - line.size().x / 2.0, disc.bottom() + 8.0),
+            palette.text,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Opens a profile picture in the image viewer. It belongs to no message, so
@@ -391,14 +580,13 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     let name = shown.name.as_str();
     // The photo takes the panel's width, up to a portrait size.
     let window = ui.ctx().content_rect().height();
-    let photo = (ui.available_width() * 0.55).clamp(120.0, 200.0);
+    let photo = 120.0;
     let picture = app.avatar_full(id).or_else(|| app.avatar(id));
     let mine = app.me.as_deref() == Some(id);
     let editable = shown.phone.is_some() && !mine;
     // Saving or cancelling leaves the editor buffer checked out.
     let mut editing = app.contact_edit.take().filter(|_| editable);
     let mut saved = None;
-    let mut leave = false;
     // A group's name and photo, when WhatsApp lets us change them. Nothing is
     // offered while a change is on its way.
     let saving = app.group_saving.contains(id);
@@ -728,80 +916,89 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     }
     ui.add_space(4.0);
     actions(app, ui, shown, mine, editable);
-    ui.vertical_centered(|ui| super::blocking::button(app, ui, id, Stop::InfoControl(BLOCK_STOP)));
+    ui.add_space(8.0);
     let describing = app.group_description_edit.take().filter(|_| group_editable);
-    if let Some(mut draft) = describing {
-        ui.add_space(8.0);
-        match group_description_field(app, ui, &mut draft) {
-            Some(true) => app.actions.push(Action::SetGroupDescription {
-                chat: id.to_owned(),
-                description: draft,
-            }),
-            Some(false) => app.actions.push(Action::CloseGroupDescription),
-            None => app.group_description_edit = Some(draft),
-        }
-    } else if group_editable && shown.description.is_none() {
-        ui.add_space(8.0);
-        let add = crate::i18n::gettext(app.locale, "Add group description");
-        if widgets::menu_item(ui, &palette, Some(Icon::Pencil), add.as_ref()) {
-            app.actions
-                .push(Action::EditGroupDescription(String::new()));
-        }
-    } else if let Some(description) = shown.description.as_deref() {
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            theme::text(
-                ui,
-                crate::i18n::gettext(app.locale, "Description"),
-                theme::medium(12.5),
-                palette.secondary,
-            );
-            if group_editable
-                && theme::icon_button(
-                    ui,
-                    Icon::Pencil,
-                    15.0,
-                    palette.secondary,
-                    palette.text,
-                    &crate::i18n::gettext(app.locale, "Edit group description"),
-                )
-                .clicked()
-            {
-                app.actions
-                    .push(Action::EditGroupDescription(description.to_owned()));
+    padded(ui, |ui| {
+        if let Some(mut draft) = describing {
+            ui.add_space(8.0);
+            match group_description_field(app, ui, &mut draft) {
+                Some(true) => app.actions.push(Action::SetGroupDescription {
+                    chat: id.to_owned(),
+                    description: draft,
+                }),
+                Some(false) => app.actions.push(Action::CloseGroupDescription),
+                None => app.group_description_edit = Some(draft),
             }
-        });
-        ui.add_space(4.0);
-        // A long description scrolls in place, so the media and the members
-        // stay close under it.
-        egui::ScrollArea::vertical()
-            .id_salt("group-description")
-            .max_height(120.0)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                if let Some(url) = linked_text(ui, &palette, description, 13.5) {
-                    app.actions.push(Action::OpenUrl(url));
+        } else if group_editable && shown.description.is_none() {
+            ui.add_space(8.0);
+            let add = crate::i18n::gettext(app.locale, "Add group description");
+            if widgets::menu_item(ui, &palette, Some(Icon::Pencil), add.as_ref()) {
+                app.actions
+                    .push(Action::EditGroupDescription(String::new()));
+            }
+        } else if let Some(description) = shown.description.as_deref() {
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                theme::text(
+                    ui,
+                    crate::i18n::gettext(app.locale, "Description"),
+                    theme::medium(12.5),
+                    palette.secondary,
+                );
+                if group_editable
+                    && theme::icon_button(
+                        ui,
+                        Icon::Pencil,
+                        15.0,
+                        palette.secondary,
+                        palette.text,
+                        &crate::i18n::gettext(app.locale, "Edit group description"),
+                    )
+                    .clicked()
+                {
+                    app.actions
+                        .push(Action::EditGroupDescription(description.to_owned()));
                 }
             });
-    }
+            ui.add_space(4.0);
+            // A long description scrolls in place, so the media and the members
+            // stay close under it.
+            egui::ScrollArea::vertical()
+                .id_salt("group-description")
+                .max_height(120.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if let Some(url) = linked_text(ui, &palette, description, 13.5) {
+                        app.actions.push(Action::OpenUrl(url));
+                    }
+                });
+        }
+    });
     // A locked chat's media stays in the locked folder: the section is not
     // there, rather than empty.
     if let Some(chat_snapshot) = app.chat(id).cloned()
         && let Some(community) = app.community_of_chat(&chat_snapshot).cloned()
     {
         let is_announcements = app.is_community_announcements(&chat_snapshot);
-        super::communities::info_section(app, ui, &community, id, is_announcements);
+        padded(ui, |ui| {
+            super::communities::info_section(app, ui, &community, id, is_announcements)
+        });
     }
     if app.info_media_allowed() {
-        ui.add_space(8.0);
+        divider(ui, &palette);
         media_row(app, ui, id, overlay);
+        ui.add_space(8.0);
+    }
+    if shown.has_chat {
+        divider(ui, &palette);
+        list_rows(app, ui, shown, overlay);
     }
     // Our own details, under either of our ids, share no groups with us.
     if !shown.group && !shown.channel && !app.our_ids().contains(&id) {
         let groups = groups_in_common(app, id);
         if !groups.is_empty() {
-            ui.add_space(8.0);
-            common_groups(app, ui, id, &groups);
+            divider(ui, &palette);
+            padded(ui, |ui| common_groups(app, ui, id, &groups));
         }
     }
     if shown.can_manage {
@@ -815,28 +1012,218 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         }
     }
     if shown.group && shown.members > 0 {
-        ui.add_space(8.0);
-        members(app, ui, shown, window, photo);
+        divider(ui, &palette);
+        padded(ui, |ui| members(app, ui, shown, window, photo));
+    }
+    if shown.has_chat {
+        divider(ui, &palette);
+        danger_rows(app, ui, shown);
+    }
+}
+
+/// The favourites, pin, archive and export rows: what the chat itself lets
+/// us do, each a list row.
+fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let id = shown.id.as_str();
+    let text = |msgid: &'static str| crate::i18n::gettext(locale, msgid).into_owned();
+    // Starred messages open the starred list beside the chats.
+    let (_, response) = list_row(
+        ui,
+        &palette,
+        Icon::Star,
+        &text("Starred messages"),
+        Tone::Normal,
+        true,
+        None,
+        STARRED_STOP,
+    );
+    if response.clicked() {
+        app.actions.push(Action::ToggleStarred);
+        if overlay {
+            app.actions.push(Action::CloseInfo);
+        }
+    }
+    let (rect, response) = list_row(
+        ui,
+        &palette,
+        if shown.muted {
+            Icon::Bell
+        } else {
+            Icon::BellOff
+        },
+        &text("Mute notifications"),
+        Tone::Normal,
+        true,
+        None,
+        MUTE_STOP,
+    );
+    // The switch only shows the state; the whole row is the control.
+    let mut on = shown.muted;
+    let area = Rect::from_center_size(
+        pos2(rect.right() - PAD - 18.0, rect.center().y),
+        vec2(36.0, 20.0),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+        ui.disable();
+        widgets::switch(ui, &mut on);
+    });
+    if response.clicked() {
+        app.actions.push(Action::SetMuted(
+            id.to_owned(),
+            if shown.muted { None } else { Some(0) },
+        ));
+    }
+    divider(ui, &palette);
+    if let Some(phone) = &shown.phone {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
+        let label = ui.painter().layout_no_wrap(
+            text("Phone number"),
+            theme::regular(13.0),
+            palette.secondary,
+        );
+        let number = ui.painter().layout_no_wrap(
+            crate::util::phone(phone).to_string(),
+            theme::regular(16.0),
+            palette.text,
+        );
+        let top = rect.center().y - (label.size().y + 4.0 + number.size().y) / 2.0;
+        let left = rect.left() + PAD;
+        ui.painter()
+            .galley(pos2(left, top), label.clone(), palette.secondary);
+        ui.painter()
+            .galley(pos2(left, top + label.size().y + 4.0), number, palette.text);
+    }
+    let (_, response) = list_row(
+        ui,
+        &palette,
+        if shown.pinned {
+            Icon::PinOff
+        } else {
+            Icon::Pin
+        },
+        &if shown.pinned {
+            text("Unpin")
+        } else {
+            text("Pin")
+        },
+        Tone::Normal,
+        true,
+        None,
+        PIN_STOP,
+    );
+    if response.clicked() {
+        app.actions
+            .push(Action::SetPinned(id.to_owned(), !shown.pinned));
+    }
+    let (_, response) = list_row(
+        ui,
+        &palette,
+        Icon::Archive,
+        &if shown.archived {
+            text("Unarchive")
+        } else {
+            text("Archive")
+        },
+        Tone::Normal,
+        true,
+        None,
+        ARCHIVE_STOP,
+    );
+    if response.clicked() {
+        app.actions.extend([
+            Action::SetArchived(id.to_owned(), !shown.archived),
+            Action::CloseInfo,
+        ]);
+    }
+    let (_, response) = list_row(
+        ui,
+        &palette,
+        Icon::Download,
+        &text("Export chat"),
+        Tone::Normal,
+        !shown.locked && app.chat_export.is_none(),
+        None,
+        EXPORT_STOP,
+    );
+    if response.clicked() {
+        app.actions.push(Action::ShowDialog(Dialog::ExportChat {
+            chat: id.to_owned(),
+            include_media: false,
+        }));
+    }
+}
+
+/// Clearing, blocking, deleting and leaving, in the danger tone.
+fn danger_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let id = shown.id.as_str();
+    let connected = app.is_connected();
+    let (_, response) = list_row(
+        ui,
+        &palette,
+        Icon::Eraser,
+        &crate::i18n::gettext(locale, "Clear chat"),
+        Tone::Danger,
+        connected,
+        None,
+        CLEAR_STOP,
+    );
+    if response.clicked() {
+        app.actions
+            .push(Action::ShowDialog(Dialog::ConfirmClearChat(id.to_owned())));
+    }
+    if let Some((label, enabled, action)) = super::blocking::row_parts(app, id, &shown.name) {
+        let (_, response) = list_row(
+            ui,
+            &palette,
+            Icon::Ban,
+            &label,
+            Tone::Danger,
+            enabled,
+            None,
+            BLOCK_STOP,
+        );
+        if response.clicked() {
+            app.actions.push(action);
+        }
+    }
+    let (_, response) = list_row(
+        ui,
+        &palette,
+        Icon::Trash,
+        &crate::i18n::gettext(locale, "Delete chat"),
+        Tone::Danger,
+        connected,
+        None,
+        DELETE_STOP,
+    );
+    if response.clicked() {
+        app.actions
+            .push(Action::ShowDialog(Dialog::ConfirmDeleteChat(id.to_owned())));
     }
     if shown.can_leave {
-        ui.add_space(8.0);
-        let leave_label = if shown.channel {
-            crate::i18n::gettext(app.locale, "Leave channel")
+        let label = if shown.channel {
+            crate::i18n::gettext(locale, "Leave channel")
         } else {
-            crate::i18n::gettext(app.locale, "Leave group")
+            crate::i18n::gettext(locale, "Leave group")
         };
-        ui.vertical_centered(|ui| {
-            if super::dialogs::danger_button(ui, app, leave_label.as_ref())
-                .tab_stop(Stop::InfoControl(LEAVE_STOP))
-                .clicked()
-            {
-                leave = true;
-            }
-        });
-    }
-    if leave {
-        app.actions
-            .push(Action::ShowDialog(Dialog::ConfirmLeaveGroup(id.to_owned())));
+        let (_, response) = list_row(
+            ui,
+            &palette,
+            Icon::LogOut,
+            &label,
+            Tone::Danger,
+            true,
+            None,
+            LEAVE_STOP,
+        );
+        if response.clicked() {
+            app.actions
+                .push(Action::ShowDialog(Dialog::ConfirmLeaveGroup(id.to_owned())));
+        }
     }
 }
 
@@ -888,81 +1275,49 @@ fn actions(app: &mut App, ui: &mut egui::Ui, shown: &Shown, mine: bool, editable
             vec![Action::CopyText(format!("+{phone}"))],
         ));
     }
-    if shown.has_chat {
-        buttons.push(if shown.muted {
-            (
-                Icon::Bell,
-                crate::i18n::gettext(locale, "Unmute").into_owned(),
-                vec![Action::SetMuted(id.to_owned(), None)],
-            )
-        } else {
-            (
-                Icon::BellOff,
-                crate::i18n::gettext(locale, "Mute").into_owned(),
-                vec![Action::SetMuted(id.to_owned(), Some(0))],
-            )
-        });
+    // The search covers the open chat, so only its own panel offers it.
+    if shown.has_chat && app.open_chat.as_deref() == Some(id) {
         buttons.push((
-            if shown.pinned {
-                Icon::PinOff
-            } else {
-                Icon::Pin
-            },
-            if shown.pinned {
-                crate::i18n::gettext(locale, "Unpin")
-            } else {
-                crate::i18n::gettext(locale, "Pin")
-            }
-            .into_owned(),
-            vec![Action::SetPinned(id.to_owned(), !shown.pinned)],
-        ));
-        buttons.push((
-            Icon::Archive,
-            if shown.archived {
-                crate::i18n::gettext(locale, "Unarchive")
-            } else {
-                crate::i18n::gettext(locale, "Archive")
-            }
-            .into_owned(),
-            vec![
-                Action::SetArchived(id.to_owned(), !shown.archived),
-                Action::CloseInfo,
-            ],
+            Icon::Search,
+            crate::i18n::gettext(locale, "Search").into_owned(),
+            vec![Action::OpenChatSearch],
         ));
     }
-    let spacing = ui.spacing().item_spacing.x;
+    // Each button is a round disc with its label under it, as many per row
+    // as fit, centered.
+    const CELL: f32 = 80.0;
+    const SPREAD: f32 = 16.0;
     let available = ui.available_width();
+    let per_row = (((available + SPREAD) / (CELL + SPREAD)).floor() as usize).max(1);
     let mut fired: Option<Vec<Action>> = None;
-    let mut start = 0;
-    while start < buttons.len() {
-        // Fit and center as many buttons as each row allows.
-        let mut end = start;
-        let mut total = 0.0;
-        while end < buttons.len() {
-            let width = theme::soft_button_width(ui, &buttons[end].1, true);
-            let grown = if end == start {
-                width
-            } else {
-                total + spacing + width
-            };
-            if end > start && grown > available {
-                break;
-            }
-            total = grown;
-            end += 1;
-        }
+    for (row, chunk) in buttons.chunks(per_row).enumerate() {
+        let total = chunk.len() as f32 * CELL + (chunk.len() as f32 - 1.0) * SPREAD;
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SPREAD;
             ui.add_space((available - total).max(0.0) / 2.0);
-            for (index, (icon, label, actions)) in buttons[start..end].iter().enumerate() {
-                if theme::soft_button(ui, &palette, Some(*icon), label, false)
-                    .tab_stop(Stop::InfoControl(ACTION_STOP + (start + index) as u8))
-                    .clicked()
+            for (index, (icon, label, actions)) in chunk.iter().enumerate() {
+                let short = match label.as_str() {
+                    text if text == crate::i18n::gettext(locale, "Add to contacts") => {
+                        crate::i18n::gettext(locale, "Add").into_owned()
+                    }
+                    other => other.to_owned(),
+                };
+                if disc_button(
+                    ui,
+                    &palette,
+                    *icon,
+                    &short,
+                    label,
+                    CELL,
+                    ACTION_STOP + (row * per_row + index) as u8,
+                )
+                .clicked()
                 {
                     fired = Some(actions.clone());
                 }
             }
         });
-        start = end;
+        ui.add_space(8.0);
     }
     if let Some(actions) = fired {
         app.actions.extend(actions);
@@ -1306,55 +1661,31 @@ fn media_row(app: &mut App, ui: &mut egui::Ui, chat: &str, overlay: bool) {
             media.truncated(),
         )
     });
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-    let response = response.tab_stop(Stop::InfoControl(MEDIA_ROW_STOP));
+    let title = media_title(app);
+    // A "+" says the lists were cut, so the count is a floor.
+    let count_text = count.map(|(count, cut)| {
+        if cut {
+            crate::i18n::gettext(app.locale, "{}+").replace("{}", &count.to_string())
+        } else {
+            count.to_string()
+        }
+    });
+    let (rect, response) = list_row(
+        ui,
+        &palette,
+        Icon::Image,
+        &title,
+        Tone::Normal,
+        true,
+        count_text.as_deref(),
+        MEDIA_ROW_STOP,
+    );
     if app.info_focus == Some(InfoFocus::MediaRow) {
         app.info_focus = None;
         response.request_focus();
     }
-    theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, 6.0);
-    let title = media_title(app);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
-    if ui.is_rect_visible(rect) {
-        if response.hovered() {
-            // The label sits on the panel's margin, in line with the members
-            // header and the pictures under it; the highlight reaches past.
-            ui.painter()
-                .rect_filled(rect.expand2(vec2(6.0, 0.0)), 6.0, palette.surface_hover);
-        }
-        ui.painter().text(
-            pos2(rect.left(), rect.center().y),
-            Align2::LEFT_CENTER,
-            &title,
-            theme::regular(13.5),
-            palette.secondary,
-        );
-        let chevron = Rect::from_center_size(
-            pos2(rect.right() - 15.0, rect.center().y),
-            Vec2::splat(18.0),
-        );
-        theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
-        if let Some((count, cut)) = count {
-            // A "+" says the lists were cut, so the count is a floor.
-            let count = if cut {
-                crate::i18n::gettext(app.locale, "{}+").replace("{}", &count.to_string())
-            } else {
-                count.to_string()
-            };
-            ui.painter().text(
-                pos2(chevron.left() - 2.0, rect.center().y),
-                Align2::RIGHT_CENTER,
-                count,
-                theme::regular(13.0),
-                palette.dim,
-            );
-        }
-    }
-    if response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
-    {
+    let _ = rect;
+    if response.clicked() {
         app.actions
             .push(Action::ShowInfo(InfoView::Media(MediaTab::Media)));
     }
@@ -1364,9 +1695,10 @@ fn media_row(app: &mut App, ui: &mut egui::Ui, chat: &str, overlay: bool) {
     if let Some(media) = shown
         && !media.media.is_empty()
     {
-        let cell = ((ui.available_width() - 2.0 * GAP) / 3.0).min(110.0);
+        let cell = ((ui.available_width() - 2.0 * PAD - 2.0 * STRIP_GAP) / 3.0).min(120.0);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
+            ui.spacing_mut().item_spacing.x = STRIP_GAP;
+            ui.add_space(PAD);
             for (index, message) in media.media.iter().take(3).enumerate() {
                 let (rect, response) = ui.allocate_exact_size(Vec2::splat(cell), Sense::click());
                 media_cell(
@@ -1663,7 +1995,7 @@ fn thumbnail(
     // is a plain surface rather than a stretched placeholder.
     let Ok(egui::load::TexturePoll::Ready { texture }) = image.load_for_size(ui.ctx(), rect.size())
     else {
-        ui.painter().rect_filled(rect, 6.0, palette.surface);
+        ui.painter().rect_filled(rect, 8.0, palette.surface);
         return true;
     };
     // Cover the square: the longer side is cropped at both ends.
@@ -1675,7 +2007,7 @@ fn thumbnail(
         let cut = (1.0 - width / height) / 2.0;
         Rect::from_min_max(pos2(0.0, cut), pos2(1.0, 1.0 - cut))
     };
-    image.uv(uv).corner_radius(6.0).paint_at(ui, rect);
+    image.uv(uv).corner_radius(8.0).paint_at(ui, rect);
     true
 }
 
