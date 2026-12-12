@@ -1685,18 +1685,53 @@ fn row_value(ui: &mut Ui, palette: &Palette, value: &str, icon: Option<Icon>, co
         ui.add_space(4.0);
     }
     if !value.is_empty() {
+        // `value_below` already moved a value that does not fit whole under
+        // the title, so the one shown here may take the whole slot.
         let text = line(
             ui,
             value,
             theme::regular(14.0),
             color,
-            (ui.available_width() * 0.5).clamp(60.0, 240.0),
+            ui.available_width().clamp(60.0, 240.0),
             1,
         );
         let (rect, _) = ui.allocate_exact_size(text.size(), Sense::hover());
         if ui.is_rect_visible(rect) {
             text.paint(ui, rect.min, color);
         }
+    }
+}
+
+/// Whether a row's `value` (with its 18 px icon) cannot be shown whole in
+/// the slot `settings_row` leaves beside the text. Such a value goes under
+/// the title instead, so a narrow window never cuts it to a few letters.
+fn value_below(ui: &Ui, lead: Option<Icon>, value: &str) -> bool {
+    if value.is_empty() {
+        return false;
+    }
+    let text_left = if lead.is_some() {
+        ROW_TEXT_INSET
+    } else {
+        theme::GROUP_PAD_X
+    };
+    let slot = ui.available_width()
+        - theme::GROUP_PAD_X
+        - (text_left + ROW_MIN_TEXT + SETTING_CONTROL_GAP);
+    let width = ui
+        .painter()
+        .layout_no_wrap(value.to_owned(), theme::regular(14.0), Color32::WHITE)
+        .size()
+        .x;
+    width + 4.0 + 18.0 > slot.min(240.0 + 4.0 + 18.0)
+}
+
+/// The description a row shows when its value moved under the title: the
+/// value first, then the row's own description.
+fn with_value(value: &str, description: &str) -> String {
+    if description.is_empty() {
+        value.to_owned()
+    } else {
+        format!("{value}\n{description}")
     }
 }
 
@@ -1721,24 +1756,22 @@ pub fn choice_row(
     extra: impl FnOnce(&mut Ui),
 ) -> Option<usize> {
     let mut picked = None;
-    let row = settings_row(
-        ui,
-        palette,
-        place,
-        label,
-        description,
-        lead,
-        true,
-        |ui, _| {
-            let color = if ui.is_enabled() {
-                palette.secondary
-            } else {
-                palette.dim
-            };
-            row_value(ui, palette, selected, Some(Icon::ChevronDown), color);
-            extra(ui);
-        },
-    );
+    let below = value_below(ui, lead, selected);
+    let shown = if below {
+        with_value(selected, description)
+    } else {
+        description.to_owned()
+    };
+    let row = settings_row(ui, palette, place, label, &shown, lead, true, |ui, _| {
+        let color = if ui.is_enabled() {
+            palette.secondary
+        } else {
+            palette.dim
+        };
+        let value = if below { "" } else { selected };
+        row_value(ui, palette, value, Some(Icon::ChevronDown), color);
+        extra(ui);
+    });
     row.widget_info(|| {
         let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), label);
         info.current_text_value = Some(selected.to_owned());
@@ -1792,20 +1825,18 @@ pub fn nav_row(
     } else {
         *palette
     };
-    settings_row(
-        ui,
-        &shown,
-        place,
-        label,
-        description,
-        lead,
-        true,
-        |ui, _| {
-            if !danger {
-                row_value(ui, palette, value, icon, palette.secondary);
-            }
-        },
-    )
+    let below = !danger && value_below(ui, lead, value);
+    let detail = if below {
+        with_value(value, description)
+    } else {
+        description.to_owned()
+    };
+    settings_row(ui, &shown, place, label, &detail, lead, true, |ui, _| {
+        if !danger {
+            let value = if below { "" } else { value };
+            row_value(ui, palette, value, icon, palette.secondary);
+        }
+    })
     .clicked()
 }
 

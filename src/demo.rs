@@ -3007,9 +3007,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 use crate::ui::settings_list::Category;
                 app.page = Page::Settings;
                 let name = &choice["settings-category=".len()..];
-                app.settings_category = Category::ALL
+                let category = Category::ALL
                     .into_iter()
                     .find(|category| format!("{category:?}").eq_ignore_ascii_case(name));
+                // As a click on its row does, the shortcuts' category opens
+                // its dialog and leaves the pane as it was.
+                if category == Some(Category::Shortcuts) {
+                    app.dialog = Some(Dialog::Shortcuts);
+                } else {
+                    app.settings_category = category;
+                }
             }
             "settings-app-lock" => {
                 use crate::ui::settings_list::Category;

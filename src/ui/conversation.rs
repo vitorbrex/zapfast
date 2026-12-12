@@ -323,7 +323,65 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
     let card_height =
         (45.0 + SLOT + 44.0 + title.size().y + 4.0 + body.size().y + 24.0 + 32.0 + 24.0)
             .max(CARD_HEIGHT);
-    let tiles_height = super::widgets::ACTION_TILE_PILL.y + 8.0 + 16.0;
+    let tiles = [
+        (
+            Icon::SquarePen,
+            "New chat",
+            Action::ShowDialog(Dialog::NewChat),
+        ),
+        (
+            Icon::UserPlus,
+            "New contact",
+            Action::ShowDialog(Dialog::NewContact),
+        ),
+        (Icon::Users, "New group", Action::StartNewGroup),
+        (Icon::PhonePlus, "New call", Action::ShowNewCall(true)),
+    ];
+    // Each tile is as wide as its label (at least the pill), 32 px apart.
+    // A pane too narrow for that closes the gaps first, then gives each
+    // tile an equal share, its label wrapping, so no tile leaves the pane.
+    let labels: Vec<f32> = tiles
+        .iter()
+        .map(|(_, label, _)| {
+            let label = crate::i18n::gettext(app.locale, label);
+            painter
+                .layout_no_wrap(label.into_owned(), theme::regular(12.0), palette.text)
+                .size()
+                .x
+                .max(super::widgets::ACTION_TILE_PILL.x)
+        })
+        .collect();
+    let room = (area.width() - 2.0 * 16.0).max(1.0);
+    let natural: f32 = labels.iter().map(|width| width + TILE_GAP).sum();
+    let widths: Vec<f32> = if natural <= room {
+        labels.iter().map(|width| width + TILE_GAP).collect()
+    } else {
+        let count = labels.len() as f32;
+        let gap = ((room - labels.iter().sum::<f32>()) / count).clamp(8.0, TILE_GAP);
+        let tight: f32 = labels.iter().map(|width| width + gap).sum();
+        if tight <= room {
+            labels.iter().map(|width| width + gap).collect()
+        } else {
+            vec![room / count; labels.len()]
+        }
+    };
+    let label_height = tiles
+        .iter()
+        .zip(&widths)
+        .map(|((_, label, _), width)| {
+            let label = crate::i18n::gettext(app.locale, label);
+            painter
+                .layout(
+                    label.into_owned(),
+                    theme::regular(12.0),
+                    palette.text,
+                    *width,
+                )
+                .size()
+                .y
+        })
+        .fold(16.0, f32::max);
+    let tiles_height = super::widgets::ACTION_TILE_PILL.y + 8.0 + label_height;
     let block = card_height + 32.0 + tiles_height;
     // Measured on the reference: the block sits 32 px above the centre.
     let top = (area.center().y - block / 2.0 - 32.0).max(area.top() + 24.0);
@@ -384,35 +442,12 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
     if response.clicked() {
         app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
     }
-    let tiles = [
-        (
-            Icon::SquarePen,
-            "New chat",
-            Action::ShowDialog(Dialog::NewChat),
-        ),
-        (
-            Icon::UserPlus,
-            "New contact",
-            Action::ShowDialog(Dialog::NewContact),
-        ),
-        (Icon::Users, "New group", Action::StartNewGroup),
-        (Icon::PhonePlus, "New call", Action::ShowNewCall(true)),
-    ];
-    // Each tile is as wide as its label (at least the pill), 32 px apart.
-    let widths: Vec<f32> = tiles
-        .iter()
-        .map(|(_, label, _)| {
-            let label = crate::i18n::gettext(app.locale, label);
-            let width = painter
-                .layout_no_wrap(label.into_owned(), theme::regular(12.0), palette.text)
-                .size()
-                .x;
-            width.max(super::widgets::ACTION_TILE_PILL.x) + TILE_GAP
-        })
-        .collect();
     let total: f32 = widths.iter().sum();
     let row = Rect::from_min_size(
-        pos2(area.center().x - total / 2.0, card.bottom() + 32.0),
+        pos2(
+            (area.center().x - total / 2.0).max(area.left()),
+            card.bottom() + 32.0,
+        ),
         vec2(total, tiles_height),
     );
     let mut child = ui.new_child(
@@ -429,7 +464,9 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     // The encryption note, 45 px above the pane's foot.
-    let note = painter.layout_no_wrap(
+    // A pane narrower than the note wraps it, centred, beside the lock.
+    let lock = 14.0;
+    let mut job = egui::text::LayoutJob::simple(
         crate::i18n::gettext(
             app.locale,
             "Your personal messages are end-to-end encrypted.",
@@ -437,10 +474,14 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
         .into_owned(),
         theme::regular(14.0),
         palette.secondary,
+        (area.width() - 2.0 * 16.0 - lock - 6.0).max(1.0),
     );
+    job.halign = Align::Center;
+    let note = painter.layout_job(job);
     let note_top = area.bottom() - 45.0 - note.size().y;
     if note_top > row.bottom() + 24.0 {
-        let lock = 14.0;
+        // A centred galley's rows sit around its origin: shift by its left.
+        let shift = note.rect.left();
         let left = area.center().x - (lock + 6.0 + note.size().x) / 2.0;
         theme::paint_icon(
             ui,
@@ -452,7 +493,11 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
             lock,
             palette.secondary,
         );
-        painter.galley(pos2(left + lock + 6.0, note_top), note, palette.secondary);
+        painter.galley(
+            pos2(left + lock + 6.0 - shift, note_top),
+            note,
+            palette.secondary,
+        );
     }
 }
 
