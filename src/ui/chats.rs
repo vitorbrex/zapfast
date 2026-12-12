@@ -2278,9 +2278,9 @@ fn paint_row_head(
     }
     if muted {
         let icon_rect =
-            Rect::from_center_size(pos2(badge_right - 8.0, line_y + 8.0), Vec2::splat(15.0));
-        Icon::VolumeX
-            .image(palette.deemphasized(), 15.0)
+            Rect::from_center_size(pos2(badge_right - 8.0, line_y + 8.0), Vec2::splat(16.0));
+        Icon::BellOff
+            .image(palette.deemphasized(), 16.0)
             .paint_at(ui, icon_rect);
         badge_right -= 20.0;
     }
