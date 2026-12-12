@@ -3527,6 +3527,27 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     _ => {}
                 }
             }
+            "group-info-long" | "group-info-media" | "group-info-search" => {
+                // The group of `group-info`, with a long description and its
+                // notifications muted; its media view; and the member search.
+                let group = SAMPLES[1].id;
+                app.open_chat = Some(group.to_owned());
+                if let Some(chat) = app.chats.iter_mut().find(|chat| chat.id == group) {
+                    chat.muted_until = Some(0);
+                    chat.group_description = Some(
+                        "Meetup for Rust developers in Berlin. We share talks, jobs and code reviews, and meet on the first Thursday of each month at a different office. Be kind, keep it on topic and read the pinned rules before posting.".to_owned(),
+                    );
+                }
+                let view = if part == "group-info-media" {
+                    InfoView::Media(MediaTab::Media)
+                } else {
+                    InfoView::Overview
+                };
+                info_sample(app, group, view);
+                if part == "group-info-search" {
+                    app.open_member_search = Some(String::new());
+                }
+            }
             "group-info"
             | "group-info-rename"
             | "group-info-locked"
@@ -10790,6 +10811,9 @@ mod tests {
             "failed",
             "info",
             "info-media",
+            "group-info-long",
+            "group-info-media",
+            "group-info-search",
             "info-docs",
             "info-links",
             "info-saved",
@@ -12911,8 +12935,17 @@ mod tests {
                     ),
                 ));
             }
+            // The member rows are laid out only in view: scroll to them first.
+            app.open_member_search = Some(String::new());
             render(&mut app, &ctx);
             let drawn = |id| ctx.data(|data| data.get_temp::<egui::Rect>(id)).is_some();
+            // The scroll animates, so give it frames to arrive.
+            for _ in 0..40 {
+                if drawn(member_menu_id(JONAS)) {
+                    break;
+                }
+                render(&mut app, &ctx);
+            }
             assert_eq!(
                 drawn(permissions_row_id()),
                 permissions,

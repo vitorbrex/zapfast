@@ -32,6 +32,14 @@ const PHOTO_STOP: u8 = 0;
 const PENCIL_STOP: u8 = 1;
 const NAME_CHECK_STOP: u8 = 2;
 const ACTION_STOP: u8 = 3;
+/// Height of a collapsed group description: two lines.
+const DESCRIPTION_CLOSED: f32 = 33.0;
+/// The smallest comfortable target of a text button.
+const MIN_TARGET: f32 = 28.0;
+/// Height of a letter heading in the member search.
+const LETTER_ROW: f32 = 32.0;
+/// Height of the pinned footer of the media view.
+const MEDIA_FOOTER: f32 = 64.0;
 /// The list rows after the media row, in reading order.
 const STARRED_STOP: u8 = 15;
 const MUTE_STOP: u8 = 16;
@@ -424,6 +432,8 @@ enum Tone {
     Normal,
     /// Red text and icon: clearing, blocking, deleting, leaving.
     Danger,
+    /// Not a control, but read as normal text: it only tells something.
+    Plain,
 }
 
 /// One list row: an icon in a fixed column, the label, and an optional text
@@ -440,8 +450,34 @@ fn list_row(
     trailing: Option<&str>,
     stop: u8,
 ) -> (Rect, egui::Response) {
+    list_row_with(
+        ui, palette, icon, label, None, tone, enabled, trailing, stop,
+    )
+}
+
+/// A list row with a second, smaller line under its label (a state, or what
+/// the row means).
+#[allow(clippy::too_many_arguments)]
+fn list_row_with(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    icon: Icon,
+    label: &str,
+    subtitle: Option<&str>,
+    tone: Tone,
+    enabled: bool,
+    trailing: Option<&str>,
+    stop: u8,
+) -> (Rect, egui::Response) {
+    // A subtitle that wraps to two lines needs more than the standard row.
+    let height = subtitle.map_or(LIST_ROW, |text| {
+        let width = (ui.available_width() - LIST_ICON - PAD * 3.0 - trailing.map_or(0.0, |_| 80.0))
+            .max(20.0);
+        let second = widgets::line(ui, text, theme::regular(13.0), palette.secondary, width, 2);
+        LIST_ROW.max(second.size().y + 19.0 + 2.0 + 16.0)
+    });
     let (rect, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), LIST_ROW),
+        vec2(ui.available_width(), height),
         if enabled {
             Sense::click()
         } else {
@@ -457,7 +493,7 @@ fn list_row(
     theme::focus_outline(ui, response.id, rect, 0.0);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     paint_row(
-        ui, palette, rect, &response, icon, label, tone, enabled, trailing,
+        ui, palette, rect, &response, icon, label, subtitle, tone, enabled, trailing,
     );
     (
         rect,
@@ -477,6 +513,7 @@ fn paint_row(
     response: &egui::Response,
     icon: Icon,
     label: &str,
+    subtitle: Option<&str>,
     tone: Tone,
     enabled: bool,
     trailing: Option<&str>,
@@ -488,6 +525,7 @@ fn paint_row(
         ui.painter().rect_filled(rect, 0.0, palette.surface_hover);
     }
     let (ink, icon_ink) = match (tone, enabled) {
+        (Tone::Plain, _) => (palette.text, palette.secondary),
         (_, false) => (palette.dim, palette.dim),
         (Tone::Danger, true) => (palette.danger, palette.danger),
         (Tone::Normal, true) => (palette.text, palette.secondary),
@@ -518,10 +556,32 @@ fn paint_row(
         (right - left).max(20.0),
         1,
     );
-    line.paint(ui, pos2(left, rect.center().y - line.size().y / 2.0), ink);
+    let second = subtitle.map(|text| {
+        widgets::line(
+            ui,
+            text,
+            theme::regular(13.0),
+            palette.secondary,
+            (right - left).max(20.0),
+            2,
+        )
+    });
+    let gap = 2.0;
+    let block = line.size().y + second.as_ref().map_or(0.0, |s| gap + s.size().y);
+    let top = rect.center().y - block / 2.0;
+    line.paint(ui, pos2(left, top), ink);
+    if let Some(second) = second {
+        let ink = if enabled {
+            palette.secondary
+        } else {
+            palette.dim
+        };
+        second.paint(ui, pos2(left, top + line.size().y + gap), ink);
+    }
 }
 
 /// A round action button with its label under it.
+#[allow(clippy::too_many_arguments)]
 fn disc_button(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
@@ -530,9 +590,16 @@ fn disc_button(
     full: &str,
     width: f32,
     stop: u8,
+    enabled: bool,
 ) -> egui::Response {
     let font = theme::regular(13.0);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, DISC + 8.0 + 16.0), Sense::click());
+    let ink = if enabled { palette.text } else { palette.dim };
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, DISC + 8.0 + 16.0), sense);
     let response = response.tab_stop(Stop::InfoControl(stop));
     let disc = Rect::from_center_size(
         pos2(rect.center().x, rect.top() + DISC / 2.0),
@@ -540,9 +607,11 @@ fn disc_button(
     );
     theme::reveal_focus(&response);
     theme::focus_outline(ui, response.id, disc, DISC / 2.0);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, full));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, full));
     if ui.is_rect_visible(rect) {
-        let fill = if response.is_pointer_button_down_on() {
+        let fill = if !enabled {
+            palette.surface
+        } else if response.is_pointer_button_down_on() {
             palette.surface_active
         } else if response.hovered() {
             palette
@@ -552,15 +621,19 @@ fn disc_button(
             palette.surface
         };
         ui.painter().circle_filled(disc.center(), DISC / 2.0, fill);
-        theme::paint_icon(ui, icon, disc, DISC_ICON, palette.text);
-        let line = widgets::line(ui, shown, font, palette.text, width, 1);
+        theme::paint_icon(ui, icon, disc, DISC_ICON, ink);
+        let line = widgets::line(ui, shown, font, ink, width, 1);
         line.paint(
             ui,
             pos2(rect.center().x - line.size().x / 2.0, disc.bottom() + 8.0),
-            palette.text,
+            ink,
         );
     }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
 }
 
 /// Opens a profile picture in the image viewer. It belongs to no message, so
@@ -581,7 +654,6 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     let id = shown.id.as_str();
     let name = shown.name.as_str();
     // The photo takes the panel's width, up to a portrait size.
-    let window = ui.ctx().content_rect().height();
     let photo = 120.0;
     let picture = app.avatar_full(id).or_else(|| app.avatar(id));
     let mine = app.me.as_deref() == Some(id);
@@ -795,15 +867,6 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                 theme::text(ui, status, theme::regular(12.5), palette.dim);
             }
         }
-        if let Some(until) = shown.muted_until {
-            let muted = if until == 0 {
-                crate::i18n::gettext(locale, "Muted").into_owned()
-            } else {
-                crate::i18n::gettext(locale, "Muted until {}")
-                    .replace("{}", &crate::util::chat_stamp(locale, until))
-            };
-            theme::text(ui, muted, theme::regular(12.5), palette.secondary);
-        }
         // Keep a known timer visible even when the group's permissions make
         // it read-only. An editable chat with no known timer still offers the
         // choice without guessing "Off". Record the marker every frame so a
@@ -973,17 +1036,59 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                 }
             });
             ui.add_space(4.0);
-            // A long description scrolls in place, so the media and the members
-            // stay close under it.
-            egui::ScrollArea::vertical()
+            // A long description shows two lines and a "Read more"; opened, it
+            // scrolls in place, so the media and the members stay close.
+            let long = description.chars().count() > 110 || description.lines().count() > 2;
+            let open_id = egui::Id::unique(("description-open", id));
+            let open = !long
+                || ui
+                    .data(|data| data.get_temp::<bool>(open_id))
+                    .unwrap_or(false);
+            let mut area = egui::ScrollArea::vertical()
                 .id_salt("group-description")
-                .max_height(120.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    if let Some(url) = linked_text(ui, &palette, description, 13.5) {
-                        app.actions.push(Action::OpenUrl(url));
-                    }
+                .auto_shrink([false, true]);
+            area = if open {
+                area.max_height(120.0)
+            } else {
+                area.max_height(DESCRIPTION_CLOSED)
+                    .min_scrolled_height(DESCRIPTION_CLOSED)
+                    .scroll_source(egui::scroll_area::ScrollSource::NONE)
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            };
+            area.show(ui, |ui| {
+                if let Some(url) = linked_text(ui, &palette, description, 13.5) {
+                    app.actions.push(Action::OpenUrl(url));
+                }
+            });
+            if long && !open {
+                let label = crate::i18n::gettext(app.locale, "Read more");
+                let text = theme::semibold(13.5);
+                let (rect, response) = ui.allocate_exact_size(
+                    vec2(
+                        widgets::line(ui, &label, text.clone(), palette.link, 240.0, 1)
+                            .size()
+                            .x
+                            .max(MIN_TARGET),
+                        MIN_TARGET,
+                    ),
+                    Sense::click(),
+                );
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_ref())
                 });
+                let line = widgets::line(ui, &label, text, palette.link, rect.width(), 1);
+                line.paint(
+                    ui,
+                    pos2(rect.left(), rect.center().y - line.size().y / 2.0),
+                    palette.link,
+                );
+                if response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    ui.data_mut(|data| data.insert_temp(open_id, true));
+                }
+            }
         }
     });
     // A locked chat's media stays in the locked folder: the section is not
@@ -1025,7 +1130,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     }
     if shown.group && shown.members > 0 {
         divider(ui, &palette);
-        padded(ui, |ui| members(app, ui, shown, window, photo));
+        padded(ui, |ui| members(app, ui, shown));
     }
     if shown.has_chat {
         divider(ui, &palette);
@@ -1040,6 +1145,13 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     let locale = app.locale;
     let id = shown.id.as_str();
     let text = |msgid: &'static str| crate::i18n::gettext(locale, msgid).into_owned();
+    let mute_state = shown.muted_until.map(|until| {
+        if until == 0 {
+            text("Muted")
+        } else {
+            text("Muted until {}").replace("{}", &crate::util::chat_stamp(locale, until))
+        }
+    });
     // Starred messages open the starred list beside the chats.
     let (_, response) = list_row(
         ui,
@@ -1057,7 +1169,7 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             app.actions.push(Action::CloseInfo);
         }
     }
-    let (rect, response) = list_row(
+    let (rect, response) = list_row_with(
         ui,
         &palette,
         if shown.muted {
@@ -1066,6 +1178,7 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             Icon::BellOff
         },
         &text("Mute notifications"),
+        mute_state.as_deref(),
         Tone::Normal,
         true,
         None,
@@ -1090,6 +1203,20 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             id.to_owned(),
             if shown.muted { None } else { Some(0) },
         ));
+    }
+    if shown.group {
+        // What protects the messages: told, not a control.
+        list_row_with(
+            ui,
+            &palette,
+            Icon::Lock,
+            &text("Encryption"),
+            Some(&text("Messages are protected with end-to-end encryption.")),
+            Tone::Plain,
+            false,
+            None,
+            0,
+        );
     }
     divider(ui, &palette);
     if let Some(phone) = &shown.phone {
@@ -1252,6 +1379,8 @@ enum Control {
     Add,
     Rename,
     Search,
+    /// Adds people to a group; dimmed when the member may not.
+    AddMembers,
 }
 
 /// What decides which controls the panel offers.
@@ -1285,6 +1414,9 @@ fn contact_actions(context: &ActionContext) -> Vec<Control> {
         }
     }
     if context.own_conversation {
+        if context.group {
+            controls.push(Control::AddMembers);
+        }
         controls.push(Control::Search);
     }
     if context.editable {
@@ -1320,7 +1452,9 @@ fn actions(app: &mut App, ui: &mut egui::Ui, shown: &Shown, mine: bool, editable
         callable,
     });
     let mut buttons: Vec<(Icon, String, Vec<Action>)> = Vec::new();
+    let mut enabled: Vec<bool> = Vec::new();
     for control in controls {
+        enabled.push(control != Control::AddMembers || shown.can_add);
         buttons.push(match control {
             Control::Message => (
                 Icon::MessageCircle,
@@ -1362,6 +1496,11 @@ fn actions(app: &mut App, ui: &mut egui::Ui, shown: &Shown, mine: bool, editable
                 Icon::Search,
                 crate::i18n::gettext(locale, "Search").into_owned(),
                 vec![Action::OpenChatSearch],
+            ),
+            Control::AddMembers => (
+                Icon::UserPlus,
+                crate::i18n::gettext(locale, "Add").into_owned(),
+                vec![Action::ShowDialog(Dialog::AddGroupMembers(id.to_owned()))],
             ),
         });
     }
@@ -1421,6 +1560,7 @@ fn actions(app: &mut App, ui: &mut egui::Ui, shown: &Shown, mine: bool, editable
                     label,
                     cells[index],
                     ACTION_STOP + index as u8,
+                    enabled[index],
                 )
                 .clicked()
                 {
@@ -1437,7 +1577,7 @@ fn actions(app: &mut App, ui: &mut egui::Ui, shown: &Shown, mine: bool, editable
 
 /// The group's members, each opening their own panel. They are sorted once
 /// per change of the chat list or the contacts, not every frame.
-fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown, window: f32, photo: f32) {
+fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
     let palette = app.palette;
     let id = shown.id.as_str();
     if app.info_members.as_ref().is_none_or(|(chat, _)| chat != id) {
@@ -1456,6 +1596,12 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown, window: f32, photo: 
     // The search opens from the magnifier at the heading's end.
     let search_id = egui::Id::unique(("member-search", id));
     let mut search: Option<String> = ui.data(|data| data.get_temp(search_id));
+    #[cfg(any(test, feature = "demo"))]
+    if let Some(query) = app.open_member_search.take() {
+        search = Some(query);
+        // Brings the heading to the top of the panel for the capture.
+        ui.scroll_to_cursor(Some(egui::Align::TOP));
+    }
     ui.horizontal(|ui| {
         theme::text(ui, heading, theme::semibold(15.0), palette.text);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1524,188 +1670,245 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown, window: f32, photo: 
     let ours: Vec<&str> = ours.iter().map(String::as_str).collect();
     let locale = app.locale;
     let mut chosen: Option<(String, crate::group_admin::MemberChange)> = None;
-    // Limit the visible rows because groups can have thousands of members.
+    // Groups can have thousands of members, so only the rows in view are laid
+    // out; the list takes its full height and scrolls with the panel.
     let row_height = 64.0;
-    let rows = ((window - photo - 300.0) / row_height)
-        .floor()
-        .clamp(2.0, 6.0);
     let mut open = None;
     let mut copy = None;
     // `show_rows` reads the spacing from outside its closure.
     ui.spacing_mut().item_spacing.y = 0.0;
-    egui::ScrollArea::vertical()
-        .id_salt(("members", id))
-        .max_height(row_height * rows)
-        .auto_shrink([false, true])
-        .show_rows(ui, row_height, members.len(), |ui, range| {
-            for (member, name) in &members[range] {
-                let (rect, response) = ui.allocate_exact_size(
-                    egui::vec2(ui.available_width(), row_height),
-                    egui::Sense::click(),
-                );
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-                let admin = roles.is_admin(member);
-                let changes = roles.changes(member, &ours);
-                let ours_row = ours.contains(&member.as_str());
-                // A member's number, as the person's own panel shows it.
-                let number = member
-                    .strip_suffix("@s.whatsapp.net")
-                    .map(crate::util::phone)
-                    .filter(|number| !number.is_empty());
-                let copyable = number.clone().filter(|_| !ours_row);
-                // The menu's button sits at the row's end, over the row.
-                let more = (!changes.is_empty() || copyable.is_some()).then(|| {
-                    let spot = Rect::from_center_size(
-                        pos2(rect.right() - 14.0, rect.center().y),
-                        Vec2::splat(24.0),
-                    );
-                    let more = ui
-                        .interact(
-                            spot,
-                            ui.scope_id().with(("member-menu", member)),
-                            Sense::click(),
-                        )
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    let label =
-                        crate::i18n::gettext(locale, "Options for {name}").replace("{name}", name);
-                    more.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, &label)
-                    });
-                    #[cfg(any(test, feature = "demo"))]
-                    {
-                        ui.ctx()
-                            .data_mut(|data| data.insert_temp(member_menu_id(member), spot));
-                        if app.open_member_menu.as_deref() == Some(member.as_str()) {
-                            egui::Popup::open_id(ui.ctx(), more.id.with("popup"));
-                        }
-                    }
-                    more
-                });
-                if ui.is_rect_visible(rect) {
-                    if response.hovered() {
-                        ui.painter().rect_filled(rect, 6.0, palette.surface_hover);
-                    }
-                    let picture = app.avatar(member);
-                    let avatar = egui::Rect::from_center_size(
-                        egui::pos2(rect.left() + 24.0, rect.center().y),
-                        egui::Vec2::splat(widgets::avatar_size::LG),
-                    );
-                    widgets::paint_avatar(
-                        ui,
-                        &palette,
-                        avatar,
-                        name.trim_start_matches('~'),
-                        member,
-                        picture.as_deref(),
-                    );
-                    // The end of the row: the admin tag and the menu button.
-                    let mut end = rect.right() - 4.0;
-                    if let Some(more) = &more {
-                        let color = if more.hovered() {
-                            palette.text
-                        } else {
-                            palette.secondary
-                        };
-                        if more.hovered() {
-                            ui.painter().circle_filled(
-                                more.rect.center(),
-                                12.0,
-                                palette.surface_active,
-                            );
-                        }
-                        theme::paint_icon(ui, Icon::Ellipsis, more.rect, 16.0, color);
-                        end = more.rect.left() - 4.0;
-                    }
-                    if admin {
-                        let tag = widgets::line(
-                            ui,
-                            &crate::i18n::gettext(locale, "Group admin"),
-                            theme::regular(11.5),
-                            palette.accent,
-                            90.0,
-                            1,
-                        );
-                        let pill = Rect::from_min_size(
-                            pos2(
-                                end - tag.size().x - 12.0,
-                                rect.center().y - tag.size().y / 2.0 - 2.0,
-                            ),
-                            tag.size() + vec2(12.0, 4.0),
-                        );
-                        ui.painter()
-                            .rect_filled(pill, 6.0, palette.accent.gamma_multiply(0.14));
-                        tag.paint(ui, pill.min + vec2(6.0, 2.0), palette.accent);
-                        end = pill.left() - 6.0;
-                    }
-                    // Our own row reads "You"; the others show their number
-                    // under the name.
-                    let title = if ours_row {
-                        crate::i18n::gettext(locale, "You").into_owned()
-                    } else {
-                        name.clone()
-                    };
-                    let width = (end - rect.left() - 64.0).max(20.0);
-                    let line =
-                        widgets::line(ui, &title, theme::regular(15.0), palette.text, width, 1);
-                    let sub = if ours_row {
-                        None
-                    } else {
-                        number
-                            .as_ref()
-                            .filter(|number| *number != name)
-                            .map(|number| {
-                                widgets::line(
-                                    ui,
-                                    number,
-                                    theme::regular(13.0),
-                                    palette.secondary,
-                                    width,
-                                    1,
-                                )
-                            })
-                    };
-                    let block = line.size().y + sub.as_ref().map_or(0.0, |sub| sub.size().y + 2.0);
-                    let top = rect.center().y - block / 2.0;
-                    line.paint(ui, egui::pos2(rect.left() + 64.0, top), palette.text);
-                    if let Some(sub) = sub {
-                        sub.paint(
-                            ui,
-                            egui::pos2(rect.left() + 64.0, top + line.size().y + 2.0),
-                            palette.secondary,
-                        );
-                    }
-                }
-                // The menu opens from its button or a right-click on the row.
-                if let Some(more) = &more {
-                    let copied = std::cell::Cell::new(false);
-                    let can_copy = copyable.is_some();
-                    let pick = |ui: &mut fastframe_ui::MenuUi<'_>| {
-                        member_menu(ui, locale, &changes, can_copy, &copied)
-                    };
-                    let from_button = fastframe_ui::Menu::new()
-                        .id(more.id.with("popup"))
-                        .show(more, pick)
-                        .flatten();
-                    let from_row = fastframe_ui::Menu::new()
-                        .show_context(&response, pick)
-                        .flatten();
-                    if let Some(change) = from_button.or(from_row) {
-                        chosen = Some((member.clone(), change));
-                    }
-                    if copied.get()
-                        && let Some(digits) = member.strip_suffix("@s.whatsapp.net")
-                    {
-                        copy = Some(format!("+{digits}"));
-                    }
-                }
-                if response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    open = Some(member.clone());
+    {
+        let origin = ui.cursor().top();
+        let clip = ui.clip_rect();
+        let viewport = Rect::from_min_max(
+            pos2(0.0, clip.top() - origin),
+            pos2(1.0, clip.bottom() - origin),
+        );
+        // Under a search the members sit under their first letter; the rows
+        // and the headings have two heights, so the offsets are summed and
+        // only what is in view is laid out.
+        let grouped = search.is_some();
+        let mut items: Vec<(f32, Option<char>, usize)> = Vec::new();
+        let mut top = 0.0;
+        let mut letter = None;
+        for (index, (_, name)) in members.iter().enumerate() {
+            if grouped {
+                let first = name
+                    .trim_start_matches('~')
+                    .chars()
+                    .next()
+                    .filter(|c| c.is_alphabetic())
+                    .map_or('#', |c| c.to_uppercase().next().unwrap_or(c));
+                if letter != Some(first) {
+                    letter = Some(first);
+                    items.push((top, Some(first), index));
+                    top += LETTER_ROW;
                 }
             }
-        });
+            items.push((top, None, index));
+            top += row_height;
+        }
+        let height_of = |item: &(f32, Option<char>, usize)| {
+            if item.1.is_some() {
+                LETTER_ROW
+            } else {
+                row_height
+            }
+        };
+        let first = items.partition_point(|item| item.0 + height_of(item) < viewport.top());
+        let mut painted_to = items.get(first).map_or(top, |item| item.0);
+        ui.add_space(painted_to);
+        for item in items[first..]
+            .iter()
+            .take_while(|item| item.0 <= viewport.bottom())
+        {
+            painted_to = item.0 + height_of(item);
+            if let Some(letter) = item.1 {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), LETTER_ROW),
+                    egui::Sense::hover(),
+                );
+                let line = widgets::line(
+                    ui,
+                    &letter.to_string(),
+                    theme::semibold(13.0),
+                    palette.link,
+                    40.0,
+                    1,
+                );
+                line.paint(
+                    ui,
+                    pos2(rect.left() + PAD, rect.center().y - line.size().y / 2.0),
+                    palette.link,
+                );
+                continue;
+            }
+            let (member, name) = &members[item.2];
+            let (rect, response) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), row_height),
+                egui::Sense::click(),
+            );
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            let admin = roles.is_admin(member);
+            let changes = roles.changes(member, &ours);
+            let ours_row = ours.contains(&member.as_str());
+            // A member's number, as the person's own panel shows it.
+            let number = member
+                .strip_suffix("@s.whatsapp.net")
+                .map(crate::util::phone)
+                .filter(|number| !number.is_empty());
+            let copyable = number.clone().filter(|_| !ours_row);
+            // The menu's button sits at the row's end, over the row.
+            let more = (!changes.is_empty() || copyable.is_some()).then(|| {
+                let spot = Rect::from_center_size(
+                    pos2(rect.right() - 14.0, rect.center().y),
+                    Vec2::splat(24.0),
+                );
+                let more = ui
+                    .interact(
+                        spot,
+                        ui.scope_id().with(("member-menu", member)),
+                        Sense::click(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                let label =
+                    crate::i18n::gettext(locale, "Options for {name}").replace("{name}", name);
+                more.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                #[cfg(any(test, feature = "demo"))]
+                {
+                    ui.ctx()
+                        .data_mut(|data| data.insert_temp(member_menu_id(member), spot));
+                    if app.open_member_menu.as_deref() == Some(member.as_str()) {
+                        egui::Popup::open_id(ui.ctx(), more.id.with("popup"));
+                    }
+                }
+                more
+            });
+            if ui.is_rect_visible(rect) {
+                if response.hovered() {
+                    ui.painter().rect_filled(rect, 6.0, palette.surface_hover);
+                }
+                let picture = app.avatar(member);
+                let avatar = egui::Rect::from_center_size(
+                    egui::pos2(rect.left() + 24.0, rect.center().y),
+                    egui::Vec2::splat(widgets::avatar_size::LG),
+                );
+                widgets::paint_avatar(
+                    ui,
+                    &palette,
+                    avatar,
+                    name.trim_start_matches('~'),
+                    member,
+                    picture.as_deref(),
+                );
+                // The end of the row: the admin tag and the menu button.
+                let mut end = rect.right() - 4.0;
+                if let Some(more) = &more {
+                    let color = if more.hovered() {
+                        palette.text
+                    } else {
+                        palette.secondary
+                    };
+                    if more.hovered() {
+                        ui.painter().circle_filled(
+                            more.rect.center(),
+                            12.0,
+                            palette.surface_active,
+                        );
+                    }
+                    theme::paint_icon(ui, Icon::Ellipsis, more.rect, 16.0, color);
+                    end = more.rect.left() - 4.0;
+                }
+                if admin {
+                    let tag = widgets::line(
+                        ui,
+                        &crate::i18n::gettext(locale, "Group admin"),
+                        theme::regular(11.5),
+                        palette.accent,
+                        90.0,
+                        1,
+                    );
+                    let pill = Rect::from_min_size(
+                        pos2(
+                            end - tag.size().x - 12.0,
+                            rect.center().y - tag.size().y / 2.0 - 2.0,
+                        ),
+                        tag.size() + vec2(12.0, 4.0),
+                    );
+                    ui.painter()
+                        .rect_filled(pill, 6.0, palette.accent.gamma_multiply(0.14));
+                    tag.paint(ui, pill.min + vec2(6.0, 2.0), palette.accent);
+                    end = pill.left() - 6.0;
+                }
+                // Our own row reads "You"; the others show their number
+                // under the name.
+                let title = if ours_row {
+                    crate::i18n::gettext(locale, "You").into_owned()
+                } else {
+                    name.clone()
+                };
+                let width = (end - rect.left() - 64.0).max(20.0);
+                let line = widgets::line(ui, &title, theme::regular(15.0), palette.text, width, 1);
+                let sub = if ours_row {
+                    None
+                } else {
+                    number
+                        .as_ref()
+                        .filter(|number| *number != name)
+                        .map(|number| {
+                            widgets::line(
+                                ui,
+                                number,
+                                theme::regular(13.0),
+                                palette.secondary,
+                                width,
+                                1,
+                            )
+                        })
+                };
+                let block = line.size().y + sub.as_ref().map_or(0.0, |sub| sub.size().y + 2.0);
+                let top = rect.center().y - block / 2.0;
+                line.paint(ui, egui::pos2(rect.left() + 64.0, top), palette.text);
+                if let Some(sub) = sub {
+                    sub.paint(
+                        ui,
+                        egui::pos2(rect.left() + 64.0, top + line.size().y + 2.0),
+                        palette.secondary,
+                    );
+                }
+            }
+            // The menu opens from its button or a right-click on the row.
+            if let Some(more) = &more {
+                let copied = std::cell::Cell::new(false);
+                let can_copy = copyable.is_some();
+                let pick = |ui: &mut fastframe_ui::MenuUi<'_>| {
+                    member_menu(ui, locale, &changes, can_copy, &copied)
+                };
+                let from_button = fastframe_ui::Menu::new()
+                    .id(more.id.with("popup"))
+                    .show(more, pick)
+                    .flatten();
+                let from_row = fastframe_ui::Menu::new()
+                    .show_context(&response, pick)
+                    .flatten();
+                if let Some(change) = from_button.or(from_row) {
+                    chosen = Some((member.clone(), change));
+                }
+                if copied.get()
+                    && let Some(digits) = member.strip_suffix("@s.whatsapp.net")
+                {
+                    copy = Some(format!("+{digits}"));
+                }
+            }
+            if response
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                open = Some(member.clone());
+            }
+        }
+        ui.add_space((top - painted_to).max(0.0));
+    }
     app.info_members = Some((id.to_owned(), all));
     if let Some(text) = copy {
         app.actions.push(Action::CopyText(text));
@@ -1995,7 +2198,18 @@ fn media_view(app: &mut App, ui: &mut egui::Ui, chat: &str, tab: MediaTab, overl
         ui.cursor().top(),
         Stroke::new(1.0, palette.outline),
     );
-    match shown {
+    // The footer is pinned under the list: the gallery of every chat.
+    let below = ui.available_rect_before_wrap();
+    let footer = Rect::from_min_max(
+        pos2(
+            below.left(),
+            (below.bottom() - MEDIA_FOOTER).max(below.top()),
+        ),
+        below.max,
+    );
+    let content = Rect::from_min_max(below.min, pos2(below.right(), footer.top()));
+    let mut all_chats = false;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| match shown {
         Some(media) => {
             let cut = match tab {
                 MediaTab::Media => media.media_truncated,
@@ -2023,6 +2237,28 @@ fn media_view(app: &mut App, ui: &mut egui::Ui, chat: &str, tab: MediaTab, overl
             ui.vertical_centered(|ui| theme::spinner(ui, 22.0, palette.secondary));
         }
         None => {}
+    });
+    ui.painter().hline(
+        footer.x_range(),
+        footer.top(),
+        Stroke::new(1.0, palette.outline),
+    );
+    ui.scope_builder(
+        egui::UiBuilder::new().max_rect(footer.shrink2(vec2(MARGIN, 8.0))),
+        |ui| {
+            let label = crate::i18n::gettext(app.locale, "View media from all chats");
+            all_chats = widgets::ds_primary_button(ui, &palette, &label).clicked();
+        },
+    );
+    if all_chats {
+        crate::ui::media_gallery::open(
+            app,
+            match tab {
+                MediaTab::Media => crate::ui::media_gallery::Tab::Media,
+                MediaTab::Docs => crate::ui::media_gallery::Tab::Docs,
+                MediaTab::Links => crate::ui::media_gallery::Tab::Links,
+            },
+        );
     }
     app.info_uris = uris;
     app.info_media = listing;
@@ -3127,7 +3363,7 @@ mod contact_action_tests {
         assert!(!unsaved.contains(&Control::Rename), "{unsaved:?}");
     }
 
-    /// A group in its own window: just the search; our own panel: none.
+    /// A group in its own window: add people and search; our own panel: none.
     #[test]
     fn groups_and_our_own_panel_offer_only_what_applies() {
         let group = contact_actions(&ActionContext {
@@ -3136,7 +3372,7 @@ mod contact_action_tests {
             editable: false,
             ..person()
         });
-        assert_eq!(group, [Control::Search]);
+        assert_eq!(group, [Control::AddMembers, Control::Search]);
         let mine = contact_actions(&ActionContext {
             mine: true,
             editable: false,
