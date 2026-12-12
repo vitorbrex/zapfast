@@ -1410,6 +1410,365 @@ pub fn setting_row(
     ui.add_space(10.0);
 }
 
+// Settings groups (contratos/configuracoes.md, v2): a small header over a
+// filled card of rows. Rows run edge to edge inside the card, split by an
+// inset hairline, and their hover takes the card's corners.
+
+/// Where a row sits in its group, so its hover takes the card's corners.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowPlace {
+    pub first: bool,
+    pub last: bool,
+}
+
+impl RowPlace {
+    /// The place of row `index` in a group of `count` rows.
+    pub fn at(index: usize, count: usize) -> Self {
+        Self {
+            first: index == 0,
+            last: index + 1 >= count,
+        }
+    }
+
+    fn corners(self) -> CornerRadius {
+        let top = if self.first { theme::GROUP_RADIUS } else { 0 };
+        let bottom = if self.last { theme::GROUP_RADIUS } else { 0 };
+        CornerRadius {
+            nw: top,
+            ne: top,
+            sw: bottom,
+            se: bottom,
+        }
+    }
+}
+
+/// A group of settings: its header, then a filled card holding the rows,
+/// then the note that explains them, as the platform settings apps do.
+pub fn settings_group(
+    ui: &mut Ui,
+    palette: &Palette,
+    header: Option<&str>,
+    note: Option<&str>,
+    add_contents: impl FnOnce(&mut Ui),
+) {
+    if let Some(header) = header.filter(|header| !header.is_empty()) {
+        ui.horizontal(|ui| {
+            ui.add_space(theme::GROUP_PAD_X);
+            rich_text(ui, header, theme::medium(13.0), palette.secondary);
+        });
+        ui.add_space(theme::GROUP_HEADER_GAP);
+    }
+    egui::Frame::new()
+        .fill(palette.group_fill())
+        .corner_radius(CornerRadius::same(theme::GROUP_RADIUS))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            add_contents(ui);
+        });
+    if let Some(note) = note.filter(|note| !note.is_empty()) {
+        ui.add_space(theme::GROUP_HEADER_GAP);
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(theme::GROUP_PAD_X as i8, 0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(note)
+                            .font(theme::regular(12.0))
+                            .color(palette.secondary),
+                    )
+                    .wrap(),
+                );
+            });
+    }
+    ui.add_space(theme::GROUP_GAP);
+}
+
+/// The hairline between two rows of a group, in from the text's edge.
+pub fn group_divider(ui: &mut Ui, palette: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        ui.painter().hline(
+            (rect.left() + theme::GROUP_PAD_X)..=rect.right(),
+            rect.center().y,
+            Stroke::new(1.0, palette.outline),
+        );
+    }
+}
+
+/// Something that lays itself out inside a group, with the rows' padding.
+pub fn group_block(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(
+            theme::GROUP_PAD_X as i8,
+            theme::SETTING_ROW_PAD_Y as i8,
+        ))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add_contents(ui);
+        });
+}
+
+/// Space between a row's text and its control.
+const SETTING_CONTROL_GAP: f32 = 16.0;
+
+/// One row of a settings group: the title and its description on the left,
+/// the control on the right, centred on the row. With `clickable` the whole
+/// row takes the click and lights under the pointer; the control gets the
+/// row's response, so a switch can flip and a menu open from it.
+#[allow(clippy::too_many_arguments)]
+pub fn settings_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    place: RowPlace,
+    label: &str,
+    description: &str,
+    clickable: bool,
+    control: impl FnOnce(&mut Ui, &egui::Response),
+) -> egui::Response {
+    let id = ui.scope_id().with(("settings-row", label));
+    let width = ui.available_width();
+    // The control is drawn after the text, so its width is last frame's.
+    let control_width: f32 = ui.data(|data| data.get_temp(id)).unwrap_or(0.0);
+    let gap = if control_width > 0.0 {
+        SETTING_CONTROL_GAP
+    } else {
+        0.0
+    };
+    let text_width = (width - 2.0 * theme::GROUP_PAD_X - control_width - gap).max(80.0);
+    let title_color = if ui.is_enabled() {
+        palette.text
+    } else {
+        palette.dim
+    };
+    let title = line(
+        ui,
+        label,
+        theme::regular(15.0),
+        title_color,
+        text_width,
+        usize::MAX,
+    );
+    let detail = (!description.is_empty()).then(|| {
+        line(
+            ui,
+            description,
+            theme::regular(13.0),
+            palette.secondary,
+            text_width,
+            usize::MAX,
+        )
+    });
+    let text_height = title.size().y + detail.as_ref().map_or(0.0, |d| 2.0 + d.size().y);
+    let height = (text_height + 2.0 * theme::SETTING_ROW_PAD_Y).max(theme::SETTING_ROW_MIN);
+    let sense = if clickable && ui.is_enabled() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
+    let response = if clickable && ui.is_enabled() {
+        theme::reveal_focus(&response);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    };
+    if ui.is_rect_visible(rect) {
+        if clickable && ui.is_enabled() && (response.hovered() || response.has_focus()) {
+            let color = if response.is_pointer_button_down_on() {
+                palette.group_pressed()
+            } else {
+                palette.group_hover()
+            };
+            ui.painter().rect_filled(rect, place.corners(), color);
+        }
+        let mut y = rect.center().y - text_height / 2.0;
+        let x = rect.left() + theme::GROUP_PAD_X;
+        title.paint(ui, pos2(x, y), title_color);
+        y += title.size().y + 2.0;
+        if let Some(detail) = &detail {
+            detail.paint(ui, pos2(x, y), palette.secondary);
+        }
+    }
+    let slot = Rect::from_min_max(
+        pos2(rect.left() + theme::GROUP_PAD_X, rect.top()),
+        pos2(rect.right() - theme::GROUP_PAD_X, rect.bottom()),
+    );
+    // A child, not a scope: an empty control must not allocate a rect in
+    // the column, or the next row would start at this one's middle.
+    let mut slot_ui = ui.new_child(
+        UiBuilder::new()
+            .id_salt(("settings-row-control", label))
+            .max_rect(slot)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    control(&mut slot_ui, &response);
+    let drawn = slot_ui.min_rect();
+    let measured = if drawn.width() > 0.5 {
+        drawn.width().ceil()
+    } else {
+        0.0
+    };
+    if (measured - control_width).abs() > 0.5 {
+        ui.data_mut(|data| data.insert_temp(id, measured));
+        ui.ctx().request_discard("settings row control width");
+    }
+    response
+}
+
+/// A value on the right of a row, before a chevron, as a menu or a page
+/// that the row opens shows it.
+fn row_value(ui: &mut Ui, palette: &Palette, value: &str, icon: Option<Icon>, color: Color32) {
+    if let Some(icon) = icon {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+        if ui.is_rect_visible(rect) {
+            theme::paint_icon(ui, icon, rect, 18.0, palette.secondary);
+        }
+        ui.add_space(4.0);
+    }
+    if !value.is_empty() {
+        let text = line(
+            ui,
+            value,
+            theme::regular(14.0),
+            color,
+            (ui.available_width() * 0.5).clamp(60.0, 240.0),
+            1,
+        );
+        let (rect, _) = ui.allocate_exact_size(text.size(), Sense::hover());
+        if ui.is_rect_visible(rect) {
+            text.paint(ui, rect.min, color);
+        }
+    }
+}
+
+/// Width of the menu a choice row opens.
+const CHOICE_MENU_WIDTH: f32 = 260.0;
+/// Tallest the menu of a choice row grows before it scrolls.
+const CHOICE_MENU_HEIGHT: f32 = 320.0;
+
+/// A setting picked from a list: the row shows the current choice and opens
+/// a menu of the others, a check beside the chosen one. Returns the index
+/// picked this frame.
+#[allow(clippy::too_many_arguments)]
+pub fn choice_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    place: RowPlace,
+    label: &str,
+    description: &str,
+    selected: &str,
+    options: &[(String, bool)],
+    extra: impl FnOnce(&mut Ui),
+) -> Option<usize> {
+    let mut picked = None;
+    let row = settings_row(ui, palette, place, label, description, true, |ui, _| {
+        let color = if ui.is_enabled() {
+            palette.secondary
+        } else {
+            palette.dim
+        };
+        row_value(ui, palette, selected, Some(Icon::ChevronDown), color);
+        extra(ui);
+    });
+    row.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), label);
+        info.current_text_value = Some(selected.to_owned());
+        info
+    });
+    egui::Popup::menu(&row)
+        .id(row.id.with("choices"))
+        .align(egui::RectAlign::BOTTOM_END)
+        .gap(4.0)
+        .width(CHOICE_MENU_WIDTH.min(row.rect.width()))
+        .frame(menu_frame(palette))
+        .show(|ui| {
+            // Up to a hundred themes: the list scrolls rather than run off
+            // the window.
+            egui::ScrollArea::vertical()
+                .max_height(CHOICE_MENU_HEIGHT)
+                .show(ui, |ui| {
+                    for (index, (option, chosen)) in options.iter().enumerate() {
+                        if menu_item(ui, palette, chosen.then_some(Icon::Check), option) {
+                            picked = Some(index);
+                        }
+                    }
+                });
+        });
+    picked
+}
+
+/// A row that opens a page, a dialog or a form: its value, if any, then
+/// `icon` (a chevron, or an arrow out for what opens outside ZapFast). A
+/// `danger` row says its title in the danger colour. Returns whether it was
+/// clicked.
+#[allow(clippy::too_many_arguments)]
+pub fn nav_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    place: RowPlace,
+    label: &str,
+    description: &str,
+    value: &str,
+    icon: Option<Icon>,
+    danger: bool,
+) -> bool {
+    let shown = if danger {
+        // The title takes the danger colour; the text is painted by
+        // `settings_row`, so swap the palette's text for this row.
+        let mut danger_palette = *palette;
+        danger_palette.text = palette.danger;
+        danger_palette
+    } else {
+        *palette
+    };
+    settings_row(ui, &shown, place, label, description, true, |ui, _| {
+        if !danger {
+            row_value(ui, palette, value, icon, palette.secondary);
+        }
+    })
+    .clicked()
+}
+
+/// A switch row: the whole row flips it. Returns whether it changed.
+pub fn toggle_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    place: RowPlace,
+    label: &str,
+    description: &str,
+    on: &mut bool,
+) -> bool {
+    let mut changed = false;
+    settings_row(ui, palette, place, label, description, true, |ui, row| {
+        if row.clicked() {
+            *on = !*on;
+            changed = true;
+        }
+        let response = switch(ui, on);
+        theme::reveal_focus(&response);
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
+        });
+        changed |= response.changed();
+    });
+    changed
+}
+
+/// A text field in a settings row or form: filled, no border, rounded.
+pub fn settings_input<'t>(palette: &Palette, edit: egui::TextEdit<'t>) -> egui::TextEdit<'t> {
+    edit.font(theme::regular(14.0))
+        .text_color(palette.text)
+        .frame(
+            egui::Frame::new()
+                .fill(palette.field_fill())
+                .corner_radius(CornerRadius::same(theme::FIELD_RADIUS))
+                .inner_margin(egui::Margin::symmetric(12, 8)),
+        )
+}
+
 pub fn paint_vertical_gradient(ui: &Ui, rect: Rect, top: Color32, bottom: Color32) {
     let mut mesh = egui::Mesh::default();
     mesh.colored_vertex(rect.left_top(), top);

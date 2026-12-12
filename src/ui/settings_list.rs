@@ -191,16 +191,18 @@ fn row(ui: &mut egui::Ui, height: f32, label: &str) -> (Rect, egui::Response) {
 fn paint_card(app: &App, ui: &egui::Ui, rect: Rect, response: &egui::Response, picked: bool) {
     let palette = app.palette;
     let color = if picked {
-        Some(palette.surface_active)
+        Some(palette.list_selected())
     } else if response.hovered() {
-        Some(palette.surface_hover)
+        Some(palette.list_hover())
     } else {
         None
     };
+    // In by the search field's own margin, so the card lines up with it.
+    let card = Rect::from_min_max(rect.min + vec2(MARGIN, 2.0), rect.max - vec2(MARGIN, 2.0));
     if let Some(color) = color {
-        widgets::row_highlight(ui, &palette, rect, color);
+        widgets::highlight_card(ui, &palette, card, color);
     }
-    theme::focus_outline(ui, response.id, rect.shrink2(vec2(11.0, 2.0)), 12.0);
+    theme::focus_outline(ui, response.id, card, 12.0);
 }
 
 fn profile(app: &mut App, ui: &mut egui::Ui) {
@@ -211,9 +213,10 @@ fn profile(app: &mut App, ui: &mut egui::Ui) {
         .clone()
         .unwrap_or_else(|| crate::i18n::gettext(app.locale, "You").into_owned());
     let about = app.me_about.clone().unwrap_or_default();
-    let picked = app.settings_category == Some(Category::Account);
+    // The Account row below is the one marked when its page is open: one
+    // highlighted row at a time.
     let (rect, response) = row(ui, PROFILE_HEIGHT, &name);
-    paint_card(app, ui, rect, &response, picked);
+    paint_card(app, ui, rect, &response, false);
     let avatar = Rect::from_center_size(
         pos2(rect.left() + 60.0, rect.center().y),
         vec2(PROFILE_AVATAR, PROFILE_AVATAR),

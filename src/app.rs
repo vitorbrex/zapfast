@@ -923,6 +923,9 @@ pub struct App {
     pub settings_search: String,
     /// The showcase's Settings category open beside its list.
     pub settings_category: Option<crate::ui::settings_list::Category>,
+    /// The name and About being edited in Settings > Account; `None` while
+    /// the profile is only shown.
+    pub profile_draft: Option<(String, String)>,
     pub focus_settings_search: bool,
     pub quit_requested: bool,
     pub window_focused: bool,
@@ -1862,6 +1865,7 @@ impl App {
             focus_search: false,
             settings_search: String::new(),
             settings_category: None,
+            profile_draft: None,
             focus_settings_search: false,
             quit_requested: false,
             window_focused: false,
@@ -2209,7 +2213,7 @@ impl App {
         self.pending_follow = None;
     }
 
-    fn add_account(&mut self) {
+    pub(crate) fn add_account(&mut self) {
         let id = self.roster.allocate();
         let account = if self
             .accounts

@@ -315,6 +315,47 @@ impl Palette {
         }
     }
 
+    /// A settings group's card: a step above the page on the dark showcase,
+    /// the warm grey under the white page on the light one.
+    pub fn group_fill(&self) -> Color32 {
+        if self.showcase_dark() {
+            self.overlay
+        } else if self.showcase() {
+            self.surface
+        } else {
+            blend(self.panel, self.surface, 0.5)
+        }
+    }
+
+    /// A settings row under the pointer: a light step over its card.
+    pub fn group_hover(&self) -> Color32 {
+        blend(self.group_fill(), self.surface_active, 0.25)
+    }
+
+    /// A settings row while the pointer presses it.
+    pub fn group_pressed(&self) -> Color32 {
+        blend(self.group_fill(), self.surface_active, 0.5)
+    }
+
+    /// A text field inside a settings group.
+    pub fn field_fill(&self) -> Color32 {
+        if self.showcase() && !self.dark {
+            self.panel
+        } else {
+            self.surface
+        }
+    }
+
+    /// The picked row of a list on the sidebar: one step above it.
+    pub fn list_selected(&self) -> Color32 {
+        self.surface
+    }
+
+    /// A list row under the pointer: half the picked row's step.
+    pub fn list_hover(&self) -> Color32 {
+        blend(self.sidebar(), self.surface, 0.5)
+    }
+
     /// Secondary text and icons: on the dark showcase, white at 60 % over
     /// whatever lies under it (WDS `content-deemphasized`).
     pub fn deemphasized(&self) -> Color32 {
@@ -750,6 +791,22 @@ pub const RADIUS_SMALL: u8 = 4;
 pub const FOCUS_STROKE_WIDTH: f32 = 1.0;
 pub const ROW_HEIGHT: f32 = 76.0;
 pub const TOP_BAR_HEIGHT: f32 = 60.0;
+
+// Settings groups (contratos/configuracoes.md, v2).
+/// Corner of a settings group's card.
+pub const GROUP_RADIUS: u8 = 16;
+/// Space inside a group's card on either side of its rows.
+pub const GROUP_PAD_X: f32 = 16.0;
+/// Space between two groups.
+pub const GROUP_GAP: f32 = 32.0;
+/// Space between a group's header and its card.
+pub const GROUP_HEADER_GAP: f32 = 8.0;
+/// Least height of a settings row.
+pub const SETTING_ROW_MIN: f32 = 56.0;
+/// Space above and below a settings row's text.
+pub const SETTING_ROW_PAD_Y: f32 = 12.0;
+/// Corner of a filled settings field.
+pub const FIELD_RADIUS: u8 = 10;
 
 pub fn regular(size: f32) -> egui::FontId {
     fastframe_fonts::Weight::Regular.font_id(size)

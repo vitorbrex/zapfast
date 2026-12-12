@@ -404,6 +404,10 @@ fn run() -> eframe::Result<()> {
     if demo {
         zapfast::demo::populate(&mut app);
         zapfast::demo::apply_flags(&mut app, cli.demo_page.as_deref());
+        // A plain demo run has made-up numbers to switch between.
+        if cli.demo_page.is_none() && !cli.demo_tour {
+            zapfast::demo::simulate_accounts(&mut app);
+        }
         if cli.demo_tour {
             tour_script(&cli.demo_tour_script).prepare(&mut app);
         }
