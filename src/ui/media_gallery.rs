@@ -1680,13 +1680,25 @@ fn selection_bar(app: &mut App, ui: &mut Ui, bar: Rect, inner: Rect) {
     } else {
         palette.text
     };
-    ui.painter().text(
-        bar.center(),
-        Align2::CENTER_CENTER,
+    // The label keeps to the space between the delete button and the icon
+    // group; in a narrow window it is cut with "…" instead of running into
+    // the icons.
+    let free_left = trash.right() + 8.0;
+    let free_right = slot(3.0).left() - 8.0;
+    let mut job = egui::text::LayoutJob::simple(
         text,
         theme::regular(14.0),
         color,
+        (free_right - free_left).max(0.0),
     );
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
+    let label_x = (bar.center().x - galley.size().x / 2.0)
+        .min(free_right - galley.size().x)
+        .max(free_left);
+    ui.painter()
+        .galley(pos2(label_x, cy - galley.size().y / 2.0), galley, color);
     // Right: forward, download, favourite, copy.
     if icon_button(
         ui,
