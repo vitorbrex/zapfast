@@ -12705,10 +12705,14 @@ fn fit_within(size: Vec2, rect: Rect) -> Rect {
 /// Lines an attachment's name may take before it is cut.
 const ATTACHMENT_NAME_ROWS: usize = 2;
 
+/// The disc and the action share one 36 slot, so the action sits on the
+/// disc's axis and its gap to the card's edge equals the disc's.
+const ATTACHMENT_SLOT: f32 = 36.0;
+
 /// The width of an attachment card's name in a card `card` points wide: what
-/// the icon, the action and the gaps between them leave.
+/// the disc, the action and the two 8-point gaps between them leave.
 fn attachment_name_width(card: f32) -> f32 {
-    (card - 70.0).max(0.0)
+    (card - 2.0 * ATTACHMENT_SLOT - 16.0).max(0.0)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -12748,40 +12752,66 @@ fn attachment(
             ui.set_width(card);
 
             let disc = |ui: &mut egui::Ui| {
-                let (disc, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                let (disc, _) =
+                    ui.allocate_exact_size(Vec2::splat(ATTACHMENT_SLOT), Sense::hover());
                 ui.painter().circle_filled(
                     disc.center(),
-                    18.0,
+                    ATTACHMENT_SLOT / 2.0,
                     palette.accent.gamma_multiply(0.25),
                 );
                 theme::paint_icon(ui, icon, disc, 20.0, palette.accent);
             };
-            let action = |ui: &mut egui::Ui| match (&media.path, &media.state) {
-                (Some(_), _) => {
-                    theme::icon(ui, Icon::ExternalLink, 20.0, palette.secondary);
-                }
-                (None, MediaState::Downloading) => {
-                    theme::progress(ui, 18.0, download_fraction(view, message), palette.accent);
-                }
-                (None, _) => {
-                    theme::icon(ui, Icon::Download, 20.0, palette.secondary);
+            let action = |ui: &mut egui::Ui| {
+                let (slot, _) =
+                    ui.allocate_exact_size(Vec2::splat(ATTACHMENT_SLOT), Sense::hover());
+                match (&media.path, &media.state) {
+                    (Some(_), _) => {
+                        theme::paint_icon(ui, Icon::ExternalLink, slot, 20.0, palette.secondary);
+                    }
+                    (None, MediaState::Downloading) => {
+                        let mut inner = ui.new_child(
+                            egui::UiBuilder::new().max_rect(slot).layout(
+                                Layout::top_down(egui::Align::Center)
+                                    .with_main_align(egui::Align::Center),
+                            ),
+                        );
+                        theme::progress(
+                            &mut inner,
+                            18.0,
+                            download_fraction(view, message),
+                            palette.accent,
+                        );
+                    }
+                    (None, _) => {
+                        theme::paint_icon(ui, Icon::Download, slot, 20.0, palette.secondary);
+                    }
                 }
             };
             let column = |ui: &mut egui::Ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.set_width(attachment_name_width(card));
-                    let (_, rect) = ui.allocate_space(name.size());
-                    name.paint(ui, rect.min, palette.text);
-                    let detail = match &media.state {
-                        MediaState::Failed(error) => {
-                            crate::i18n::gettext(view.locale, "{error}. Click to retry.")
-                                .replace("{error}", error)
-                        }
-                        _ => detail.to_owned(),
-                    };
-                    theme::text(ui, detail, theme::regular(12.0), palette.secondary);
-                });
+                let detail = match &media.state {
+                    MediaState::Failed(error) => {
+                        crate::i18n::gettext(view.locale, "{error}. Click to retry.")
+                            .replace("{error}", error)
+                    }
+                    _ => detail.to_owned(),
+                };
+                let detail =
+                    ui.painter()
+                        .layout_no_wrap(detail, theme::regular(12.0), palette.secondary);
+                // The name and the detail are centred together on the
+                // disc's axis, whatever the number of rows the name takes.
+                let row = 52.0 + taller;
+                let gap = 1.0;
+                let (slot, _) =
+                    ui.allocate_exact_size(vec2(attachment_name_width(card), row), Sense::hover());
+                let top =
+                    slot.top() + ((row - name.size().y - gap - detail.size().y) / 2.0).max(0.0);
+                name.paint(ui, pos2(slot.left(), top), palette.text);
+                ui.painter().galley(
+                    pos2(slot.left(), top + name.size().y + gap),
+                    detail,
+                    palette.secondary,
+                );
             };
             // Fix the row left-to-right at the card width in own bubbles.
             ui.allocate_ui_with_layout(
