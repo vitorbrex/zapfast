@@ -58,6 +58,24 @@ pub(super) fn button(app: &mut App, ui: &mut egui::Ui, chat: &str, stop: Stop) {
     }
 }
 
+/// The contact panel's danger row: its label (naming the person), whether it
+/// can be pressed now, and what pressing it does. `None` for a chat that
+/// cannot be blocked.
+pub(super) fn row_parts(app: &App, chat: &str, name: &str) -> Option<(String, bool, Action)> {
+    if !crate::blocking::eligible(chat, app.me.as_deref(), app.me_lid.as_deref()) {
+        return None;
+    }
+    let blocked = app.blocklist.contains(chat);
+    let label = if blocked {
+        gettext(app.locale, "Unblock {name}")
+    } else {
+        gettext(app.locale, "Block {name}")
+    }
+    .replace("{name}", name);
+    let enabled = app.is_connected() && app.blocklist.editable();
+    Some((label, enabled, confirm(chat, !blocked, false)))
+}
+
 fn hidden(app: &App, chat: &str) -> bool {
     app.chat(chat).is_some_and(|chat| chat.locked) && !app.locked_folder_open()
 }

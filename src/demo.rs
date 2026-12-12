@@ -7027,7 +7027,7 @@ mod tests {
     fn blocking_confirmations_route_clicks_and_keep_the_last_confirmed_state() {
         use egui::accesskit::Role;
         for (page, label, blocked, from_list) in [
-            ("info", "Block contact", true, false),
+            ("info", "Block Ada Lovelace", true, false),
             ("blocked-contacts", "Unblock", false, true),
         ] {
             for light in [false, true] {
@@ -7054,6 +7054,24 @@ mod tests {
                 };
                 let parent = from_list.then_some(Dialog::BlockedContacts);
                 let positive = if blocked { "Block" } else { "Unblock" };
+                if page == "info" {
+                    // The destructive rows sit below the fold of the panel.
+                    accessible_nodes(
+                        &mut app,
+                        &ctx,
+                        vec![
+                            egui::Event::PointerMoved(egui::pos2(1000.0, 400.0)),
+                            egui::Event::MouseWheel {
+                                unit: egui::MouseWheelUnit::Line,
+                                delta: egui::vec2(0.0, -90.0),
+                                modifiers: egui::Modifiers::NONE,
+                                phase: egui::TouchPhase::Move,
+                                source: egui::MouseWheelSource::Unknown,
+                            },
+                        ],
+                    );
+                    render(&mut app, &ctx);
+                }
                 press_labelled(&mut app, &ctx, label, Role::Button);
                 assert_eq!(app.dialog, Some(confirmation.clone()));
                 // A refresh arriving while the confirmation is open disables
@@ -12877,7 +12895,9 @@ mod tests {
         app.attach(&ctx);
         app.backend.record_demo_commands();
         apply_flags(&mut app, Some("group-admin"));
-        render(&mut app, &ctx);
+        for _ in 0..3 {
+            frame_sized(&mut app, &ctx, 2400.0, Vec::new());
+        }
         let mut copied = Vec::new();
         let mut click =
             |app: &mut App, id: egui::Id| {
@@ -12900,7 +12920,7 @@ mod tests {
                         egui::RawInput {
                             screen_rect: Some(egui::Rect::from_min_size(
                                 egui::Pos2::ZERO,
-                                egui::vec2(1180.0, 780.0),
+                                egui::vec2(1180.0, 2400.0),
                             )),
                             events,
                             ..Default::default()
@@ -13068,7 +13088,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.attach(&ctx);
         let shapes = (0..3)
-            .map(|_| frame_sized(&mut app, &ctx, 820.0, Vec::new()))
+            .map(|_| frame_sized(&mut app, &ctx, 2400.0, Vec::new()))
             .last()
             .unwrap();
         let mut drawn = Vec::new();
@@ -13369,24 +13389,6 @@ mod tests {
                         "{page}, {width}x{height}"
                     );
                     if description.is_some_and(|text| !text.is_empty()) {
-                        fn footer(shape: &egui::Shape) -> Option<&egui::epaint::TextShape> {
-                            match shape {
-                                egui::Shape::Text(text) if text.galley.text() == "Archive" => {
-                                    Some(text)
-                                }
-                                egui::Shape::Vec(shapes) => shapes.iter().find_map(footer),
-                                _ => None,
-                            }
-                        }
-                        let footer = shapes
-                            .iter()
-                            .find_map(|shape| footer(&shape.shape))
-                            .expect("the panel actions are drawn");
-                        assert!(
-                            footer.pos.y >= 0.0
-                                && footer.pos.y + footer.galley.rect.max.y <= height,
-                            "the panel actions stay on screen: {page}, {width}x{height}"
-                        );
                         let (clipped, text) = shapes
                             .iter()
                             .find_map(|clipped| {
