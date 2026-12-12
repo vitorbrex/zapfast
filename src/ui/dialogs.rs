@@ -981,38 +981,36 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
             Action::ConfirmForward,
         )
     };
-    ui.horizontal(|ui| {
-        let button_width = ui
-            .painter()
-            .layout_no_wrap(label.to_string(), theme::semibold(13.0), palette.on_accent)
-            .size()
-            .x
-            + 36.0;
-        let count_width =
-            (ui.available_width() - button_width - ui.spacing().item_spacing.x).max(1.0);
-        ui.allocate_ui(vec2(count_width, 20.0), |ui| {
-            theme::text(
-                ui,
-                crate::i18n::ngettext(
-                    app.locale,
-                    "{count} recipient selected",
-                    "{count} recipients selected",
-                    count as u32,
-                )
-                .replace("{count}", &count.to_string()),
-                theme::regular(13.5),
-                palette.secondary,
-            );
-        });
-        let button = ui
-            .add_enabled_ui(count > 0, |ui| {
-                widgets::text_pill(ui, &palette, &label, true)
-            })
-            .inner;
-        if button.clicked() {
-            app.actions.push(action);
-        }
-    });
+    // The count on the left, the action on the right (`dialog_footer`), both
+    // on one centre line.
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), widgets::PILL_HEIGHT),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            let button = ui
+                .add_enabled_ui(count > 0, |ui| {
+                    widgets::text_pill(ui, &palette, &label, true)
+                })
+                .inner;
+            if button.clicked() {
+                app.actions.push(action);
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                theme::text(
+                    ui,
+                    crate::i18n::ngettext(
+                        app.locale,
+                        "{count} recipient selected",
+                        "{count} recipients selected",
+                        count as u32,
+                    )
+                    .replace("{count}", &count.to_string()),
+                    theme::regular(13.5),
+                    palette.secondary,
+                );
+            });
+        },
+    );
     // This UI lays out bottom-up: the note sits above the action row.
     let full = app.forward_limit > 1 && app.forward_recipients.len() >= app.forward_limit;
     let limit = if app.forward_limit == 1 {

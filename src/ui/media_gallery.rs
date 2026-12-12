@@ -1653,8 +1653,8 @@ fn selection_bar(app: &mut App, ui: &mut Ui, bar: Rect, inner: Rect) {
     };
     let l = |text: &'static str| crate::i18n::gettext(app.locale, text).into_owned();
     let mut actions: Vec<Action> = Vec::new();
-    // Left: delete.
-    let trash = Rect::from_center_size(pos2(inner.left() + BUTTON / 2.0, cy), Vec2::splat(BUTTON));
+    // Right, first: delete; the count stands alone on the left.
+    let trash = slot(4.0);
     if icon_button(
         ui,
         &palette,
@@ -1669,7 +1669,7 @@ fn selection_bar(app: &mut App, ui: &mut Ui, bar: Rect, inner: Rect) {
             for_everyone: false,
         }));
     }
-    // Centre: how many are picked.
+    // Left: how many are picked.
     let text = if count == 1 {
         l("1 item selected")
     } else {
@@ -1680,11 +1680,10 @@ fn selection_bar(app: &mut App, ui: &mut Ui, bar: Rect, inner: Rect) {
     } else {
         palette.text
     };
-    // The label keeps to the space between the delete button and the icon
-    // group; in a narrow window it is cut with "…" instead of running into
-    // the icons.
-    let free_left = trash.right() + 8.0;
-    let free_right = slot(3.0).left() - 8.0;
+    // The label keeps to the space left of the icon group; in a narrow
+    // window it is cut with "…" instead of running into the icons.
+    let free_left = inner.left();
+    let free_right = trash.left() - 8.0;
     let mut job = egui::text::LayoutJob::simple(
         text,
         theme::regular(14.0),
@@ -1694,9 +1693,7 @@ fn selection_bar(app: &mut App, ui: &mut Ui, bar: Rect, inner: Rect) {
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = true;
     let galley = ui.painter().layout_job(job);
-    let label_x = (bar.center().x - galley.size().x / 2.0)
-        .min(free_right - galley.size().x)
-        .max(free_left);
+    let label_x = free_left;
     ui.painter()
         .galley(pos2(label_x, cy - galley.size().y / 2.0), galley, color);
     // Right: forward, download, favourite, copy.

@@ -20,7 +20,7 @@ use super::widgets;
 
 /// The search field's and the rows' inset from the column's sides: a
 /// hovered row's card starts where the search field does.
-const INSET: f32 = 12.0;
+const INSET: f32 = 16.0;
 /// Room inside a row's card around its avatar.
 const PAD: f32 = 12.0;
 /// A person's or an action's photo.
