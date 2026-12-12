@@ -4288,6 +4288,21 @@ pub fn brand_ink(palette: &Palette) -> Color32 {
     }
 }
 
+/// A text label's ink on a filled button: `preferred` when it reaches the
+/// 4.5:1 that text needs, else whichever of white and near black reads
+/// better. The light theme's brand green holds white at only 3:1.
+pub fn label_ink_on(fill: Color32, preferred: Color32) -> Color32 {
+    if theme::contrast(preferred, fill) >= 4.5 {
+        return preferred;
+    }
+    let dark = Color32::from_rgb(0x0A, 0x0A, 0x0A);
+    if theme::contrast(dark, fill) >= theme::contrast(Color32::WHITE, fill) {
+        dark
+    } else {
+        Color32::WHITE
+    }
+}
+
 /// The panel's round "next" action: [`send_disc`]'s 48 px disc and arrow
 /// in the brand's green, as in WhatsApp Web's picker footers.
 pub fn next_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
@@ -4474,7 +4489,7 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
     // A disabled primary is neutral, not a pale green: egui halves its
     // opacity, and the text colour still reads on a grey fill.
     let disabled = primary && !ui.is_enabled();
-    let ink = if disabled {
+    let mut ink = if disabled {
         palette.text
     } else if primary {
         palette.on_accent
@@ -4508,6 +4523,9 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
                 palette.brand().lerp_to_gamma(palette.panel, toward_panel)
             };
             painter.rect_filled(rect, radius, fill);
+            if !disabled {
+                ink = label_ink_on(fill, palette.on_accent);
+            }
         } else {
             let fill = if pressed {
                 palette.surface_active
@@ -4519,7 +4537,7 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
             painter.rect_filled(rect, radius, fill);
         }
         let top_left = rect.center() - galley.size() / 2.0;
-        painter.galley(top_left, galley, ink);
+        painter.galley_with_override_text_color(top_left, galley, ink);
     }
     theme::focus_outline(ui, response.id, rect, PILL_HEIGHT / 2.0);
     response
@@ -5178,5 +5196,27 @@ mod raw_controls {
              menu_item) or list the reason in ALLOWED:\n{}",
             stray.join("\n")
         );
+    }
+}
+
+#[cfg(test)]
+mod primary_label {
+    use super::label_ink_on;
+    use crate::theme::{self, Palette};
+
+    /// A primary button's label reads at 4.5:1 on its green at rest, hovered
+    /// and pressed, in every bundled theme and the two default ones.
+    #[test]
+    fn primary_labels_read_on_the_brand_green() {
+        let mut palettes = vec![Palette::light(), Palette::dark()];
+        palettes.extend(theme::presets().map(|preset| preset.palette));
+        for palette in palettes {
+            for toward_panel in [0.0, 0.15, 0.25] {
+                let fill = palette.brand().lerp_to_gamma(palette.panel, toward_panel);
+                let ink = label_ink_on(fill, palette.on_accent);
+                let ratio = theme::contrast(ink, fill);
+                assert!(ratio >= 4.5, "label at {ratio:.2}:1 on {fill:?}");
+            }
+        }
     }
 }
