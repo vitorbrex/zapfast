@@ -218,7 +218,7 @@ fn search(app: &mut App, ui: &mut egui::Ui, overlay: bool) {
                 ui.set_min_height(super::conversation::HEADER_ROW);
                 ui.add_space(room.left);
                 let close = crate::i18n::gettext(app.locale, "Close search");
-                if theme::icon_button(ui, Icon::X, 18.0, palette.secondary, palette.text, &close)
+                if theme::icon_button(ui, Icon::X, 20.0, palette.secondary, palette.text, &close)
                     .tab_stop(Stop::ChatSearchClose)
                     .clicked()
                 {
@@ -440,7 +440,7 @@ fn day_chip(app: &mut App, ui: &mut egui::Ui, palette: &Palette, day: Date) {
             app.chat_search_calendar = true;
         }
         let clear = crate::i18n::gettext(app.locale, "Clear the day filter");
-        if theme::icon_button(ui, Icon::X, 14.0, palette.secondary, palette.text, &clear)
+        if theme::icon_button(ui, Icon::X, 16.0, palette.secondary, palette.text, &clear)
             .tab_stop(Stop::ChatSearchDay)
             .clicked()
         {

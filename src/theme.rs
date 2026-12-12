@@ -1321,7 +1321,7 @@ pub fn soft_button(
 }
 
 /// The icon in a [`soft_button`].
-const SOFT_ICON: f32 = 15.0;
+const SOFT_ICON: f32 = 16.0;
 
 /// Calculates [`soft_button`] width before layout.
 pub fn soft_button_width(ui: &egui::Ui, label: &str, icon: bool) -> f32 {

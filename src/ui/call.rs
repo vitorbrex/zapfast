@@ -118,7 +118,7 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 let icon = if call.video { Icon::Video } else { Icon::Phone };
-                theme::icon(ui, icon, 15.0, palette.on_accent);
+                theme::icon(ui, icon, 16.0, palette.on_accent);
                 theme::text(ui, peer, theme::semibold(13.0), palette.on_accent);
                 theme::text(ui, status, theme::medium(13.0), palette.on_accent);
                 if !call.phase.is_live() {
@@ -321,7 +321,7 @@ fn corner_buttons(
                 } else {
                     (Icon::Maximize, gettext(locale, "Full screen"))
                 };
-                if theme::icon_button(ui, icon, 18.0, corner_tint, corner_hover, &tip).clicked() {
+                if theme::icon_button(ui, icon, 20.0, corner_tint, corner_hover, &tip).clicked() {
                     app.actions.push(Action::ToggleCallFullscreen);
                 }
             });

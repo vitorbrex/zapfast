@@ -18,8 +18,8 @@ pub mod info;
 pub mod keys;
 pub mod labels;
 pub mod list_nav;
-pub mod locations;
 pub mod loading;
+pub mod locations;
 pub mod lock;
 pub mod login;
 pub mod look;
@@ -680,7 +680,7 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
                 ui.add_space(room.left);
                 // Progress/connection events wake the window. A long history
                 // sync must not redraw every message just to spin this icon.
-                theme::icon(ui, icon, 15.0, color);
+                theme::icon(ui, icon, 16.0, color);
                 theme::text(ui, text, theme::medium(13.0), palette.text);
                 if retry || download.is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

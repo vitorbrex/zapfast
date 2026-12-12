@@ -217,7 +217,7 @@ fn header(
                 ui.set_min_height(super::conversation::HEADER_ROW);
                 ui.add_space(room.left);
                 let button =
-                    theme::icon_button(ui, icon, 18.0, palette.secondary, palette.text, label)
+                    theme::icon_button(ui, icon, 20.0, palette.secondary, palette.text, label)
                         .tab_stop(Stop::InfoClose);
                 if focus {
                     button.request_focus();
@@ -1334,7 +1334,7 @@ fn media_row(app: &mut App, ui: &mut egui::Ui, chat: &str, overlay: bool) {
             pos2(rect.right() - 15.0, rect.center().y),
             Vec2::splat(18.0),
         );
-        theme::paint_icon(ui, Icon::ChevronRight, chevron, 18.0, palette.dim);
+        theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
         if let Some((count, cut)) = count {
             // A "+" says the lists were cut, so the count is a floor.
             let count = if cut {
@@ -1595,7 +1595,7 @@ fn media_cell(
             let disc = Rect::from_center_size(rect.center(), Vec2::splat(30.0));
             ui.painter()
                 .circle_filled(disc.center(), 15.0, Color32::from_black_alpha(140));
-            theme::paint_icon(ui, Icon::Play, disc, 14.0, Color32::WHITE);
+            theme::paint_icon(ui, Icon::Play, disc, 16.0, Color32::WHITE);
             if let Some(seconds) = seconds {
                 let galley = ui.painter().layout_no_wrap(
                     crate::util::duration(seconds),
@@ -1874,7 +1874,7 @@ fn nav_row(app: &mut App, ui: &mut egui::Ui, icon: Icon, label: &str, stop: u8) 
             pos2(rect.right() - 15.0, rect.center().y),
             Vec2::splat(18.0),
         );
-        theme::paint_icon(ui, Icon::ChevronRight, chevron, 18.0, palette.dim);
+        theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

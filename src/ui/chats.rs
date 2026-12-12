@@ -414,7 +414,7 @@ enum HeaderButton {
 }
 
 /// The size of the header buttons' icons.
-const HEADER_ICON: f32 = 18.0;
+const HEADER_ICON: f32 = 20.0;
 
 /// What the list header's first row needs beside the caption buttons
 /// ZapFast draws: the title and its buttons.
@@ -2288,9 +2288,9 @@ fn paint_row_head(
     }
     if head.pinned {
         let icon_rect =
-            Rect::from_center_size(pos2(badge_right - 8.0, line_y + 8.0), Vec2::splat(14.0));
+            Rect::from_center_size(pos2(badge_right - 8.0, line_y + 8.0), Vec2::splat(16.0));
         Icon::Pin
-            .image(palette.deemphasized(), 14.0)
+            .image(palette.deemphasized(), 16.0)
             .paint_at(ui, icon_rect);
         badge_right -= 20.0;
     }

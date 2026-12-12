@@ -343,9 +343,9 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         );
         line_right -= width + 6.0;
     } else if entry.chevron {
-        Icon::ChevronRight.image(palette.dim, 14.0).paint_at(
+        Icon::ChevronRight.image(palette.dim, 16.0).paint_at(
             ui,
-            Rect::from_center_size(pos2(line_right - 7.0, line_y + 8.0), Vec2::splat(14.0)),
+            Rect::from_center_size(pos2(line_right - 8.0, line_y + 8.0), Vec2::splat(16.0)),
         );
         line_right -= 20.0;
     }
@@ -1007,8 +1007,8 @@ pub fn switcher_popup(
                             ANNOUNCEMENTS_COLOR.gamma_multiply(0.20),
                         );
                         Icon::Bell
-                            .image(ANNOUNCEMENTS_COLOR, 14.0)
-                            .paint_at(ui, Rect::from_center_size(center, Vec2::splat(14.0)));
+                            .image(ANNOUNCEMENTS_COLOR, 16.0)
+                            .paint_at(ui, Rect::from_center_size(center, Vec2::splat(16.0)));
                     } else {
                         let picture = app.avatar(&sg.id);
                         widgets::paint_avatar(

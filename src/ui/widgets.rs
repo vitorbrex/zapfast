@@ -719,10 +719,10 @@ pub fn submenu<R>(
         icon.image(palette.secondary, 16.0).paint_at(ui, icon_rect);
         let chevron = Rect::from_center_size(
             pos2(rect.right() - 16.0, rect.center().y),
-            Vec2::splat(14.0),
+            Vec2::splat(16.0),
         );
         Icon::ChevronRight
-            .image(palette.secondary, 14.0)
+            .image(palette.secondary, 16.0)
             .paint_at(ui, chevron);
         let x = rect.left() + 36.0;
         let mut job = egui::text::LayoutJob::simple_singleline(

@@ -598,7 +598,7 @@ fn motion_button(
             crate::i18n::gettext(app.locale, "Play motion photo"),
         ),
     };
-    if !theme::icon_button(ui, icon, 18.0, palette.secondary, palette.text, &hint).clicked() {
+    if !theme::icon_button(ui, icon, 20.0, palette.secondary, palette.text, &hint).clicked() {
         return;
     }
     actions.push(match (playing, &motion.path) {

@@ -244,7 +244,7 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
         pos2(icon_left + PIN_ICON / 2.0, bar.center().y),
         Vec2::splat(PIN_ICON),
     );
-    theme::paint_icon(ui, Icon::Pin, icon, 14.0, palette.accent);
+    theme::paint_icon(ui, Icon::Pin, icon, 16.0, palette.accent);
     let text_left = icon_left + PIN_ICON + 8.0;
     let text_width = (bar.right() - PIN_ROW_INSET - text_left).max(1.0);
     let label = widgets::line(
@@ -5392,7 +5392,7 @@ pub fn typing_bubble_id(chat: &str) -> egui::Id {
 }
 
 /// The recording icon's size in the typing bubble.
-const MIC_ICON: f32 = 18.0;
+const MIC_ICON: f32 = 20.0;
 /// The three dots' radius, the gap between them, and how far each lifts.
 const DOT_RADIUS: f32 = 3.0;
 const DOT_GAP: f32 = 5.0;
@@ -7375,7 +7375,7 @@ fn mirrored_row(
 }
 
 /// Size of the forwarded label's arrow.
-const FORWARDED_ICON: f32 = 14.0;
+const FORWARDED_ICON: f32 = 16.0;
 /// Gap between the forwarded label's arrow and its word.
 const FORWARDED_GAP: f32 = 4.0;
 /// Height of the forwarded label's line: its word's height, without the
@@ -9628,7 +9628,7 @@ fn content(
             vcard,
         } => {
             let icon = |ui: &mut egui::Ui| {
-                theme::icon(ui, Icon::Contact, 18.0, palette.accent);
+                theme::icon(ui, Icon::Contact, 20.0, palette.accent);
             };
             let details = shared_contact_details(vcard, display_name);
             mirrored_row(ui, own, icon, |ui| {
@@ -9774,7 +9774,7 @@ fn content(
                 ui,
                 own,
                 |ui| {
-                    theme::icon(ui, Icon::Ban, 14.0, palette.dim);
+                    theme::icon(ui, Icon::Ban, 16.0, palette.dim);
                 },
                 |ui| {
                     theme::text(
@@ -9795,7 +9795,7 @@ fn content(
                 ui,
                 own,
                 |ui| {
-                    theme::icon(ui, Icon::MapPin, 18.0, palette.accent);
+                    theme::icon(ui, Icon::MapPin, 20.0, palette.accent);
                 },
                 |ui| {
                     ui.vertical(|ui| {
@@ -9852,7 +9852,7 @@ fn content(
                 ui,
                 own,
                 |ui| {
-                    theme::icon(ui, Icon::Smartphone, 14.0, palette.dim);
+                    theme::icon(ui, Icon::Smartphone, 16.0, palette.dim);
                 },
                 |ui| {
                     theme::text(ui, text, theme::regular(13.5), palette.secondary);
@@ -9865,7 +9865,7 @@ fn content(
                 ui,
                 own,
                 |ui| {
-                    theme::icon(ui, Icon::CircleAlert, 14.0, palette.dim);
+                    theme::icon(ui, Icon::CircleAlert, 16.0, palette.dim);
                 },
                 |ui| {
                     theme::text(
@@ -11897,7 +11897,7 @@ fn corner_badge(
     ui.painter()
         .circle_filled(badge.center(), 14.0, Color32::from_black_alpha(140));
     match icon {
-        Some(icon) => theme::paint_icon(ui, icon, badge, 14.0, Color32::WHITE),
+        Some(icon) => theme::paint_icon(ui, icon, badge, 16.0, Color32::WHITE),
         None => theme::paint_spinner(ui, badge, 16.0, Color32::WHITE),
     }
     response
@@ -12629,17 +12629,17 @@ fn attachment(
                     18.0,
                     palette.accent.gamma_multiply(0.25),
                 );
-                theme::paint_icon(ui, icon, disc, 18.0, palette.accent);
+                theme::paint_icon(ui, icon, disc, 20.0, palette.accent);
             };
             let action = |ui: &mut egui::Ui| match (&media.path, &media.state) {
                 (Some(_), _) => {
-                    theme::icon(ui, Icon::ExternalLink, 18.0, palette.secondary);
+                    theme::icon(ui, Icon::ExternalLink, 20.0, palette.secondary);
                 }
                 (None, MediaState::Downloading) => {
                     theme::progress(ui, 18.0, download_fraction(view, message), palette.accent);
                 }
                 (None, _) => {
-                    theme::icon(ui, Icon::Download, 18.0, palette.secondary);
+                    theme::icon(ui, Icon::Download, 20.0, palette.secondary);
                 }
             };
             let column = |ui: &mut egui::Ui| {
@@ -13174,7 +13174,7 @@ pub(crate) fn recording_wave_id() -> egui::Id {
 fn select_box(ui: &egui::Ui, palette: &Palette, rect: Rect, checked: bool) {
     if checked {
         ui.painter().rect_filled(rect, 4.0, palette.accent);
-        theme::paint_icon(ui, Icon::Check, rect, 14.0, palette.on_accent);
+        theme::paint_icon(ui, Icon::Check, rect, 16.0, palette.on_accent);
     } else {
         ui.painter().rect_stroke(
             rect,
