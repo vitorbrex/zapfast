@@ -473,6 +473,60 @@ pub fn paint_disappearing_badge(ui: &Ui, palette: &Palette, avatar: Rect) {
     theme::paint_icon(ui, Icon::Timer, rect, size, palette.accent);
 }
 
+/// The disappearing-messages timer at the avatar's top right corner, for an
+/// avatar whose bottom right corner holds the presence dot.
+pub fn paint_disappearing_badge_top(ui: &Ui, palette: &Palette, avatar: Rect) {
+    let size = (avatar.width() * 0.38).clamp(14.0, 18.0);
+    let rect = Rect::from_center_size(
+        pos2(avatar.right() - size * 0.15, avatar.top() + size * 0.15),
+        Vec2::splat(size),
+    );
+    ui.painter()
+        .circle_filled(rect.center(), size * 0.58, palette.surface);
+    theme::paint_icon(ui, Icon::Timer, rect, size, palette.accent);
+}
+
+/// Diameter of the presence dot on a 40 point avatar.
+const PRESENCE_DOT: f32 = 10.0;
+/// Width of the ring that cuts the presence dot out of the picture.
+const PRESENCE_RING: f32 = 3.0;
+
+/// Whether someone is online, as a dot on the bottom right of their round
+/// `avatar`, as Discord shows it: green online, grey away. A ring of `ring`,
+/// the colour behind the avatar, cuts the dot out of the picture.
+pub fn paint_presence_dot(ui: &Ui, palette: &Palette, avatar: Rect, online: bool, ring: Color32) {
+    let scale = avatar.width() / 40.0;
+    // On the circle's edge, at 45 degrees down to the right.
+    let center =
+        avatar.center() + Vec2::splat(avatar.width() / 2.0 * std::f32::consts::FRAC_1_SQRT_2);
+    let dot = PRESENCE_DOT * scale / 2.0;
+    ui.painter()
+        .circle_filled(center, dot + PRESENCE_RING * scale, ring);
+    ui.painter().circle_filled(
+        center,
+        dot,
+        if online {
+            palette.brand()
+        } else {
+            palette.deemphasized()
+        },
+    );
+}
+
+/// A band under a bar from `color` at `edge` to clear `reach` below it: the
+/// soft change of tone where content scrolls out under a bar of its colour.
+pub fn paint_fade_below(ui: &Ui, color: Color32, left: f32, right: f32, edge: f32, reach: f32) {
+    let rect = Rect::from_min_max(pos2(left, edge), pos2(right, edge + reach));
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.left_top(), color);
+    mesh.colored_vertex(rect.right_top(), color);
+    mesh.colored_vertex(rect.right_bottom(), Color32::TRANSPARENT);
+    mesh.colored_vertex(rect.left_bottom(), Color32::TRANSPARENT);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 /// Outgoing-message status ticks.
 pub fn ticks(ui: &Ui, palette: &Palette, rect: Rect, status: Delivery) {
     ticks_in(ui, palette, rect, status, palette.secondary);

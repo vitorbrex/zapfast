@@ -111,19 +111,29 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     pin_banner(app, ui, &chat);
     let review = attachment_review(app, ui, &chat);
     composer(app, ui, &chat, review);
+    // Where the messages start: right under the header, unless a banner or
+    // the pinned line sits between them.
+    let list_top = ui.available_rect_before_wrap().top();
     if review.is_some() {
         super::attachment_preview::show(app, ui);
     } else {
         messages(app, ui, &chat, 0.0);
     }
-    // Over the messages, which scroll under the header.
-    widgets::paint_shadow_below(
-        ui,
-        &app.palette,
-        header.left(),
-        header.right(),
-        header.bottom(),
-    );
+    // The header has no line under it: it is the conversation's own colour.
+    // Once messages have scrolled out under it, they fade into its tone.
+    if review.is_none()
+        && (list_top - header.bottom()).abs() < 0.5
+        && scrolled_under_header(ui.ctx(), &chat.id)
+    {
+        widgets::paint_fade_below(
+            ui,
+            header_fill(app, ui.ctx(), &chat.id),
+            header.left(),
+            header.right(),
+            header.bottom(),
+            HEADER_FADE,
+        );
+    }
     // The chat list, or its rail of avatars, stands at the header's level
     // beside the conversation: it casts the same shadow across it, from
     // under the header down. A narrow window has no list beside it.
@@ -608,19 +618,21 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
         palette.secondary
     };
     let title = app.chat_title(chat);
+    // A plain header is the conversation's own colour, with no line under it.
+    let fill = if palette.vibrant() {
+        Color32::TRANSPARENT
+    } else {
+        header_fill(app, ui.ctx(), &chat.id)
+    };
     let rect = egui::Panel::top("chat-header")
         .show_separator_line(false)
         .frame(
             Frame::new()
                 // On a vibrant window the messages scroll on under it,
                 // frosted, with the veil drawn beneath the header instead.
-                .fill(if palette.vibrant() {
-                    Color32::TRANSPARENT
-                } else {
-                    palette.panel
-                })
+                .fill(fill)
                 // The showcase's header is 64 tall with 16 at the sides.
-                .inner_margin(if palette.showcase_dark() {
+                .inner_margin(if palette.showcase() {
                     Margin::symmetric(16, 10)
                 } else {
                     Margin::symmetric(14, 8)
@@ -672,14 +684,25 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 // In a narrow pane, or on vibrant glass, which takes more room,
                 // Search and the call buttons go into More rather than push
                 // the name under them.
-                let folded = !header_fits(ui.available_width(), buttons, extra, palette.vibrant())
-                    && !call_here;
-                let (buttons, call_buttons) = if folded {
-                    (buttons - call_buttons - community_button - 1.0, 0.0)
+                // A plain header parts the call buttons from Search with a
+                // thin divider, as long as both are on it.
+                let divider = if !palette.vibrant() && call_buttons > 0.0 {
+                    HEADER_DIVIDER.0 + 2.0 * HEADER_DIVIDER.1
                 } else {
-                    (buttons, call_buttons)
+                    0.0
                 };
-                let right_controls = controls_width(buttons, palette.vibrant()) + extra;
+                let folded = !header_fits(
+                    ui.available_width(),
+                    buttons,
+                    extra + divider,
+                    palette.vibrant(),
+                ) && !call_here;
+                let (buttons, call_buttons, divider) = if folded {
+                    (buttons - call_buttons - community_button - 1.0, 0.0, 0.0)
+                } else {
+                    (buttons, call_buttons, divider)
+                };
+                let right_controls = controls_width(buttons, palette.vibrant()) + extra + divider;
                 // On a vibrant window the name and the buttons sit on glass
                 // pills, drawn beneath them once they are measured.
                 let name_pill = ui.painter().add(egui::Shape::Noop);
@@ -705,18 +728,82 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                     picture.as_deref(),
                                 );
                                 avatar = avatar_response.rect;
-                                if chat.disappearing_timer().is_some() {
-                                    widgets::paint_disappearing_badge(
+                                // A plain header shows whether the person is
+                                // online on their avatar, when it is known.
+                                let presence = if palette.vibrant() {
+                                    None
+                                } else {
+                                    presence_dot(app, chat)
+                                };
+                                if let Some(online) = presence {
+                                    widgets::paint_presence_dot(
                                         ui,
                                         &palette,
                                         avatar_response.rect,
+                                        online,
+                                        fill,
                                     );
                                 }
+                                if chat.disappearing_timer().is_some() {
+                                    // The dot holds the bottom corner.
+                                    if presence.is_some() {
+                                        widgets::paint_disappearing_badge_top(
+                                            ui,
+                                            &palette,
+                                            avatar_response.rect,
+                                        );
+                                    } else {
+                                        widgets::paint_disappearing_badge(
+                                            ui,
+                                            &palette,
+                                            avatar_response.rect,
+                                        );
+                                    }
+                                }
                                 // Room for the name's glass pill to clear the avatar.
-                                ui.add_space(if palette.vibrant() { 14.0 } else { 4.0 });
+                                ui.add_space(if palette.vibrant() {
+                                    14.0
+                                } else {
+                                    HEADER_AVATAR_GAP
+                                });
                                 ui.vertical(|ui| {
                                     let width = ui.available_width().max(80.0);
                                     ui.set_max_width(width);
+                                    if !palette.vibrant() {
+                                        // The name and the status under it, as
+                                        // one column centred on the avatar.
+                                        let name_font = theme::semibold(HEADER_NAME_SIZE);
+                                        let status_font = theme::regular(HEADER_STATUS_SIZE);
+                                        let name_height =
+                                            ui.fonts_mut(|fonts| fonts.row_height(&name_font));
+                                        let column = if subtitle.is_empty() {
+                                            name_height
+                                        } else {
+                                            name_height
+                                                + HEADER_LINE_GAP
+                                                + ui.fonts_mut(|fonts| {
+                                                    fonts.row_height(&status_font)
+                                                })
+                                        };
+                                        let top = avatar.center().y - column / 2.0;
+                                        ui.add_space((top - ui.cursor().top()).max(0.0));
+                                        ui.spacing_mut().item_spacing.y = HEADER_LINE_GAP;
+                                        text =
+                                            widgets::rich_text(ui, &title, name_font, palette.text)
+                                                .rect;
+                                        if !subtitle.is_empty() {
+                                            text = text.union(
+                                                widgets::rich_text(
+                                                    ui,
+                                                    &subtitle,
+                                                    status_font,
+                                                    color,
+                                                )
+                                                .rect,
+                                            );
+                                        }
+                                        return;
+                                    }
                                     // On glass the lines centre on the avatar: the
                                     // column starts at the row's top otherwise.
                                     if palette.vibrant() {
@@ -849,7 +936,12 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                     let more_glass = ui.painter().add(egui::Shape::Noop);
                     let more = theme::icon_button(
                         ui,
-                        Icon::Ellipsis,
+                        // A plain header opens its menu from a chevron.
+                        if palette.vibrant() {
+                            Icon::Ellipsis
+                        } else {
+                            Icon::ChevronDown
+                        },
                         18.0,
                         header_icon,
                         palette.text,
@@ -994,126 +1086,172 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                     // in the group; a channel, a broadcast list and the chat
                     // with ourselves have no call button. While this chat has
                     // the call, the button ends it.
-                    if call_buttons > 0.0 {
-                        let (call_tooltip, call_icon, call_fill, call) = if call_here {
-                            (
-                                crate::i18n::gettext(app.locale, "Hang up").into_owned(),
-                                Icon::PhoneOff,
-                                palette.danger,
-                                Action::HangupCall,
-                            )
-                        } else {
-                            (
-                                crate::i18n::gettext(app.locale, "Voice call").into_owned(),
-                                Icon::Phone,
-                                header_icon,
-                                Action::StartCall(chat.id.clone()),
-                            )
-                        };
-                        // On a vibrant window each sits on its own glass, as
-                        // Search and More do.
-                        if palette.vibrant() {
-                            ui.add_space(BUTTON_GAP);
-                        }
-                        let call_glass = ui.painter().add(egui::Shape::Noop);
-                        let call_button = theme::icon_button(
-                            ui,
-                            call_icon,
-                            18.0,
-                            call_fill,
-                            palette.text,
-                            &call_tooltip,
-                        );
-                        if palette.vibrant() {
-                            ui.painter()
-                                .set(call_glass, glass_button(&palette, call_button.rect));
-                        }
-                        if call_button.clicked() {
-                            app.actions.push(call);
-                        }
-                        if !call_here {
-                            let tip = crate::i18n::gettext(app.locale, "Video call");
-                            if palette.vibrant() {
-                                ui.add_space(BUTTON_GAP);
-                            }
-                            let video_glass = ui.painter().add(egui::Shape::Noop);
-                            let video = theme::icon_button(
-                                ui,
-                                Icon::Video,
-                                18.0,
-                                header_icon,
-                                palette.text,
-                                &tip,
-                            );
-                            if palette.vibrant() {
-                                ui.painter()
-                                    .set(video_glass, glass_button(&palette, video.rect));
-                            }
-                            if video.clicked() {
-                                app.actions.push(Action::StartVideoCall(chat.id.clone()));
-                            }
-                        }
-                    }
+                    //
+                    // From the right: More, then on glass the calls and
+                    // Search; on a plain header Search, the divider and the
+                    // calls, so the calls lead on the left.
                     let searching = app.chat_search_open;
-                    if !folded {
-                        let tip = format!(
-                            "{} ({})",
-                            crate::i18n::gettext(app.locale, "Search messages"),
-                            super::keys::label("Ctrl+F")
-                        );
-                        if palette.vibrant() {
-                            ui.add_space(BUTTON_GAP);
-                        }
-                        let search_glass = ui.painter().add(egui::Shape::Noop);
-                        let search = theme::icon_button(
-                            ui,
-                            Icon::Search,
-                            18.0,
-                            if searching {
-                                palette.accent
-                            } else {
-                                header_icon
-                            },
-                            palette.text,
-                            &tip,
-                        )
-                        .tab_stop(Stop::ChatSearch);
-                        if palette.vibrant() {
-                            ui.painter()
-                                .set(search_glass, glass_button(&palette, search.rect));
-                        }
-                        if search.clicked() {
-                            app.actions.push(if searching {
-                                Action::CloseChatSearch
-                            } else {
-                                Action::OpenChatSearch
-                            });
-                        }
-                        if let Some(ref comm) = community {
-                            if palette.vibrant() {
-                                ui.add_space(BUTTON_GAP);
+                    let order: &[HeaderSlot] = if palette.vibrant() {
+                        &[HeaderSlot::Calls, HeaderSlot::Search]
+                    } else {
+                        &[HeaderSlot::Search, HeaderSlot::Divider, HeaderSlot::Calls]
+                    };
+                    for slot in order {
+                        match slot {
+                            HeaderSlot::Divider => {
+                                if divider > 0.0 {
+                                    let (line, space) = HEADER_DIVIDER;
+                                    let (rect, _) = ui.allocate_exact_size(
+                                        vec2(line + 2.0 * space, HEADER_DIVIDER_HEIGHT),
+                                        Sense::hover(),
+                                    );
+                                    ui.painter().rect_filled(
+                                        Rect::from_center_size(
+                                            rect.center(),
+                                            vec2(line, HEADER_DIVIDER_HEIGHT),
+                                        ),
+                                        0.0,
+                                        palette.pane_edge(),
+                                    );
+                                }
                             }
-                            let comm_glass = ui.painter().add(egui::Shape::Noop);
-                            let comm_tip = crate::i18n::gettext(app.locale, "Community: {name}")
-                                .replace("{name}", &comm.name);
-                            let comm_btn = theme::icon_button(
-                                ui,
-                                Icon::Users,
-                                18.0,
-                                header_icon,
-                                palette.text,
-                                &comm_tip,
-                            );
-                            if palette.vibrant() {
-                                ui.painter()
-                                    .set(comm_glass, glass_button(&palette, comm_btn.rect));
+                            HeaderSlot::Calls => {
+                                if call_buttons > 0.0 {
+                                    let (call_tooltip, call_icon, call_fill, call) = if call_here {
+                                        (
+                                            crate::i18n::gettext(app.locale, "Hang up")
+                                                .into_owned(),
+                                            Icon::PhoneOff,
+                                            palette.danger,
+                                            Action::HangupCall,
+                                        )
+                                    } else {
+                                        (
+                                            crate::i18n::gettext(app.locale, "Voice call")
+                                                .into_owned(),
+                                            Icon::Phone,
+                                            header_icon,
+                                            Action::StartCall(chat.id.clone()),
+                                        )
+                                    };
+                                    // On a vibrant window each sits on its own glass, as
+                                    // Search and More do.
+                                    if palette.vibrant() {
+                                        ui.add_space(BUTTON_GAP);
+                                    }
+                                    let call_glass = ui.painter().add(egui::Shape::Noop);
+                                    let call_button = theme::icon_button(
+                                        ui,
+                                        call_icon,
+                                        18.0,
+                                        call_fill,
+                                        palette.text,
+                                        &call_tooltip,
+                                    );
+                                    if palette.vibrant() {
+                                        ui.painter().set(
+                                            call_glass,
+                                            glass_button(&palette, call_button.rect),
+                                        );
+                                    }
+                                    if call_button.clicked() {
+                                        app.actions.push(call);
+                                    }
+                                    if !call_here {
+                                        let tip = crate::i18n::gettext(app.locale, "Video call");
+                                        if palette.vibrant() {
+                                            ui.add_space(BUTTON_GAP);
+                                        }
+                                        let video_glass = ui.painter().add(egui::Shape::Noop);
+                                        let video = theme::icon_button(
+                                            ui,
+                                            Icon::Video,
+                                            18.0,
+                                            header_icon,
+                                            palette.text,
+                                            &tip,
+                                        );
+                                        if palette.vibrant() {
+                                            ui.painter().set(
+                                                video_glass,
+                                                glass_button(&palette, video.rect),
+                                            );
+                                        }
+                                        if video.clicked() {
+                                            app.actions
+                                                .push(Action::StartVideoCall(chat.id.clone()));
+                                        }
+                                    }
+                                }
                             }
-                            egui::Popup::menu(&comm_btn)
-                                .width(290.0)
-                                .frame(widgets::menu_frame(&palette))
-                                .show(|ui| {
-                                    super::communities::switcher_popup(app, ui, comm, &chat.id);
-                                });
+                            HeaderSlot::Search => {
+                                if !folded {
+                                    let tip = format!(
+                                        "{} ({})",
+                                        crate::i18n::gettext(app.locale, "Search messages"),
+                                        super::keys::label("Ctrl+F")
+                                    );
+                                    if palette.vibrant() {
+                                        ui.add_space(BUTTON_GAP);
+                                    }
+                                    let search_glass = ui.painter().add(egui::Shape::Noop);
+                                    let search = theme::icon_button(
+                                        ui,
+                                        Icon::Search,
+                                        18.0,
+                                        if searching {
+                                            palette.accent
+                                        } else {
+                                            header_icon
+                                        },
+                                        palette.text,
+                                        &tip,
+                                    )
+                                    .tab_stop(Stop::ChatSearch);
+                                    if palette.vibrant() {
+                                        ui.painter()
+                                            .set(search_glass, glass_button(&palette, search.rect));
+                                    }
+                                    if search.clicked() {
+                                        app.actions.push(if searching {
+                                            Action::CloseChatSearch
+                                        } else {
+                                            Action::OpenChatSearch
+                                        });
+                                    }
+                                    if let Some(ref comm) = community {
+                                        if palette.vibrant() {
+                                            ui.add_space(BUTTON_GAP);
+                                        }
+                                        let comm_glass = ui.painter().add(egui::Shape::Noop);
+                                        let comm_tip =
+                                            crate::i18n::gettext(app.locale, "Community: {name}")
+                                                .replace("{name}", &comm.name);
+                                        let comm_btn = theme::icon_button(
+                                            ui,
+                                            Icon::Users,
+                                            18.0,
+                                            header_icon,
+                                            palette.text,
+                                            &comm_tip,
+                                        );
+                                        if palette.vibrant() {
+                                            ui.painter().set(
+                                                comm_glass,
+                                                glass_button(&palette, comm_btn.rect),
+                                            );
+                                        }
+                                        egui::Popup::menu(&comm_btn)
+                                            .width(290.0)
+                                            .frame(widgets::menu_frame(&palette))
+                                            .show(|ui| {
+                                                super::communities::switcher_popup(
+                                                    app, ui, comm, &chat.id,
+                                                );
+                                            });
+                                    }
+                                }
+                            }
                         }
                     }
                     // A narrow window shows the list or the chat, not both;
@@ -1160,6 +1298,69 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
     ui.ctx()
         .data_mut(|data| data.insert_temp(header_rect_id(), rect));
     rect
+}
+
+/// Space between a plain header's avatar and its name, on the 4 point grid.
+const HEADER_AVATAR_GAP: f32 = 12.0;
+/// A plain header's name.
+const HEADER_NAME_SIZE: f32 = 16.0;
+/// The status under a plain header's name.
+const HEADER_STATUS_SIZE: f32 = 13.0;
+/// Space between a plain header's name and its status.
+const HEADER_LINE_GAP: f32 = 2.0;
+/// A plain header's divider between the call buttons and Search: its width
+/// and the space on each side of it.
+const HEADER_DIVIDER: (f32, f32) = (1.0, 8.0);
+/// How tall that divider is.
+const HEADER_DIVIDER_HEIGHT: f32 = 20.0;
+
+/// The groups of a chat header's buttons left of More, in the order a
+/// header lays them out from the right.
+enum HeaderSlot {
+    /// Search messages, and the community's button beside it.
+    Search,
+    /// The thin line between the calls and Search on a plain header.
+    Divider,
+    /// Voice and video calls, or Hang up.
+    Calls,
+}
+
+/// Whether the person of a one-to-one chat is online, for the dot on the
+/// header's avatar: `None` for a group, a channel, our own chat, or a
+/// person whose presence we have not heard, who gets no dot rather than a
+/// grey one that would claim they are away.
+fn presence_dot(app: &App, chat: &Chat) -> Option<bool> {
+    if !matches!(chat.kind, crate::model::ChatKind::Direct)
+        || app.me.as_deref() == Some(chat.id.as_str())
+    {
+        return None;
+    }
+    app.presence.get(&chat.id).map(|presence| presence.online)
+}
+
+/// How far below the header scrolled messages fade into its tone.
+const HEADER_FADE: f32 = 12.0;
+/// How far toward the text colour the header's tone moves once messages
+/// have scrolled out under it: a light change, not a line or a shadow.
+const HEADER_SCROLLED_TINT: f32 = 0.035;
+
+/// Whether the messages of `chat` have scrolled out under its header, as
+/// the message list last measured them.
+fn scrolled_under_header(ctx: &egui::Context, chat: &ChatId) -> bool {
+    ctx.data(|data| data.get_temp::<(f32, f32)>(scroll_metrics_id(chat)))
+        .is_some_and(|(offset, _)| offset > 0.5)
+}
+
+/// The fill of a plain chat header: the conversation's background, so the
+/// two read as one surface, a shade toward the text once messages scroll
+/// out under it. The presence dot's ring takes it too.
+fn header_fill(app: &App, ctx: &egui::Context, chat: &ChatId) -> Color32 {
+    let base = app.wallpaper().color;
+    if scrolled_under_header(ctx, chat) {
+        base.lerp_to_gamma(app.palette.text, HEADER_SCROLLED_TINT)
+    } else {
+        base
+    }
 }
 
 /// Where the chat header was last laid out, for the panes beside it.
@@ -1260,7 +1461,16 @@ fn subtitle(app: &App, chat: &Chat) -> (String, Color32) {
     }
     if let Some(presence) = app.presence.get(&chat.id) {
         if presence.online {
-            return ("online".to_owned(), palette.accent);
+            // A plain header shows it in the green dot on the avatar; the
+            // word under the name stays quiet.
+            return (
+                "online".to_owned(),
+                if palette.vibrant() {
+                    palette.accent
+                } else {
+                    palette.secondary
+                },
+            );
         }
         if let Some(seen) = presence.last_seen {
             return (crate::util::last_seen(app.locale, seen), palette.secondary);
