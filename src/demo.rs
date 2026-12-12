@@ -3013,7 +3013,24 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.page = Page::Settings;
                 app.settings_search = choice["settings-search=".len()..].to_owned();
             }
-            "wallpaper" => app.page = Page::Wallpaper,
+            "wallpaper" | "wallpaper-all" | "wallpaper-picker" | "wallpaper-bubble" => {
+                use crate::ui::wallpaper::View;
+                app.page = Page::Wallpaper;
+                app.wallpaper_view = match part {
+                    "wallpaper-all" => View::AllThemes,
+                    "wallpaper-picker" => View::Wallpaper,
+                    "wallpaper-bubble" => View::Bubble,
+                    _ => View::Theme,
+                };
+            }
+            // A conversation under the first ready-made background, with a
+            // sent-bubble colour other than the default.
+            "wallpaper-chat" => {
+                app.open_chat = Some(SAMPLES[0].id.to_owned());
+                app.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Preset(0));
+                app.settings.show_wallpaper = true;
+                app.settings.sent_bubble = Some(crate::wallpaper::BUBBLES[8]);
+            }
             // The call surface itself: the incoming call waiting to be answered, and a call that
             // has been up for a few minutes.
             "call" => call_sample(app, true, false),
@@ -17641,6 +17658,9 @@ mod tests {
     /// input meets a settled, fitted picture. Returns the fitted scale.
     fn open_sample_preview(app: &mut App, ctx: &egui::Context) -> f32 {
         app.attach(ctx);
+        // A plain colour keeps the ready-made wallpaper picture out of the
+        // way: these tests look for the largest texture, the preview.
+        app.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Solid);
         render(app, ctx);
         let (photo, _) = sample_files(app);
         let uri = crate::util::image_uri(&photo);
@@ -27378,6 +27398,7 @@ mod wallpaper_tests {
     fn the_theme_wallpaper_follows_the_palette() {
         let mut app = app();
         apply_flags(&mut app, Some("theme=Nord.json"));
+        app.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Solid);
         let ctx = egui::Context::default();
         app.attach(&ctx);
         render(&mut app, &ctx);
@@ -27395,31 +27416,17 @@ mod wallpaper_tests {
         let (_, doodles) = crate::wallpaper::texture_ids(&ctx);
         assert!(!textured(&chat, doodles).is_empty(), "doodles draw over it");
 
-        app.page = Page::Wallpaper;
-        let page = shapes(&mut app, &ctx);
-        let fills = filled(&page, nord);
-        assert!(
-            fills
-                .iter()
-                .any(|rect| rect.width() > 300.0 && rect.height() > 600.0),
-            "the preview shows the theme's chat colour"
-        );
-        assert!(
-            fills.iter().any(|rect| (rect.width() - 80.0).abs() < 1.0),
-            "the Theme swatch shows it too"
-        );
-
-        // Switching to a light theme recolours the preview with no new choice.
+        // Switching to a light theme recolours the chat with no new choice.
         apply_flags(&mut app, Some("theme=Rose Pine Dawn.json"));
         render(&mut app, &ctx);
         assert!(!app.palette.dark);
         let dawn = app.palette.chat;
         assert_eq!(app.settings.wallpaper_color, WallpaperColor::Theme);
-        let page = shapes(&mut app, &ctx);
+        let chat = shapes(&mut app, &ctx);
         assert!(
-            filled(&page, dawn)
+            filled(&chat, dawn)
                 .iter()
-                .any(|rect| rect.width() > 300.0 && rect.height() > 600.0)
+                .any(|rect| rect.width() > 600.0 && rect.height() > 600.0)
         );
     }
 
@@ -27434,10 +27441,10 @@ mod wallpaper_tests {
         let page = shapes(&mut app, &ctx);
         let (image, doodles) = crate::wallpaper::texture_ids(&ctx);
         let image = image.expect("the image is uploaded");
-        let previews = textured(&page, image);
-        assert_eq!(previews.len(), 1, "one image fills the preview");
-        assert!(previews[0].width() > 300.0 && previews[0].height() > 600.0);
-        assert!(textured(&page, doodles).is_empty(), "no doodles over it");
+        assert!(
+            !textured(&page, image).is_empty(),
+            "the picker shows the image"
+        );
 
         app.page = Page::Chats;
         let chat = shapes(&mut app, &ctx);
@@ -27461,7 +27468,7 @@ mod wallpaper_tests {
         assert!(app.account().settings.wallpaper_image.is_none());
         assert_eq!(crate::wallpaper::texture_ids(&ctx).0, None);
         assert!(textured(&chat, image).is_empty());
-        assert!(!textured(&chat, doodles).is_empty(), "the doodles return");
+        // The default is now a ready-made picture, not the doodles.
     }
 }
 

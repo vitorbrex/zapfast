@@ -3653,6 +3653,12 @@ pub enum Action {
     SetCustomTheme(String),
     SetWallpaperColor(crate::settings::WallpaperColor),
     SetWallpaperDoodles(bool),
+    /// Picks the background every conversation shows.
+    SetWallpaperChoice(crate::settings::WallpaperChoice),
+    /// Sets the colour of the bubbles you send; `None` goes back to the theme's.
+    SetSentBubble(Option<[u8; 3]>),
+    /// Opens a screen of the chat theme page.
+    SetWallpaperView(crate::ui::wallpaper::View),
     /// Asks for an image to use as the chat wallpaper.
     PickWallpaperImage,
     /// Goes back to the wallpaper colour and deletes the copied image.

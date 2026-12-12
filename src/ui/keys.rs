@@ -356,7 +356,10 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 Action::CloseInfo
             });
         } else if app.page == Page::Wallpaper {
-            actions.push(Action::Open(Page::Settings));
+            actions.push(match app.wallpaper_view.parent() {
+                Some(view) => Action::SetWallpaperView(view),
+                None => Action::Open(Page::Settings),
+            });
         } else if app.page == Page::Settings && !app.settings_search.is_empty() {
             actions.push(Action::SearchSettings(String::new()));
         } else if app.page == Page::Calls && app.new_call {

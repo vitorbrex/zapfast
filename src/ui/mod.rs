@@ -38,6 +38,7 @@ pub mod update;
 pub mod updates;
 mod viewfinder;
 mod voice_bar;
+pub mod wallpaper;
 pub mod widgets;
 
 use egui::{Align2, CornerRadius, Frame, Margin, Stroke, vec2};
@@ -233,7 +234,7 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
                     banner(app, ui);
                     communities::show(app, ui);
                 }
-                Page::Wallpaper => settings::wallpaper_show(app, ui),
+                Page::Wallpaper => wallpaper::show(app, ui),
             }
         });
     if let Some(region) = search_overlay {

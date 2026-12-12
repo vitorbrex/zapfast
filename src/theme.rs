@@ -459,6 +459,22 @@ impl Palette {
     /// on the outgoing bubble. Works for custom themes as well.
     pub fn on_bubble(&self, own: bool) -> Self {
         let fill = if own { self.bubble_out } else { self.bubble_in };
+        // A sent bubble the reader recoloured may not take the theme's text:
+        // white or near-black, whichever reads better on it.
+        if own && contrast(self.text, fill) < 4.5 {
+            let (light, dark) = (Color32::WHITE, Color32::from_rgb(0x11, 0x14, 0x15));
+            let text = if contrast(light, fill) >= contrast(dark, fill) {
+                light
+            } else {
+                dark
+            };
+            return Self { text, ..*self }.on_bubble_checked(own);
+        }
+        self.on_bubble_checked(own)
+    }
+
+    fn on_bubble_checked(&self, own: bool) -> Self {
+        let fill = if own { self.bubble_out } else { self.bubble_in };
         if self.showcase_dark() {
             // WDS `bubble-meta`: time, ticks and secondary text in white at
             // 60 % on either bubble; read ticks in `icon-ack`.

@@ -522,6 +522,8 @@ pub struct App {
     zoom_applied: bool,
     /// The wallpaper image named in the settings, decoded off this thread.
     pub wallpaper_image: crate::wallpaper::CustomImage,
+    /// Which screen of the chat theme page is open.
+    pub wallpaper_view: crate::ui::wallpaper::View,
 
     /// A sent message moves its chat up, so the chat list goes to the top,
     /// if it is near the top already (the list decides, from its offset).
@@ -1686,6 +1688,7 @@ impl App {
             reveal_theme_changes: !cfg!(test),
             zoom_applied: false,
             wallpaper_image: crate::wallpaper::CustomImage::default(),
+            wallpaper_view: crate::ui::wallpaper::View::default(),
             scroll_chats_to_top: false,
             stale_images: Vec::new(),
             pictures_checked: Instant::now(),
@@ -2373,18 +2376,25 @@ impl App {
         if self.palette.vibrant() {
             color = self.palette.vibrant_chat(color);
         }
+        use crate::settings::WallpaperChoice;
+        let uploaded = self.account().settings.wallpaper_image.is_some();
+        let choice = self
+            .settings
+            .wallpaper_choice_for(uploaded, self.palette.dark);
+        // Messages draws its conversations on a plain background.
+        let doodles = self.settings.show_wallpaper
+            && self.palette.bubbles != crate::theme::BubbleStyle::Messages;
         crate::wallpaper::Look {
             color,
-            // Messages draws its conversations on a plain background.
-            doodles: self.settings.show_wallpaper
-                && self.palette.bubbles != crate::theme::BubbleStyle::Messages,
-            image: self
-                .account()
-                .settings
-                .wallpaper_image
-                .is_some()
+            doodles,
+            image: (choice == WallpaperChoice::Upload && uploaded)
                 .then(|| self.wallpaper_image.ready())
                 .flatten(),
+            preset: match choice {
+                WallpaperChoice::Preset(id) if doodles => Some(id),
+                _ => None,
+            },
+            dark: self.palette.dark,
         }
     }
 
@@ -5308,6 +5318,9 @@ impl App {
                 // The copy may keep the earlier one's name: decode it anew.
                 self.account_mut().settings.wallpaper_image = Some(path);
                 self.account_mut().mark_settings_dirty();
+                // The picture just chosen is the one to show.
+                self.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Upload);
+                self.mark_settings_dirty();
                 if live {
                     self.wallpaper_image.reload();
                 }
@@ -8066,7 +8079,7 @@ impl App {
                     == egui::Theme::Dark
             }
         };
-        let palette = self.settings.cached_palette().unwrap_or_else(|| {
+        let mut palette = self.settings.cached_palette().unwrap_or_else(|| {
             if self.settings.theme == ThemeChoice::Messages {
                 if dark {
                     Palette::messages()
@@ -8079,6 +8092,13 @@ impl App {
                 Palette::light()
             }
         });
+        // The sent-bubble colour of the wallpaper screen. Messages keeps its
+        // own blue.
+        if let Some(base) = self.settings.sent_bubble
+            && palette.bubbles != crate::theme::BubbleStyle::Messages
+        {
+            palette.bubble_out = crate::wallpaper::sent_fill(base, palette.dark);
+        }
         if crate::theme::apply_text_rendering_change(ctx) {
             self.applied_dark = None;
         }
@@ -10777,6 +10797,16 @@ impl App {
             Action::SetWallpaperDoodles(show) => {
                 self.settings.show_wallpaper = show;
                 self.mark_settings_dirty();
+            }
+            Action::SetWallpaperChoice(choice) => {
+                self.settings.wallpaper_choice = Some(choice);
+                self.mark_settings_dirty();
+            }
+            Action::SetWallpaperView(view) => self.wallpaper_view = view,
+            Action::SetSentBubble(color) => {
+                self.settings.sent_bubble = color;
+                self.mark_settings_dirty();
+                self.apply_theme(ctx);
             }
             Action::PickWallpaperImage => self.backend.send(Command::PickWallpaperImage),
             Action::RemoveWallpaperImage => {

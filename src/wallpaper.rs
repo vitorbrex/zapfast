@@ -37,10 +37,278 @@ pub struct Look {
     pub doodles: bool,
     /// A decoded image of the reader's, which wins over colour and doodles.
     pub image: Option<(u64, Arc<ColorImage>)>,
+    /// A ready-made background (see `PRESETS`) tiled over the colour.
+    pub preset: Option<u8>,
+    /// Whether the window is dark, which picks the veil and the preset's
+    /// light or dark rendering.
+    pub dark: bool,
 }
+
+/// The ready-made backgrounds, drawn by the app's brand work: line art on
+/// near-black (about #151616), 627 px square, and repeating with almost no seam.
+const PRESETS: [&[u8]; 5] = [
+    include_bytes!("../assets/wallpapers/fundo-01.png"),
+    include_bytes!("../assets/wallpapers/fundo-02.png"),
+    include_bytes!("../assets/wallpapers/fundo-03.png"),
+    include_bytes!("../assets/wallpapers/fundo-04.png"),
+    include_bytes!("../assets/wallpapers/fundo-05.png"),
+];
+
+/// How many ready-made backgrounds the app ships.
+pub const PRESET_COUNT: u8 = PRESETS.len() as u8;
+
+/// The logical size one repeat of a ready-made background takes in a chat.
+pub const PRESET_TILE: f32 = 418.0;
+
+/// What the line art's flat ground measures in the source files.
+const PRESET_GROUND_LUMA: f32 = 21.0;
+/// The ground a ready-made background has in the light theme: WhatsApp Web's
+/// own light wallpaper colour (#F5F1EB), so the light chat keeps its warmth.
+const LIGHT_GROUND: [f32; 3] = [245.0, 241.0, 235.0];
+
+/// The flat ground a ready-made background sits on, before its veil.
+pub fn preset_ground(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(21, 22, 22)
+    } else {
+        Color32::from_rgb(245, 241, 235)
+    }
+}
+
+/// The veil over a ready-made background. Dark: a little black keeps the line
+/// art from competing with the bubbles. Light: the art is first inverted onto
+/// a light ground (see `preset_texture`), then a little white calms it.
+pub fn preset_veil(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_black_alpha(26)
+    } else {
+        Color32::from_white_alpha(51)
+    }
+}
+
+/// The veil over a picture of the reader's: strong, because nothing is known of
+/// how bright or busy it is, and the text on top must stay readable in both
+/// themes.
+pub fn image_veil(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_black_alpha(166)
+    } else {
+        Color32::from_white_alpha(199)
+    }
+}
+
+/// One pixel of the art as the theme shows it: as drawn in the dark theme,
+/// laid on the light ground (keeping its relief) in the light one.
+fn preset_pixel(pixel: [u8; 3], dark: bool) -> Color32 {
+    if dark {
+        return Color32::from_rgb(pixel[0], pixel[1], pixel[2]);
+    }
+    let luma =
+        0.2126 * f32::from(pixel[0]) + 0.7152 * f32::from(pixel[1]) + 0.0722 * f32::from(pixel[2]);
+    let relief = (luma - PRESET_GROUND_LUMA).max(0.0);
+    let channel = |ground: f32| (ground - relief).clamp(0.0, 255.0) as u8;
+    Color32::from_rgb(
+        channel(LIGHT_GROUND[0]),
+        channel(LIGHT_GROUND[1]),
+        channel(LIGHT_GROUND[2]),
+    )
+}
+
+/// Decodes background `id` into a texture for the dark or light theme, once
+/// per window. The light rendering keeps the art's relief but lays it on a
+/// light ground, with the lines darker than it.
+fn preset_texture(ctx: &egui::Context, id: u8, dark: bool) -> Option<TextureHandle> {
+    let key = egui::Id::unique("chat-wallpaper-preset").with((id, dark));
+    if let Some(texture) = ctx.data(|data| data.get_temp::<TextureHandle>(key)) {
+        return Some(texture);
+    }
+    let bytes = PRESETS.get(usize::from(id))?;
+    let decoded = image::load_from_memory(bytes).ok()?.to_rgb8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let pixels = decoded
+        .pixels()
+        .map(|pixel| preset_pixel([pixel[0], pixel[1], pixel[2]], dark))
+        .collect();
+    let options = TextureOptions {
+        wrap_mode: egui::TextureWrapMode::Repeat,
+        ..TextureOptions::LINEAR
+    };
+    let texture = ctx.load_texture(
+        format!("chat-wallpaper-preset-{id}"),
+        ColorImage::new(size, pixels),
+        options,
+    );
+    ctx.data_mut(|data| data.insert_temp(key, texture.clone()));
+    Some(texture)
+}
+
+/// Paints background `id` with its veil into `rect`, repeating every `tile`
+/// logical pixels from the rectangle's top-left corner.
+pub fn paint_preset(ui: &egui::Ui, rect: Rect, id: u8, dark: bool, tile: f32) {
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.rect_filled(rect, 0.0, preset_ground(dark));
+    if let Some(texture) = preset_texture(ui.ctx(), id, dark) {
+        let uv = Rect::from_min_max(
+            pos2(0.0, 0.0),
+            pos2(rect.width() / tile, rect.height() / tile),
+        );
+        painter.image(texture.id(), rect, uv, Color32::WHITE);
+    }
+    painter.rect_filled(rect, 0.0, preset_veil(dark));
+}
+
+/// The sent-bubble colours the picker offers, as dark-theme bases: each takes
+/// white text at 4.5:1 or better. The light theme lightens them (see
+/// [`sent_fill`]). The first is the theme's own green.
+pub const BUBBLES: [[u8; 3]; 32] = [
+    [0x14, 0x4d, 0x37],
+    [0x0f, 0x5c, 0x4d],
+    [0x1a, 0x6b, 0x3a],
+    [0x3d, 0x6b, 0x1f],
+    [0x0e, 0x5a, 0x6e],
+    [0x0d, 0x4f, 0x8b],
+    [0x1f, 0x4f, 0xb0],
+    [0x3b, 0x3f, 0xa6],
+    [0x5b, 0x3a, 0xa6],
+    [0x7a, 0x2f, 0x9e],
+    [0x9a, 0x2a, 0x7a],
+    [0xa3, 0x24, 0x5a],
+    [0xa3, 0x2a, 0x2a],
+    [0xa8, 0x48, 0x0c],
+    [0x8a, 0x55, 0x10],
+    [0x70, 0x62, 0x0e],
+    [0x5a, 0x5a, 0x5a],
+    [0x3a, 0x4a, 0x56],
+    [0x4e, 0x3b, 0x2c],
+    [0x6b, 0x3b, 0x2e],
+    [0x08, 0x7f, 0x5b],
+    [0x1c, 0x7f, 0x94],
+    [0x2b, 0x63, 0xc4],
+    [0x6f, 0x4f, 0xd1],
+    [0xc0, 0x39, 0x2b],
+    [0x9a, 0x44, 0x0a],
+    [0xb8, 0x32, 0x80],
+    [0x8a, 0x3e, 0xc4],
+    [0x2f, 0x7d, 0x32],
+    [0x0a, 0x7b, 0x83],
+    [0x3a, 0x5f, 0xcd],
+    [0x6b, 0x6f, 0x78],
+];
+
+/// The theme's own sent-bubble colour, which picking it again restores.
+pub const DEFAULT_BUBBLE: [u8; 3] = BUBBLES[0];
+
+/// The light theme's own sent bubble (WhatsApp's #D9FDD3).
+const LIGHT_DEFAULT_BUBBLE: Color32 = Color32::from_rgb(0xd9, 0xfd, 0xd3);
+
+/// The fill of a sent bubble for `base`: as it is in the dark theme, lightened
+/// toward white in the light theme so dark text reads on it.
+pub fn sent_fill(base: [u8; 3], dark: bool) -> Color32 {
+    let color = Color32::from_rgb(base[0], base[1], base[2]);
+    if dark {
+        color
+    } else if base == DEFAULT_BUBBLE {
+        LIGHT_DEFAULT_BUBBLE
+    } else {
+        color.lerp_to_gamma(Color32::WHITE, 0.62)
+    }
+}
+
+/// A ready-made look: a background, the doodles and a sent-bubble colour,
+/// applied together.
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub name: &'static str,
+    pub choice: crate::settings::WallpaperChoice,
+    pub doodles: bool,
+    pub bubble: [u8; 3],
+}
+
+/// The themes of the picker. The ready-made backgrounds come first, then the
+/// flat chat colour with the classic doodles.
+pub const THEMES: [Theme; 12] = {
+    use crate::settings::WallpaperChoice::{Preset, Solid};
+    [
+        Theme {
+            name: "Forest",
+            choice: Preset(0),
+            doodles: true,
+            bubble: BUBBLES[0],
+        },
+        Theme {
+            name: "Garden",
+            choice: Preset(1),
+            doodles: true,
+            bubble: BUBBLES[2],
+        },
+        Theme {
+            name: "Ocean",
+            choice: Preset(2),
+            doodles: true,
+            bubble: BUBBLES[5],
+        },
+        Theme {
+            name: "Ember",
+            choice: Preset(3),
+            doodles: true,
+            bubble: BUBBLES[13],
+        },
+        Theme {
+            name: "Violet",
+            choice: Preset(4),
+            doodles: true,
+            bubble: BUBBLES[8],
+        },
+        Theme {
+            name: "Lagoon",
+            choice: Preset(0),
+            doodles: true,
+            bubble: BUBBLES[4],
+        },
+        Theme {
+            name: "Rose",
+            choice: Preset(2),
+            doodles: true,
+            bubble: BUBBLES[11],
+        },
+        Theme {
+            name: "Slate",
+            choice: Preset(1),
+            doodles: true,
+            bubble: BUBBLES[17],
+        },
+        Theme {
+            name: "Classic",
+            choice: Solid,
+            doodles: true,
+            bubble: BUBBLES[0],
+        },
+        Theme {
+            name: "Midnight",
+            choice: Solid,
+            doodles: true,
+            bubble: BUBBLES[6],
+        },
+        Theme {
+            name: "Plum",
+            choice: Solid,
+            doodles: true,
+            bubble: BUBBLES[9],
+        },
+        Theme {
+            name: "Plain",
+            choice: Solid,
+            doodles: false,
+            bubble: BUBBLES[16],
+        },
+    ]
+};
 
 /// Paint the wallpaper over the conversation panel.
 pub fn paint(ui: &egui::Ui, look: &Look) {
+    if look.image.is_none() {
+        forget_image(ui.ctx());
+    }
     paint_rect(ui, ui.max_rect(), look);
 }
 
@@ -48,17 +316,19 @@ pub fn paint(ui: &egui::Ui, look: &Look) {
 /// there is one, otherwise the colour with the SVG's intrinsic 374 x 666
 /// logical-pixel doodle tile repeated in both axes.
 pub fn paint_rect(ui: &egui::Ui, rect: Rect, look: &Look) {
-    let painter = ui.painter().with_clip_rect(rect);
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     painter.rect_filled(rect, 0.0, look.color);
+    if let Some(image) = &look.image {
+        let texture = image_texture(ui.ctx(), image);
+        let uv = cover_uv(texture.resolution_vec2(), rect.size());
+        painter.image(texture.id(), rect, uv, Color32::WHITE);
+        painter.rect_filled(rect, 0.0, image_veil(look.dark));
+        return;
+    }
 
-    match &look.image {
-        Some(image) => {
-            let texture = image_texture(ui.ctx(), image);
-            let uv = cover_uv(texture.resolution_vec2(), rect.size());
-            painter.image(texture.id(), rect, uv, Color32::WHITE);
-            return;
-        }
-        None => forget_image(ui.ctx()),
+    if let Some(id) = look.preset {
+        paint_preset(ui, rect, id, look.dark, PRESET_TILE);
+        return;
     }
 
     if !look.doodles {
@@ -618,5 +888,106 @@ mod tests {
         assert!(custom.ready().is_none_or(|(next, _)| next > generation));
         custom.sync(None, &waker);
         assert!(custom.ready().is_none());
+    }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::*;
+    use crate::theme::{Palette, contrast};
+
+    /// `veil` laid over an opaque `under`, as the painter blends it.
+    fn veiled(under: Color32, veil: Color32) -> Color32 {
+        let alpha = f32::from(veil.a()) / 255.0;
+        // The veils are premultiplied black or white; their colour is the
+        // channel value over alpha.
+        let tone = if veil.r() == 0 { 0.0 } else { 255.0 };
+        let mix = |under: u8| (f32::from(under) * (1.0 - alpha) + tone * alpha).round() as u8;
+        Color32::from_rgb(mix(under.r()), mix(under.g()), mix(under.b()))
+    }
+
+    fn palettes() -> [(&'static str, Palette); 2] {
+        [("dark", Palette::dark()), ("light", Palette::light())]
+    }
+
+    #[test]
+    fn sent_bubble_text_reads_at_4_5_to_1_in_both_themes() {
+        for (name, palette) in palettes() {
+            let mut worst = f32::MAX;
+            for base in BUBBLES {
+                let mut themed = palette;
+                themed.bubble_out = sent_fill(base, palette.dark);
+                let themed = themed.on_bubble(true);
+                let ratio = contrast(themed.text, themed.bubble_out);
+                worst = worst.min(ratio);
+                assert!(ratio >= 4.5, "{name} bubble {base:02x?}: {ratio:.2}");
+            }
+            let received = palette.on_bubble(false);
+            let received_ratio = contrast(received.text, received.bubble_in);
+            assert!(
+                received_ratio >= 4.5,
+                "{name} received: {received_ratio:.2}"
+            );
+            println!(
+                "CONTRAST bubble text {name}: worst sent {worst:.2}, received {received_ratio:.2}"
+            );
+        }
+    }
+
+    #[test]
+    fn text_reads_on_every_veiled_background_in_both_themes() {
+        for (name, palette) in palettes() {
+            let dark = palette.dark;
+            for (id, bytes) in PRESETS.iter().enumerate() {
+                let decoded = image::load_from_memory(bytes).unwrap().to_rgb8();
+                let mut worst = f32::MAX;
+                let mut brightest = Color32::BLACK;
+                for pixel in decoded.pixels() {
+                    let shown = veiled(
+                        preset_pixel([pixel[0], pixel[1], pixel[2]], dark),
+                        preset_veil(dark),
+                    );
+                    let ratio = contrast(palette.text, shown);
+                    if ratio < worst {
+                        worst = ratio;
+                        brightest = shown;
+                    }
+                }
+                println!(
+                    "CONTRAST preset {} {name}: text {worst:.2} at worst pixel {brightest:?}",
+                    id + 1
+                );
+                assert!(worst >= 4.5, "preset {} {name}: {worst:.2}", id + 1);
+            }
+            // The solid ground and the worst picture there can be: pure white
+            // in the dark theme, pure black in the light one.
+            let ground = veiled(preset_ground(dark), preset_veil(dark));
+            println!(
+                "CONTRAST preset ground {name}: text {:.2}",
+                contrast(palette.text, ground)
+            );
+            let worst_picture = if dark { Color32::WHITE } else { Color32::BLACK };
+            let shown = veiled(worst_picture, image_veil(dark));
+            let ratio = contrast(palette.text, shown);
+            println!("CONTRAST upload worst pixel {name}: text {ratio:.2} on {shown:?}");
+            assert!(ratio >= 4.5, "upload {name}: {ratio:.2}");
+        }
+    }
+
+    #[test]
+    fn bubbles_stand_apart_from_the_veiled_background() {
+        // Informative: the bubble edge against the busiest background.
+        for (name, palette) in palettes() {
+            let dark = palette.dark;
+            let ground = veiled(preset_ground(dark), preset_veil(dark));
+            let worst = BUBBLES
+                .iter()
+                .map(|base| contrast(sent_fill(*base, dark), ground))
+                .fold(f32::MAX, f32::min);
+            println!(
+                "CONTRAST sent bubble vs ground {name}: worst {worst:.2}; received {:.2}",
+                contrast(palette.bubble_in, ground)
+            );
+        }
     }
 }
