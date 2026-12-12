@@ -154,7 +154,7 @@ impl ButtonStyle for Soft {
     }
 
     fn font(&self, _: &egui::Context, _: &Tokens, _: Size, _: Option<Tint>) -> egui::FontId {
-        theme::medium(13.0)
+        theme::TextStyle::SecondaryMedium.font()
     }
 
     fn cursor(&self) -> Option<egui::CursorIcon> {

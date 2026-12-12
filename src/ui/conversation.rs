@@ -250,7 +250,7 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     let label = widgets::line(
         ui,
         &crate::markup::plain(&app.resolve_mention_tokens(&row.text), &[]),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.text,
         text_width,
         1,
@@ -297,7 +297,7 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
     let painter = ui.painter().clone();
     let title = painter.layout(
         "ZapFast".to_owned(),
-        theme::regular(22.0),
+        theme::TextStyle::Headline.font(),
         palette.text,
         wrap,
     );
@@ -308,14 +308,14 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
             crate::i18n::gettext(app.locale, "Select a chat on the left.")
         }
         .into_owned(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.secondary,
         wrap,
     );
     let button_label = crate::i18n::gettext(app.locale, "Keyboard shortcuts");
     let button = painter.layout_no_wrap(
         button_label.into_owned(),
-        theme::semibold(14.0),
+        theme::TextStyle::BodyStrong.font(),
         palette.text,
     );
     // The reference card is 362 px tall: 45 px above the slot, the button
@@ -345,7 +345,11 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
         .map(|(_, label, _)| {
             let label = crate::i18n::gettext(app.locale, label);
             painter
-                .layout_no_wrap(label.into_owned(), theme::regular(12.0), palette.text)
+                .layout_no_wrap(
+                    label.into_owned(),
+                    theme::TextStyle::Meta.font(),
+                    palette.text,
+                )
                 .size()
                 .x
                 .max(super::widgets::ACTION_TILE_PILL.x)
@@ -373,7 +377,7 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
             painter
                 .layout(
                     label.into_owned(),
-                    theme::regular(12.0),
+                    theme::TextStyle::Meta.font(),
                     palette.text,
                     *width,
                 )
@@ -472,7 +476,7 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
             "Your personal messages are end-to-end encrypted.",
         )
         .into_owned(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.secondary,
         (area.width() - 2.0 * 16.0 - lock - 6.0).max(1.0),
     );
@@ -531,7 +535,7 @@ fn empty(app: &mut App, ui: &mut egui::Ui) {
         } else {
             crate::i18n::gettext(app.locale, "Select a chat on the left.")
         },
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.secondary,
     );
     if app.settings.show_shortcut_hints {
@@ -542,7 +546,7 @@ fn empty(app: &mut App, ui: &mut egui::Ui) {
                 crate::i18n::gettext(app.locale, "Ctrl+K to search · ? for keyboard shortcuts")
                     .as_ref(),
             ),
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.dim,
         );
     }
@@ -828,8 +832,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                     if !palette.vibrant() {
                                         // The name and the status under it, as
                                         // one column centred on the avatar.
-                                        let name_font = theme::semibold(HEADER_NAME_SIZE);
-                                        let status_font = theme::regular(HEADER_STATUS_SIZE);
+                                        let name_font = HEADER_NAME.font();
+                                        let status_font = HEADER_STATUS.font();
                                         let name_height =
                                             ui.fonts_mut(|fonts| fonts.row_height(&name_font));
                                         let column = if subtitle.is_empty() {
@@ -882,9 +886,9 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                                     &title,
                                                     // Lighter on glass, as Apple's.
                                                     if palette.vibrant() {
-                                                        theme::medium(15.0)
+                                                        theme::TextStyle::ListTitle.font()
                                                     } else {
-                                                        theme::semibold(17.0)
+                                                        theme::TextStyle::TitleHeader.font()
                                                     },
                                                     palette.text,
                                                 )
@@ -908,11 +912,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                                 text = widgets::rich_text(
                                                     ui,
                                                     &title,
-                                                    theme::semibold(if palette.vibrant() {
-                                                        14.0
+                                                    if palette.vibrant() {
+                                                        theme::TextStyle::BodyStrong.font()
                                                     } else {
-                                                        15.0
-                                                    }),
+                                                        theme::TextStyle::TitleCard.font()
+                                                    },
                                                     palette.text,
                                                 )
                                                 .rect;
@@ -923,13 +927,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                                             widgets::rich_text(
                                                                 ui,
                                                                 &subtitle,
-                                                                theme::regular(
-                                                                    if palette.vibrant() {
-                                                                        11.5
-                                                                    } else {
-                                                                        12.5
-                                                                    },
-                                                                ),
+                                                                if palette.vibrant() {
+                                                                    theme::TextStyle::Micro.font()
+                                                                } else {
+                                                                    theme::TextStyle::Caption.font()
+                                                                },
                                                                 color,
                                                             )
                                                             .rect,
@@ -1378,9 +1380,9 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
 /// Space between a plain header's avatar and its name, on the 4 point grid.
 const HEADER_AVATAR_GAP: f32 = 12.0;
 /// A plain header's name.
-const HEADER_NAME_SIZE: f32 = 16.0;
+const HEADER_NAME: theme::TextStyle = theme::TextStyle::TitleCard;
 /// The status under a plain header's name.
-const HEADER_STATUS_SIZE: f32 = 13.0;
+const HEADER_STATUS: theme::TextStyle = theme::TextStyle::Secondary;
 /// Space between a plain header's name and its status.
 const HEADER_LINE_GAP: f32 = 2.0;
 /// A plain header's divider between the call buttons and Search: its width
@@ -1747,7 +1749,7 @@ fn emoji_suggestions(app: &mut App, ui: &mut egui::Ui, field: egui::Id) {
             let emoji = widgets::line(
                 ui,
                 candidate.emoji,
-                theme::regular(22.0),
+                theme::TextStyle::Headline.font(),
                 palette.text,
                 30.0,
                 1,
@@ -1760,7 +1762,7 @@ fn emoji_suggestions(app: &mut App, ui: &mut egui::Ui, field: egui::Id) {
             let shortcode = widgets::line(
                 ui,
                 &candidate.shortcode,
-                theme::medium(13.0),
+                theme::TextStyle::SecondaryMedium.font(),
                 palette.text,
                 (rect.width() * 0.4).max(100.0),
                 1,
@@ -1775,7 +1777,7 @@ fn emoji_suggestions(app: &mut App, ui: &mut egui::Ui, field: egui::Id) {
             let name = widgets::line(
                 ui,
                 candidate.name,
-                theme::regular(12.5),
+                theme::TextStyle::Caption.font(),
                 palette.secondary,
                 (rect.right() - name_x - 8.0).max(0.0),
                 1,
@@ -1943,7 +1945,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 let detail = widgets::line(
                     ui,
                     &detail,
-                    theme::regular(11.5),
+                    theme::TextStyle::Micro.font(),
                     palette.secondary,
                     (rect.width() * 0.36).min(150.0),
                     1,
@@ -1951,7 +1953,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 let name = widgets::line(
                     ui,
                     label,
-                    theme::medium(13.5),
+                    theme::TextStyle::CompactMedium.font(),
                     palette.text,
                     rect.width() - detail.size().x - 62.0,
                     1,
@@ -2360,7 +2362,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 // more room above the capitals than below the descenders, and
                 // at fractional scales the glyphs round to the pixel grid off
                 // centre in it. Measured at this scale, snapped to a pixel.
-                let ink_middle = ink_middle(ui, line_height);
+                let ink_middle =
+                    ink_middle(ui, line_height, theme::regular(COMPOSER_TEXT_SIZE));
                 let top = fastframe_text::snap_to_pixels(
                     row_height - line / 2.0 - (text_height - line_height) - ink_middle,
                     ui.ctx().pixels_per_point(),
@@ -2873,8 +2876,10 @@ fn whole_points(points: f32) -> i8 {
 
 /// How far below the top of a composer text row the middle of its ink sits,
 /// at this scale: halfway from a capital's top to a descender's bottom.
-fn ink_middle(ui: &egui::Ui, line_height: f32) -> f32 {
-    let format = egui::TextFormat::simple(theme::regular(BODY_SIZE), Color32::WHITE);
+/// `font` is the font the draft is painted in, so the measure and the paint
+/// agree at every scale.
+fn ink_middle(ui: &egui::Ui, line_height: f32, font: egui::FontId) -> f32 {
+    let format = egui::TextFormat::simple(font, Color32::WHITE);
     let (galley, _) = crate::bidi::layout_editor(ui, "Hy", &format, f32::INFINITY, true);
     widgets::ink_middle(&galley).unwrap_or(line_height / 2.0)
 }
@@ -3140,11 +3145,16 @@ fn upload_strips(app: &mut App, ui: &mut egui::Ui, chat: &str) {
                     theme::text(
                         ui,
                         amount,
-                        theme::tabular(fastframe_fonts::Weight::Regular, 12.5),
+                        theme::TextStyle::Caption.tabular(),
                         palette.secondary,
                     );
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        theme::text(ui, &label, theme::semibold(12.5), palette.text);
+                        theme::text(
+                            ui,
+                            &label,
+                            theme::TextStyle::CaptionStrong.font(),
+                            palette.text,
+                        );
                     });
                 });
             });
@@ -3172,7 +3182,7 @@ fn edit_strip(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(app.locale, "Editing message"),
-                theme::semibold(12.5),
+                theme::TextStyle::CaptionStrong.font(),
                 palette.accent,
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -3256,8 +3266,13 @@ fn reply_card(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
                             - ui.spacing().item_spacing.x)
                             .max(0.0),
                     );
-                    widgets::rich_text(ui, &who, theme::semibold(13.5), tint);
-                    widgets::rich_text(ui, &summary, theme::regular(13.5), palette.secondary);
+                    widgets::rich_text(ui, &who, theme::TextStyle::CompactStrong.font(), tint);
+                    widgets::rich_text(
+                        ui,
+                        &summary,
+                        theme::TextStyle::Compact.font(),
+                        palette.secondary,
+                    );
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.set_height(text_height);
@@ -3304,7 +3319,12 @@ fn link_preview_strip(app: &mut App, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     let (bar, _) = ui.allocate_exact_size(vec2(3.0, 18.0), Sense::hover());
                     ui.painter().rect_filled(bar, 2.0, palette.accent);
-                    theme::text(ui, loading, theme::regular(12.5), palette.secondary);
+                    theme::text(
+                        ui,
+                        loading,
+                        theme::TextStyle::Caption.font(),
+                        palette.secondary,
+                    );
                 });
             })
         }
@@ -5459,7 +5479,7 @@ fn top_of_history(
                 theme::text(
                     ui,
                     crate::i18n::gettext(locale, "Loading older messages from your phone…"),
-                    theme::regular(12.5),
+                    theme::TextStyle::Caption.font(),
                     palette.secondary,
                 );
             });
@@ -5521,7 +5541,7 @@ fn typing_bubble(ui: &mut egui::Ui, view: &View<'_>, typers: &[(String, String, 
         }
         let backdrop = ui.painter().add(egui::Shape::Noop);
         // A one-line message's size: its margins around a line of its text.
-        let line = ui.fonts_mut(|fonts| fonts.row_height(&theme::regular(BODY_SIZE)));
+        let line = ui.fonts_mut(|fonts| fonts.row_height(&theme::TextStyle::Body.font()));
         let rect = Frame::new()
             .inner_margin(text_margin(&palette))
             .show(ui, |ui| {
@@ -6713,7 +6733,7 @@ fn bubble_frame(
             let response = widgets::rich_text(
                 ui,
                 &name,
-                theme::semibold(13.0),
+                theme::TextStyle::SecondaryStrong.font(),
                 palette.sender(crate::util::hue(&message.sender)),
             );
             let response = ui
@@ -7406,8 +7426,18 @@ fn quote_block(
                 |ui| {
                     ui.set_width(inner_width);
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    widgets::rich_text(ui, &who, theme::semibold(12.5), colours.name);
-                    widgets::rich_text(ui, &summary, theme::regular(12.5), colours.text);
+                    widgets::rich_text(
+                        ui,
+                        &who,
+                        theme::TextStyle::CaptionStrong.font(),
+                        colours.name,
+                    );
+                    widgets::rich_text(
+                        ui,
+                        &summary,
+                        theme::TextStyle::Caption.font(),
+                        colours.text,
+                    );
                 },
             );
         })
@@ -7470,12 +7500,17 @@ fn call_entry(
 ) -> Option<Rect> {
     let title = entry.title(locale);
     let detail = entry.detail(locale);
-    let title_galley =
-        ui.painter()
-            .layout_no_wrap(title.clone(), theme::medium(14.0), palette.text);
+    let title_galley = ui.painter().layout_no_wrap(
+        title.clone(),
+        theme::TextStyle::LabelButton.font(),
+        palette.text,
+    );
     let detail_galley = detail.as_ref().map(|detail| {
-        ui.painter()
-            .layout_no_wrap(detail.clone(), theme::regular(12.5), palette.secondary)
+        ui.painter().layout_no_wrap(
+            detail.clone(),
+            theme::TextStyle::Caption.font(),
+            palette.secondary,
+        )
     });
     let detail_width = detail_galley.as_ref().map_or(0.0, |galley| galley.size().x);
     // The time follows the detail on its line, 8 points after it as after a
@@ -7589,7 +7624,7 @@ fn forwarded_label(
         &crate::i18n::gettext(locale, "Forwarded"),
         0.0,
         egui::TextFormat {
-            font_id: theme::regular(12.5),
+            font_id: theme::TextStyle::Caption.font(),
             color: palette.dim,
             italics: true,
             ..Default::default()
@@ -7656,7 +7691,7 @@ fn clock_width(ui: &egui::Ui, message: &Message) -> f32 {
     ui.painter()
         .layout_no_wrap(
             crate::util::clock(message.timestamp),
-            theme::regular(11.0),
+            theme::TextStyle::Micro.font(),
             Color32::WHITE,
         )
         .size()
@@ -7671,7 +7706,7 @@ fn footer_width(
     starred: bool,
     pinned: bool,
 ) -> f32 {
-    let font = theme::regular(11.0);
+    let font = theme::TextStyle::Micro.font();
     let time = clock_width(ui, message);
     let edited = if message.edited {
         ui.painter()
@@ -7690,7 +7725,7 @@ fn footer_width(
         ui.painter()
             .layout_no_wrap(
                 crate::i18n::gettext(locale, "Not sent").into_owned(),
-                theme::medium(11.0),
+                theme::TextStyle::MicroMedium.font(),
                 Color32::WHITE,
             )
             .size()
@@ -7785,14 +7820,14 @@ fn footer_over_picture(
     actions: &mut Vec<Action>,
 ) {
     let palette = &view.palette;
-    let font = theme::regular(11.0);
+    let font = theme::TextStyle::Micro.font();
     let time =
         ui.painter()
             .layout_no_wrap(crate::util::clock(message.timestamp), font, Color32::WHITE);
     let failed = not_sent(message).then(|| {
         ui.painter().layout_no_wrap(
             crate::i18n::gettext(view.locale, "Not sent").into_owned(),
-            theme::medium(11.0),
+            theme::TextStyle::MicroMedium.font(),
             Color32::WHITE,
         )
     });
@@ -7981,7 +8016,7 @@ fn footer(
     let failed = not_sent(message).then(|| {
         ui.painter().layout_no_wrap(
             crate::i18n::gettext(view.locale, "Not sent").into_owned(),
-            theme::medium(11.0),
+            theme::TextStyle::MicroMedium.font(),
             palette.text,
         )
     });
@@ -8122,7 +8157,14 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
             .join(" "),
         message.reactions.len()
     );
-    let line = widgets::line(ui, &label, theme::regular(13.0), palette.text, 200.0, 1);
+    let line = widgets::line(
+        ui,
+        &label,
+        theme::TextStyle::Secondary.font(),
+        palette.text,
+        200.0,
+        1,
+    );
     let (_, rect) = ui.allocate_space(line.size() + vec2(12.0, 6.0));
     ui.ctx()
         .data_mut(|data| data.insert_temp(reactions_rect_id(&message.chat, &message.id), rect));
@@ -8251,7 +8293,12 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
                                         ui.close();
                                     }
                                 } else {
-                                    theme::text(ui, who, theme::regular(13.0), palette.text);
+                                    theme::text(
+                                        ui,
+                                        who,
+                                        theme::TextStyle::Secondary.font(),
+                                        palette.text,
+                                    );
                                 }
                                 if mixed {
                                     ui.with_layout(
@@ -8261,7 +8308,7 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
                                             let drawn = widgets::rich_text(
                                                 ui,
                                                 emoji,
-                                                theme::regular(16.0),
+                                                theme::TextStyle::BodyLarge.font(),
                                                 palette.text,
                                             );
                                             emoji_rects.push(drawn.rect);
@@ -8304,7 +8351,7 @@ fn summary_chip(
     let line = widgets::line(
         ui,
         &format!("{emoji} {count}"),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.text,
         120.0,
         1,
@@ -8644,7 +8691,14 @@ fn context_menu(
             ui.spacing_mut().item_spacing.x = 2.0;
             for emoji in quick_reactions(message, view.reaction_emoji) {
                 let chosen = mine == Some(emoji);
-                let line = widgets::line(ui, emoji, theme::regular(20.0), palette.text, 40.0, 1);
+                let line = widgets::line(
+                    ui,
+                    emoji,
+                    theme::TextStyle::Emoji.font(),
+                    palette.text,
+                    40.0,
+                    1,
+                );
                 let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
                 // Screen readers speak the emoji's name.
                 response.widget_info(|| {
@@ -9861,12 +9915,17 @@ fn content(
                     let name = details
                         .as_ref()
                         .map_or(display_name.as_str(), |contact| contact.name.as_str());
-                    widgets::rich_text(ui, name, theme::medium(14.0), palette.text);
+                    widgets::rich_text(
+                        ui,
+                        name,
+                        theme::TextStyle::LabelButton.font(),
+                        palette.text,
+                    );
                     if let Some(contact) = details.as_ref() {
                         theme::text(
                             ui,
                             shared_contact_number(contact),
-                            theme::regular(12.5),
+                            theme::TextStyle::Caption.font(),
                             palette.secondary,
                         );
                     }
@@ -9930,7 +9989,12 @@ fn content(
             mirrored_row(ui, own, icon, |ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    widgets::rich_text(ui, name, theme::medium(14.0), palette.text);
+                    widgets::rich_text(
+                        ui,
+                        name,
+                        theme::TextStyle::LabelButton.font(),
+                        palette.text,
+                    );
                     let stickers =
                         crate::i18n::ngettext(view.locale, "{} sticker", "{} stickers", *count)
                             .replace("{}", &count.to_string());
@@ -9939,14 +10003,24 @@ fn content(
                     } else {
                         format!("{publisher} · {stickers}")
                     };
-                    widgets::rich_text(ui, &detail, theme::regular(12.5), palette.secondary);
+                    widgets::rich_text(
+                        ui,
+                        &detail,
+                        theme::TextStyle::Caption.font(),
+                        palette.secondary,
+                    );
                     if let Some(caption) = caption {
-                        widgets::rich_text(ui, caption, theme::regular(13.5), palette.text);
+                        widgets::rich_text(
+                            ui,
+                            caption,
+                            theme::TextStyle::Compact.font(),
+                            palette.text,
+                        );
                     }
                     if theme::link(
                         ui,
                         crate::i18n::gettext(view.locale, "View stickers"),
-                        theme::regular(12.5),
+                        theme::TextStyle::Caption.font(),
                         palette.link,
                     )
                     .clicked()
@@ -10004,7 +10078,7 @@ fn content(
                     theme::text(
                         ui,
                         crate::i18n::gettext(view.locale, "This message was deleted"),
-                        theme::regular(13.5),
+                        theme::TextStyle::Compact.font(),
                         palette.secondary,
                     );
                 },
@@ -10027,7 +10101,7 @@ fn content(
                         widgets::rich_text(
                             ui,
                             &crate::i18n::gettext(view.locale, "Live location"),
-                            theme::medium(14.0),
+                            theme::TextStyle::LabelButton.font(),
                             palette.text,
                         );
                         widgets::rich_text(
@@ -10036,7 +10110,7 @@ fn content(
                                 view.locale,
                                 "Open WhatsApp on your phone to follow it.",
                             ),
-                            theme::regular(12.5),
+                            theme::TextStyle::Caption.font(),
                             palette.secondary,
                         );
                     });
@@ -10079,7 +10153,12 @@ fn content(
                     theme::icon(ui, Icon::Smartphone, 16.0, palette.dim);
                 },
                 |ui| {
-                    theme::text(ui, text, theme::regular(13.5), palette.secondary);
+                    theme::text(
+                        ui,
+                        text,
+                        theme::TextStyle::Compact.font(),
+                        palette.secondary,
+                    );
                 },
             );
             None
@@ -10096,7 +10175,7 @@ fn content(
                         ui,
                         crate::i18n::gettext(view.locale, "Unsupported: {what}")
                             .replace("{what}", &crate::model::unsupported_kind(view.locale, what)),
-                        theme::regular(13.5),
+                        theme::TextStyle::Compact.font(),
                         palette.secondary,
                     );
                 },
@@ -10963,7 +11042,7 @@ fn interactive_buttons(
         let line = widgets::line(
             ui,
             &button.label,
-            theme::medium(14.0),
+            theme::TextStyle::LabelButton.font(),
             color,
             (width - 48.0).max(1.0),
             2,
@@ -11087,7 +11166,7 @@ fn interactive_buttons(
         widgets::rich_text(
             ui,
             &crate::i18n::gettext(view.locale, "More content in WhatsApp Web or on your phone"),
-            theme::regular(12.0),
+            theme::TextStyle::Meta.font(),
             palette.secondary,
         );
     }
@@ -11477,13 +11556,18 @@ fn preview_layout(
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.set_width(column);
                 if let Some(title) = &preview.title {
-                    widgets::rich_text(ui, title, theme::semibold(13.5), palette.text);
+                    widgets::rich_text(
+                        ui,
+                        title,
+                        theme::TextStyle::CompactStrong.font(),
+                        palette.text,
+                    );
                 }
                 if let Some(description) = &preview.description {
                     let line = widgets::line(
                         ui,
                         description,
-                        theme::regular(12.5),
+                        theme::TextStyle::Caption.font(),
                         palette.secondary,
                         ui.available_width(),
                         2,
@@ -11491,7 +11575,7 @@ fn preview_layout(
                     let (rect, _) = ui.allocate_exact_size(line.size(), Sense::hover());
                     line.paint(ui, rect.min, palette.secondary);
                 }
-                theme::text(ui, &domain, theme::regular(12.0), palette.dim);
+                theme::text(ui, &domain, theme::TextStyle::Meta.font(), palette.dim);
             });
         });
     })
@@ -11767,7 +11851,7 @@ fn tile_notice(
 ) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple(
         text.into(),
-        theme::regular(11.5),
+        theme::TextStyle::Micro.font(),
         color,
         (rect.width() - 2.0 * TILE_NOTICE_MARGIN).max(1.0),
     );
@@ -12114,7 +12198,7 @@ fn picture(
                         rect.center() + vec2(0.0, 34.0),
                         Align2::CENTER_CENTER,
                         crate::util::bytes(media.size),
-                        theme::regular(11.5),
+                        theme::TextStyle::Micro.font(),
                         Color32::WHITE,
                     );
                 }
@@ -12529,7 +12613,7 @@ fn video(
                 if !label.is_empty() {
                     let galley = ui.painter().layout_no_wrap(
                         label.join(" · "),
-                        theme::medium(11.5),
+                        theme::TextStyle::MicroMedium.font(),
                         Color32::WHITE,
                     );
                     let chip = Rect::from_min_size(
@@ -13027,7 +13111,7 @@ fn attachment(
     let name = widgets::line(
         ui,
         title,
-        theme::medium(14.0),
+        theme::TextStyle::LabelButton.font(),
         palette.text,
         attachment_name_width(card),
         ATTACHMENT_NAME_ROWS,
@@ -13086,9 +13170,11 @@ fn attachment(
                     }
                     _ => detail.to_owned(),
                 };
-                let detail =
-                    ui.painter()
-                        .layout_no_wrap(detail, theme::regular(12.0), palette.secondary);
+                let detail = ui.painter().layout_no_wrap(
+                    detail,
+                    theme::TextStyle::Meta.font(),
+                    palette.secondary,
+                );
                 // The name and the detail are centred together on the
                 // disc's axis, whatever the number of rows the name takes.
                 let row = 52.0 + taller;
@@ -13733,7 +13819,12 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
             selected.len() as u32,
         )
         .replace("{count}", &selected.len().to_string());
-        theme::text(ui, &count, theme::medium(14.5), palette.text);
+        theme::text(
+            ui,
+            &count,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // The selection stays open with nothing in it, as its check
             // boxes do; there is nothing to forward until one is ticked.
@@ -14420,7 +14511,7 @@ END:VCARD"
         job.append(
             "H",
             0.0,
-            egui::TextFormat::simple(theme::regular(BODY_SIZE), Color32::WHITE),
+            egui::TextFormat::simple(theme::TextStyle::Body.font(), Color32::WHITE),
         );
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let galley = ui.painter().layout_job(job.clone());

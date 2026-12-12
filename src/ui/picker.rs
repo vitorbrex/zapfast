@@ -205,7 +205,7 @@ fn tabs(app: &mut App, ui: &mut egui::Ui, palette: &Palette, current: PickerTab,
                     rect.center(),
                     Align2::CENTER_CENTER,
                     labels[index].as_ref(),
-                    theme::bold(13.0),
+                    theme::TextStyle::SecondaryStrong.font(),
                     color,
                 );
             }
@@ -266,7 +266,7 @@ fn pill_search(
     Icon::Search
         .image(palette.secondary, 20.0)
         .paint_at(ui, icon_rect);
-    let format = egui::TextFormat::simple(theme::regular(15.0), palette.text);
+    let format = egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
     let probe = crate::bidi::layout_field(ui, "H", &format);
     let line_height = probe.size().y;
     let middle = fastframe_ui::paint::cap_middle(ui.ctx(), &probe);
@@ -299,9 +299,9 @@ fn pill_search(
         .hint_text(
             egui::RichText::new(hint)
                 .color(palette.secondary)
-                .font(theme::regular(15.0)),
+                .font(theme::TextStyle::BodyLarge.font()),
         )
-        .font(theme::regular(15.0))
+        .font(theme::TextStyle::BodyLarge.font())
         .text_color(palette.text)
         .frame(egui::Frame::NONE)
         .margin(egui::Margin::ZERO)
@@ -702,7 +702,7 @@ fn reaction_picker(app: &mut App, ctx: &egui::Context) {
                                 theme::text(
                                     ui,
                                     gettext(app.locale, "React to message"),
-                                    theme::semibold(13.0),
+                                    theme::TextStyle::SecondaryStrong.font(),
                                     palette.text,
                                 );
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -724,7 +724,7 @@ fn reaction_picker(app: &mut App, ctx: &egui::Context) {
                                 let line = widgets::line(
                                     ui,
                                     &format!("{name}: {summary}"),
-                                    theme::regular(12.0),
+                                    theme::TextStyle::Meta.font(),
                                     palette.secondary,
                                     width,
                                     1,
@@ -818,7 +818,14 @@ fn category_strip(
             if ui.is_rect_visible(rect) {
                 let middle = pos2(rect.center().x, rect.top() + STRIP_ICON_Y);
                 let slot = Rect::from_center_size(middle, Vec2::splat(24.0));
-                let line = widgets::line(ui, glyph, theme::regular(22.0), palette.text, cell, 1);
+                let line = widgets::line(
+                    ui,
+                    glyph,
+                    theme::TextStyle::Emoji.font(),
+                    palette.text,
+                    cell,
+                    1,
+                );
                 let at = slot.center() - line.size() / 2.0;
                 line.paint(ui, at, palette.text);
                 if !selected && !response.hovered() {
@@ -883,8 +890,14 @@ fn category_tabs(
                         ui.painter()
                             .rect_filled(rect.shrink(2.0), 6.0, palette.surface_hover);
                     }
-                    let line =
-                        widgets::line(ui, glyph, theme::regular(16.0), palette.text, cell, 1);
+                    let line = widgets::line(
+                        ui,
+                        glyph,
+                        theme::TextStyle::BodyLarge.font(),
+                        palette.text,
+                        cell,
+                        1,
+                    );
                     line.paint(ui, rect.center() - line.size() / 2.0, palette.text);
                     if selected {
                         ui.painter().hline(
@@ -1081,9 +1094,9 @@ fn emoji_grid(
                         Align2::LEFT_BOTTOM,
                         section_name(app.locale, label).as_ref(),
                         if panel {
-                            theme::medium(14.0)
+                            theme::TextStyle::LabelButton.font()
                         } else {
-                            theme::semibold(12.5)
+                            theme::TextStyle::CaptionStrong.font()
                         },
                         palette.secondary,
                     );
@@ -1481,12 +1494,17 @@ fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             theme::text(
                 ui,
                 gettext(app.locale, "Searching…"),
-                theme::regular(12.5),
+                theme::TextStyle::Caption.font(),
                 palette.secondary,
             );
         });
     } else if let Some(error) = app.gif_error.as_ref().filter(|error| !error.bad_key) {
-        theme::paragraph(ui, &error.message, theme::regular(13.0), palette.danger);
+        theme::paragraph(
+            ui,
+            &error.message,
+            theme::TextStyle::Secondary.font(),
+            palette.danger,
+        );
     }
     let results = app.gif_results.clone();
     let gap = 6.0;
@@ -1579,7 +1597,7 @@ fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
                     theme::text(
                         ui,
                         gettext(app.locale, "Search for a GIF or browse trending results."),
-                        theme::regular(13.0),
+                        theme::TextStyle::Secondary.font(),
                         palette.secondary,
                     );
                 });
@@ -1718,7 +1736,12 @@ fn shelf_strip(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
 fn shelf_hint(ui: &mut egui::Ui, palette: &Palette, text: &str) {
     ui.add_space(24.0);
     ui.vertical_centered(|ui| {
-        theme::paragraph(ui, text, theme::regular(13.0), palette.secondary);
+        theme::paragraph(
+            ui,
+            text,
+            theme::TextStyle::Secondary.font(),
+            palette.secondary,
+        );
     });
 }
 
@@ -1818,7 +1841,12 @@ fn sticker_body(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
                     return;
                 };
                 ui.horizontal(|ui| {
-                    theme::text(ui, &pack.name, theme::semibold(13.0), palette.text);
+                    theme::text(
+                        ui,
+                        &pack.name,
+                        theme::TextStyle::SecondaryStrong.font(),
+                        palette.text,
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let remove = theme::icon_button(
                             ui,
@@ -2230,7 +2258,7 @@ fn create_tile(
             pos2(square.center().x, square.bottom() - 9.0),
             Align2::CENTER_CENTER,
             gettext(locale, "Create").as_ref(),
-            theme::regular(11.0),
+            theme::TextStyle::Micro.font(),
             palette.text,
         );
     }

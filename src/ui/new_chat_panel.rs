@@ -291,7 +291,7 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         crate::i18n::gettext(app.locale, "No matching contacts"),
-                        theme::regular(14.0),
+                        theme::TextStyle::Body.font(),
                         palette.secondary,
                     );
                 });
@@ -368,13 +368,20 @@ fn paint_lines(
 ) {
     let left = content.left() + AVATAR + GAP;
     let width = (content.right() - trailing - left).max(1.0);
-    let name = widgets::line(ui, name, theme::medium(16.0), palette.text, width, 1);
+    let name = widgets::line(
+        ui,
+        name,
+        theme::TextStyle::ListTitle.font(),
+        palette.text,
+        width,
+        1,
+    );
     match detail {
         Some(detail) => {
             let detail = widgets::line(
                 ui,
                 detail,
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
                 width,
                 1,
@@ -434,7 +441,7 @@ fn letter_row(ui: &mut egui::Ui, palette: &Palette, letter: char) {
         let line = widgets::line(
             ui,
             &letter.to_string(),
-            theme::medium(14.0),
+            theme::TextStyle::LabelButton.font(),
             palette.secondary,
             rect.width(),
             1,
@@ -516,7 +523,7 @@ fn members(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(app.locale, "No matching contacts"),
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
             );
         });
@@ -595,14 +602,14 @@ fn naming(app: &mut App, ui: &mut egui::Ui) {
                             names.len() as u32,
                         )
                         .replace("{count}", &names.len().to_string()),
-                        theme::medium(14.0),
+                        theme::TextStyle::LabelButton.font(),
                         palette.text,
                     );
                     ui.add_space(4.0);
                     let list = widgets::line(
                         ui,
                         &names.join(", "),
-                        theme::regular(14.0),
+                        theme::TextStyle::Body.font(),
                         palette.secondary,
                         ui.available_width(),
                         3,
@@ -673,7 +680,7 @@ fn group_photo(app: &mut App, ui: &mut egui::Ui, draft: &Draft) {
                     let line = widgets::line(
                         ui,
                         add.as_ref(),
-                        theme::regular(14.0),
+                        theme::TextStyle::Body.font(),
                         palette.secondary,
                         GROUP_PHOTO - 2.0 * 24.0,
                         2,
@@ -723,9 +730,16 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
     let mut name = draft.name.clone();
     let typed = name.chars().count();
     let counter = format!("{typed}/{}", crate::model::GROUP_NAME_LIMIT);
-    let counter_line = widgets::line(ui, &counter, theme::regular(12.0), palette.dim, 80.0, 1);
+    let counter_line = widgets::line(
+        ui,
+        &counter,
+        theme::TextStyle::Meta.font(),
+        palette.dim,
+        80.0,
+        1,
+    );
     let counter_width = counter_line.size().x + 8.0;
-    let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
+    let format = egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
     let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
         crate::bidi::layout_field(ui, text.as_str(), &format)
     };
@@ -735,7 +749,7 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
         Align::LEFT
     };
     let mut trailing = |ui: &mut egui::Ui| {
-        theme::text(ui, &counter, theme::regular(12.0), palette.dim);
+        theme::text(ui, &counter, theme::TextStyle::Meta.font(), palette.dim);
     };
     let response = ui
         .add_enabled_ui(!draft.creating, |ui| {
@@ -747,12 +761,12 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
                     .hint_text(
                         egui::RichText::new(hint.as_ref())
                             .color(palette.dim)
-                            .font(theme::regular(16.0)),
+                            .font(theme::TextStyle::BodyLarge.font()),
                     )
                     .char_limit(crate::model::GROUP_NAME_LIMIT)
                     .align(egui::Align2([align, Align::TOP]))
                     .layouter(&mut layouter),
-                theme::regular(16.0),
+                theme::TextStyle::BodyLarge.font(),
                 counter_width,
                 Some(&mut trailing),
             )

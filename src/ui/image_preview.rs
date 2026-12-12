@@ -1008,7 +1008,7 @@ fn pending(
             pos2(stage.center().x, disc.bottom() + 12.0),
             egui::Align2::CENTER_CENTER,
             error,
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.danger,
         );
     }
@@ -1024,7 +1024,7 @@ fn pending(
         button.center(),
         egui::Align2::CENTER_CENTER,
         crate::i18n::gettext(app.locale, "Download"),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.text,
     );
     response.widget_info(|| {
@@ -1182,7 +1182,7 @@ fn video(
                 pos2(media.center().x, media.bottom() - 18.0),
                 egui::Align2::CENTER_CENTER,
                 error,
-                theme::regular(12.5),
+                theme::TextStyle::Caption.font(),
                 palette.danger,
             );
         }
@@ -1714,10 +1714,10 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
     let mut labels: Vec<_> = [
         preview
             .pack_name()
-            .map(|text| (text, theme::medium(14.5), palette.text)),
+            .map(|text| (text, theme::TextStyle::LabelButton.font(), palette.text)),
         preview
             .publisher()
-            .map(|text| (text, theme::regular(13.0), palette.secondary)),
+            .map(|text| (text, theme::TextStyle::Secondary.font(), palette.secondary)),
     ]
     .into_iter()
     .flatten()

@@ -300,7 +300,7 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         let heading = widgets::line(
             ui,
             label,
-            theme::semibold(18.0),
+            theme::TextStyle::TitleHeader.font(),
             palette.text,
             (ui.available_width() - 36.0).max(1.0),
             2,
@@ -326,7 +326,7 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         widgets::rich_text(
             ui,
             &crate::i18n::gettext(app.locale, "This list is no longer available."),
-            theme::regular(14.0),
+            theme::TextStyle::Body.font(),
             palette.secondary,
         );
         return;
@@ -345,7 +345,12 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         } else {
             crate::i18n::gettext(app.locale, "Connect to WhatsApp to reply")
         };
-        widgets::rich_text(ui, &reason, theme::regular(13.0), palette.secondary);
+        widgets::rich_text(
+            ui,
+            &reason,
+            theme::TextStyle::Secondary.font(),
+            palette.secondary,
+        );
     }
     ui.add_space(8.0);
     let height = (ui.ctx().content_rect().height() - 200.0).clamp(100.0, 420.0);
@@ -366,7 +371,7 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
                             widgets::rich_text(
                                 ui,
                                 section,
-                                theme::semibold(12.5),
+                                theme::TextStyle::CaptionStrong.font(),
                                 palette.secondary,
                             );
                             ui.add_space(4.0);
@@ -402,7 +407,7 @@ fn interactive_option(
     let title = super::widgets::line(
         ui,
         &option.title,
-        theme::medium(14.0),
+        theme::TextStyle::LabelButton.font(),
         palette.text,
         (width - 52.0).max(1.0),
         2,
@@ -411,7 +416,7 @@ fn interactive_option(
         super::widgets::line(
             ui,
             &option.description,
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.secondary,
             (width - 52.0).max(1.0),
             3,
@@ -482,7 +487,12 @@ fn unlock_locked_chats(app: &mut App, ui: &mut egui::Ui) {
             "Enter your local ZapFast code. Leaving the Locked tab or closing the window locks it again.",
         )
     };
-    theme::paragraph(ui, desc_text, theme::regular(13.0), palette.secondary);
+    theme::paragraph(
+        ui,
+        desc_text,
+        theme::TextStyle::Secondary.font(),
+        palette.secondary,
+    );
     let entry_id = ui.make_persistent_id("locked-code");
     let confirm_id = ui.make_persistent_id("locked-code-confirm");
     // TextEdit consumes Enter while surrendering focus. Capture and consume
@@ -582,7 +592,7 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
             app.locale,
             "This moves the chat to the Locked tab, hiding it from the normal chat list, search, unread badges, and notifications. The lock status also syncs to your phone. Open Locked with a separate local ZapFast code to read it.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
     );
     ui.add_space(12.0);
@@ -691,7 +701,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
                 theme::text(
                     ui,
                     crate::i18n::gettext(app.locale, "No matching contacts"),
-                    theme::regular(13.0),
+                    theme::TextStyle::Secondary.font(),
                     palette.secondary,
                 );
             }
@@ -781,7 +791,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         theme::text(
             ui,
             crate::i18n::gettext(app.locale, "Forward to these chats?"),
-            theme::medium(14.5),
+            theme::TextStyle::LabelButton.font(),
             palette.text,
         );
         ui.add_space(8.0);
@@ -793,7 +803,12 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
             .show(ui, |ui| {
                 for id in &app.forward_recipients {
                     if let Some(chat) = app.chat(id) {
-                        theme::text(ui, app.chat_title(chat), theme::regular(14.0), palette.text);
+                        theme::text(
+                            ui,
+                            app.chat_title(chat),
+                            theme::TextStyle::Body.font(),
+                            palette.text,
+                        );
                     }
                 }
             });
@@ -895,7 +910,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
                     let line = super::widgets::line(
                         ui,
                         &title,
-                        theme::medium(14.5),
+                        theme::TextStyle::LabelButton.font(),
                         palette.text,
                         rect.width() - 90.0,
                         1,
@@ -925,7 +940,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
                 theme::text(
                     ui,
                     crate::i18n::gettext(app.locale, "No writable chats found"),
-                    theme::regular(13.5),
+                    theme::TextStyle::Compact.font(),
                     palette.secondary,
                 );
             }
@@ -999,7 +1014,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
                         count as u32,
                     )
                     .replace("{count}", &count.to_string()),
-                    theme::regular(14.0),
+                    theme::TextStyle::Body.font(),
                     palette.secondary,
                 );
             });
@@ -1032,7 +1047,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(limit)
-                    .font(theme::regular(13.0))
+                    .font(theme::TextStyle::Secondary.font())
                     .color(palette.secondary),
             )
             .wrap(),
@@ -1058,7 +1073,12 @@ pub(crate) fn forwardable(chat: &crate::model::Chat) -> bool {
 fn title(ui: &mut egui::Ui, app: &mut App, label: &str) {
     let palette = app.palette;
     ui.horizontal(|ui| {
-        theme::text(ui, label, theme::bold(18.0), palette.text);
+        theme::text(
+            ui,
+            label,
+            theme::TextStyle::TitleSection.font(),
+            palette.text,
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let close = theme::icon_button(
                 ui,
@@ -1115,13 +1135,18 @@ fn shortcut_row(
             theme::text(
                 ui,
                 super::keys::label(keys),
-                theme::semibold(13.0),
+                theme::TextStyle::SecondaryStrong.font(),
                 palette.text,
             );
         });
         ui.allocate_ui_with_layout(vec2(rest, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(rest);
-            theme::paragraph(ui, what, theme::regular(13.0), palette.secondary);
+            theme::paragraph(
+                ui,
+                what,
+                theme::TextStyle::Secondary.font(),
+                palette.secondary,
+            );
         });
     });
 }
@@ -1164,7 +1189,7 @@ fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
             ui.painter()
                 .layout_no_wrap(
                     super::keys::label(keys),
-                    theme::semibold(13.0),
+                    theme::TextStyle::SecondaryStrong.font(),
                     egui::Color32::WHITE,
                 )
                 .size()
@@ -1224,10 +1249,20 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), egui::Sense::hover());
         theme::mark(ui, logo.center(), 44.0);
         ui.vertical(|ui| {
-            theme::text(ui, "ZapFast", theme::bold(17.0), palette.text);
+            theme::text(
+                ui,
+                "ZapFast",
+                theme::TextStyle::TitleSection.font(),
+                palette.text,
+            );
             let version_label = crate::i18n::gettext(app.locale, "Version {version}")
                 .replace("{version}", env!("CARGO_PKG_VERSION"));
-            theme::text(ui, version_label, theme::regular(13.0), palette.secondary);
+            theme::text(
+                ui,
+                version_label,
+                theme::TextStyle::Secondary.font(),
+                palette.secondary,
+            );
         });
     });
     ui.add_space(8.0);
@@ -1237,7 +1272,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
             app.locale,
             "A native WhatsApp client written in Rust with egui. It connects through whatsapp-rust. Messages are end-to-end encrypted on this device.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.text,
     );
     theme::paragraph(
@@ -1246,7 +1281,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
             app.locale,
             "This is an unofficial client. Using it may be against WhatsApp's terms of service and could get an account suspended.",
         ),
-        theme::regular(12.5),
+        theme::TextStyle::Caption.font(),
         palette.secondary,
     );
     ui.add_space(8.0);
@@ -1254,7 +1289,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         if theme::link(
             ui,
             crate::i18n::gettext(app.locale, "Source code"),
-            theme::medium(13.0),
+            theme::TextStyle::SecondaryMedium.font(),
             palette.link,
         )
         .clicked()
@@ -1262,8 +1297,15 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
             app.actions
                 .push(Action::OpenUrl(env!("CARGO_PKG_REPOSITORY").to_owned()));
         }
-        theme::text(ui, "·", theme::regular(13.0), palette.dim);
-        if theme::link(ui, "whatsapp-rust", theme::medium(13.0), palette.link).clicked() {
+        theme::text(ui, "·", theme::TextStyle::Secondary.font(), palette.dim);
+        if theme::link(
+            ui,
+            "whatsapp-rust",
+            theme::TextStyle::SecondaryMedium.font(),
+            palette.link,
+        )
+        .clicked()
+        {
             app.actions.push(Action::OpenUrl(
                 "https://github.com/oxidezap/whatsapp-rust".to_owned(),
             ));
@@ -1393,13 +1435,23 @@ fn plain_in_showcase(dialog: &Dialog) -> bool {
 /// buttons, as WhatsApp Web asks before something it cannot undo.
 fn showcase_question(ui: &mut egui::Ui, palette: &theme::Palette, heading: &str, body: &[&str]) {
     ui.spacing_mut().item_spacing.y = 0.0;
-    theme::paragraph(ui, heading, theme::medium(20.0), palette.text);
+    theme::paragraph(
+        ui,
+        heading,
+        theme::TextStyle::TitleDialog.font(),
+        palette.text,
+    );
     ui.add_space(16.0);
     for (index, paragraph) in body.iter().enumerate() {
         if index > 0 {
             ui.add_space(8.0);
         }
-        theme::paragraph(ui, *paragraph, theme::regular(14.0), palette.secondary);
+        theme::paragraph(
+            ui,
+            *paragraph,
+            theme::TextStyle::Body.font(),
+            palette.secondary,
+        );
     }
     ui.add_space(32.0);
 }
@@ -1520,7 +1572,7 @@ fn shortcut_pill_row(
     min_height: f32,
 ) {
     let painter = ui.painter().clone();
-    let key_font = theme::medium(12.0);
+    let key_font = theme::TextStyle::MetaMedium.font();
     let label = super::keys::label(keys);
     // Each piece with whether it is a key, which gets a pill.
     let parts: Vec<(bool, std::sync::Arc<egui::Galley>)> = key_parts(&label)
@@ -1550,7 +1602,7 @@ fn shortcut_pill_row(
     let text_width = (width - keys_width - 16.0).max(60.0);
     let text = painter.layout(
         what.to_owned(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         text_width,
     );
@@ -1599,7 +1651,7 @@ fn shortcut_row_height(text: &egui::Galley) -> f32 {
 /// one line can share the tallest height.
 fn measure_shortcut_row(ui: &egui::Ui, width: f32, keys: &str, what: &str) -> f32 {
     let painter = ui.painter();
-    let key_font = theme::medium(12.0);
+    let key_font = theme::TextStyle::MetaMedium.font();
     let keys_width = key_parts(&super::keys::label(keys))
         .into_iter()
         .map(|part| {
@@ -1623,7 +1675,7 @@ fn measure_shortcut_row(ui: &egui::Ui, width: f32, keys: &str, what: &str) -> f3
     let total = keys_width.iter().sum::<f32>() + 4.0 * keys_width.len().saturating_sub(1) as f32;
     let text = painter.layout(
         what.to_owned(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         egui::Color32::PLACEHOLDER,
         (width - total - 16.0).max(60.0),
     );
@@ -1641,7 +1693,7 @@ fn shortcuts_showcase(app: &mut App, ui: &mut egui::Ui) {
         theme::text(
             ui,
             crate::i18n::gettext(locale, "Keyboard shortcuts"),
-            theme::medium(20.0),
+            theme::TextStyle::TitleDialog.font(),
             palette.text,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1718,14 +1770,19 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
         }
         InviteState::Failed(error) => {
             title(ui, app, &crate::i18n::gettext(app.locale, "Group invite"));
-            theme::paragraph(ui, error, theme::regular(13.5), palette.text);
+            theme::paragraph(ui, error, theme::TextStyle::Compact.font(), palette.text);
             cancel_row(app, ui);
             return;
         }
         InviteState::Ready(info) => (info, false),
         InviteState::Joining(info) => (info, true),
     };
-    super::widgets::rich_text(ui, &info.subject, theme::semibold(17.0), palette.text);
+    super::widgets::rich_text(
+        ui,
+        &info.subject,
+        theme::TextStyle::TitleHeader.font(),
+        palette.text,
+    );
     let members = crate::i18n::ngettext(app.locale, "{} member", "{} members", info.members as u32)
         .replace("{}", &info.members.to_string());
     ui.label(egui::RichText::new(members).color(palette.secondary));
@@ -1734,7 +1791,12 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .max_height(140.0)
             .show(ui, |ui| {
-                super::widgets::rich_text(ui, description, theme::regular(13.5), palette.text);
+                super::widgets::rich_text(
+                    ui,
+                    description,
+                    theme::TextStyle::Compact.font(),
+                    palette.text,
+                );
             });
     }
     let member = app.chats.iter().any(|chat| chat.id == info.id);
@@ -1746,7 +1808,7 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
                 app.locale,
                 "An admin must approve your request before you join.",
             ),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
     }
@@ -1813,7 +1875,7 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(locale, "Downloading the pack…"),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.secondary,
             );
         });
@@ -1822,7 +1884,12 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
     };
     title(ui, app, &pack.name);
     if !publisher.trim().is_empty() {
-        theme::text(ui, &publisher, theme::regular(13.0), palette.secondary);
+        theme::text(
+            ui,
+            &publisher,
+            theme::TextStyle::Secondary.font(),
+            palette.secondary,
+        );
     }
     egui::ScrollArea::vertical()
         .max_height(320.0)
@@ -1925,7 +1992,7 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
         theme::text(
             ui,
             crate::i18n::gettext(locale, "Size"),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
         ui.spacing_mut().slider_width = ui.available_width() - 8.0;
@@ -1940,7 +2007,7 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(locale, "Keep the transparent background"),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.text,
             );
         });
@@ -2200,9 +2267,9 @@ pub(super) fn confirm_destructive(
     title(ui, app, heading);
     for (index, paragraph) in body.iter().enumerate() {
         let (font, colour) = if index == 0 {
-            (theme::regular(13.5), palette.text)
+            (theme::TextStyle::Compact.font(), palette.text)
         } else {
-            (theme::regular(13.0), palette.secondary)
+            (theme::TextStyle::Secondary.font(), palette.secondary)
         };
         theme::paragraph(ui, *paragraph, font, colour);
     }
@@ -2280,7 +2347,7 @@ fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             locale,
             "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
         ),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.text,
     );
     ui.add_space(12.0);
@@ -2319,7 +2386,7 @@ fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video
         return;
     }
     title(ui, app, heading.as_ref());
-    theme::paragraph(ui, said, theme::regular(13.5), palette.text);
+    theme::paragraph(ui, said, theme::TextStyle::Compact.font(), palette.text);
     ui.add_space(12.0);
     confirm_buttons_as(
         app,
@@ -2371,7 +2438,7 @@ fn confirm_remove_member(app: &mut App, ui: &mut egui::Ui, chat: &str, member: &
         )
         .replace("{name}", &name)
         .replace("{group}", &group),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.text,
     );
     ui.add_space(12.0);
@@ -2439,7 +2506,7 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
             locale,
             "You will not receive new messages. The local history stays on this computer.",
         ),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.text,
     );
     ui.add_space(12.0);
@@ -2522,7 +2589,7 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
             app.locale,
             "Enter the WhatsApp phone number with its country code. Do not include a plus sign or leading zero. You will get a code to enter on the phone.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
     );
     ui.add_space(4.0);
@@ -2806,7 +2873,12 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
     ui.horizontal(|ui| {
         if app.new_contact_pending {
             theme::spinner(ui, 16.0, palette.accent);
-            theme::text(ui, hint.as_ref(), theme::regular(12.5), palette.secondary);
+            theme::text(
+                ui,
+                hint.as_ref(),
+                theme::TextStyle::Caption.font(),
+                palette.secondary,
+            );
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             save = ui
@@ -2952,7 +3024,7 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
             app.locale,
             "Enter a phone number with its country code. Add a name to save the contact, or leave it blank to message the number without saving it. WhatsApp uses the first name as the display name.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
     );
     ui.add_space(4.0);
@@ -2964,9 +3036,9 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.set_min_height(
-                        ui.ctx()
-                            .fonts_mut(|fonts| fonts.row_height(&theme::regular(16.0)))
-                            + 4.0,
+                        ui.ctx().fonts_mut(|fonts| {
+                            fonts.row_height(&theme::TextStyle::BodyLarge.font())
+                        }) + 4.0,
                     );
                     inner(ui)
                 })
@@ -2987,9 +3059,9 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
                 .hint_text(
                     egui::RichText::new($hint)
                         .color(palette.dim)
-                        .font(theme::regular(16.0)),
+                        .font(theme::TextStyle::BodyLarge.font()),
                 )
-                .font(theme::regular(16.0))
+                .font(theme::TextStyle::BodyLarge.font())
                 .text_color(palette.text)
                 .frame(egui::Frame::NONE)
                 .desired_width($width)
@@ -3014,7 +3086,7 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
     let (first_field, last_field) = ui
         .horizontal(|ui| {
             let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 24.0;
-            let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
+            let format = egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
                 crate::bidi::layout_field(ui, text.as_str(), &format)
             };
@@ -3082,7 +3154,7 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(app.locale, "Checking the number…"),
-                theme::regular(12.5),
+                theme::TextStyle::Caption.font(),
                 palette.secondary,
             );
         }
@@ -3161,7 +3233,7 @@ pub(super) fn disappearing_timer_row(
 ) -> TimerRow {
     const ICON: f32 = 12.0;
     const GAP: f32 = 4.0;
-    let font = theme::regular(12.5);
+    let font = theme::TextStyle::Caption.font();
     let line = super::widgets::line(
         ui,
         text,

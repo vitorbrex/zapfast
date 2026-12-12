@@ -608,7 +608,12 @@ fn drop_target(app: &mut App, ctx: &egui::Context) {
                         theme::icon(ui, Icon::Paperclip, 28.0, palette.accent);
                         let drop_text = crate::i18n::gettext(app.locale, "Drop to send to {name}")
                             .replace("{name}", &name);
-                        theme::text(ui, drop_text, theme::semibold(15.0), palette.text);
+                        theme::text(
+                            ui,
+                            drop_text,
+                            theme::TextStyle::TitleCard.font(),
+                            palette.text,
+                        );
                     });
                 });
         });
@@ -697,7 +702,12 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
                 // Progress/connection events wake the window. A long history
                 // sync must not redraw every message just to spin this icon.
                 theme::icon(ui, icon, 16.0, color);
-                theme::text(ui, text, theme::medium(13.0), palette.text);
+                theme::text(
+                    ui,
+                    text,
+                    theme::TextStyle::SecondaryMedium.font(),
+                    palette.text,
+                );
                 if retry || download.is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(room.right);
@@ -791,7 +801,7 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                     .shadow(palette.float_shadow())
                     .show(ui, |ui| {
                         // Size to the message up to a readable maximum.
-                        let font = theme::medium(13.5);
+                        let font = theme::TextStyle::CompactMedium.font();
                         let laid = ui.painter().layout(
                             toast.message.clone(),
                             font.clone(),

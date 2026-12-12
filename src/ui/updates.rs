@@ -275,7 +275,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     };
     let stamp = ui
         .painter()
-        .layout_no_wrap(stamp, theme::regular(layout::STAMP_SIZE), stamp_color);
+        .layout_no_wrap(stamp, layout::STAMP.font(), stamp_color);
     let name_top = rect.top() + layout::NAME_TOP;
     ui.painter().galley(
         pos2(right - stamp.size().x, name_top + 1.0),
@@ -283,9 +283,9 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
         stamp_color,
     );
     let name_font = if unseen {
-        theme::semibold(layout::NAME_SIZE)
+        layout::NAME_UNREAD.font()
     } else {
-        theme::medium(layout::NAME_SIZE)
+        layout::NAME.font()
     };
     let name_width = (right - stamp.size().x - 8.0 - left).max(0.0);
     widgets::line(ui, &name, name_font, palette.text, name_width, 1).paint(
@@ -296,7 +296,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     widgets::line(
         ui,
         &summary,
-        theme::regular(layout::LINE_SIZE),
+        layout::LINE.font(),
         line_color,
         (right - left).max(0.0),
         1,
@@ -389,14 +389,14 @@ fn header(
                                     widgets::rich_text(
                                         ui,
                                         title,
-                                        theme::semibold(15.0),
+                                        theme::TextStyle::TitleCard.font(),
                                         palette.text,
                                     );
                                     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                                         widgets::rich_text(
                                             ui,
                                             subtitle,
-                                            theme::regular(12.5),
+                                            theme::TextStyle::Caption.font(),
                                             palette.secondary,
                                         );
                                     });
@@ -405,7 +405,7 @@ fn header(
                                     widgets::rich_text(
                                         ui,
                                         title,
-                                        theme::semibold(17.0),
+                                        theme::TextStyle::TitleHeader.font(),
                                         palette.text,
                                     );
                                 }
@@ -585,7 +585,7 @@ fn post(
             let laid = widgets::paragraph(
                 ui,
                 text,
-                theme::semibold(22.0),
+                theme::TextStyle::TitlePage.font(),
                 Color32::WHITE,
                 inner.width(),
                 Align::Center,
@@ -721,7 +721,7 @@ fn post(
             theme::text(
                 ui,
                 other.summary_in(locale).as_str(),
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
             );
         }
@@ -734,7 +734,7 @@ fn caption_text(ui: &egui::Ui, palette: &Palette, inner: Rect, caption: &str) ->
     widgets::paragraph(
         ui,
         caption,
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         inner.width(),
         Align::Center,
@@ -792,7 +792,7 @@ fn missing(
     theme::text(
         &mut middle,
         message.as_ref(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.secondary,
     );
     if texts.failed {
@@ -1023,7 +1023,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
                         .color(Color32::from_white_alpha(160)),
                 )
                 .text_color(Color32::WHITE)
-                .font(theme::semibold(18.0))
+                .font(theme::TextStyle::TitleHeader.font())
                 .align(egui::Align2::CENTER_TOP)
                 .min_size(card.shrink(PAD).size())
                 .desired_width(f32::INFINITY)

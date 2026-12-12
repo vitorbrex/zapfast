@@ -670,7 +670,7 @@ fn file_tile(ui: &Ui, palette: &Palette, rect: Rect, ext: &str) {
         rect.center(),
         Align2::CENTER_CENTER,
         label,
-        theme::bold(10.0),
+        theme::TextStyle::Tag.font(),
         ink,
     );
 }
@@ -763,7 +763,7 @@ fn window(app: &mut App, ui: &mut Ui, rect: Rect) {
         ui,
         pos2(inner.left(), header.top() + 16.0),
         &title,
-        theme::semibold(18.0),
+        theme::TextStyle::TitleHeader.font(),
         palette.text,
         title_w,
     );
@@ -771,7 +771,7 @@ fn window(app: &mut App, ui: &mut Ui, rect: Rect) {
         ui,
         pos2(inner.left(), header.top() + 42.0),
         &subtitle,
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
         title_w,
     );
@@ -903,7 +903,7 @@ fn header_buttons(app: &mut App, ui: &mut Ui, header: Rect, inner: Rect) {
             cancel.right_center(),
             Align2::RIGHT_CENTER,
             &label,
-            theme::medium(14.0),
+            theme::TextStyle::LabelButton.font(),
             color,
         );
         if response
@@ -936,9 +936,9 @@ fn tabs(app: &mut App, ui: &mut Ui, area: Rect) {
         } else {
             palette.secondary
         };
-        let galley = ui
-            .painter()
-            .layout_no_wrap(name.clone(), theme::medium(15.0), color);
+        let galley =
+            ui.painter()
+                .layout_no_wrap(name.clone(), theme::TextStyle::ListTitle.font(), color);
         let text_rect = Rect::from_center_size(rect.center(), galley.size());
         ui.painter().galley(text_rect.min, galley, color);
         if active {
@@ -989,7 +989,7 @@ fn search_field(app: &mut App, ui: &mut Ui, rect: Rect) {
         egui::TextEdit::singleline(&mut app.media_gallery.query)
             .frame(egui::Frame::NONE)
             .hint_text(hint.as_ref())
-            .font(theme::regular(14.0))
+            .font(theme::TextStyle::Body.font())
             .align(egui::Align2::LEFT_CENTER)
             .desired_width(edit_rect.width()),
     );
@@ -1014,7 +1014,7 @@ fn head(app: &App, ui: &mut Ui, inner: Rect, y: f32, cols: &Columns) {
             x + range.0,
             cy,
             &text,
-            theme::medium(13.0),
+            theme::TextStyle::SecondaryMedium.font(),
             palette.text,
             range.1 - range.0 - COLUMN_GAP,
         );
@@ -1104,7 +1104,7 @@ fn list(app: &mut App, ui: &mut Ui, body: Rect, inner: Rect, cols: &Columns) {
                                 ui,
                                 pos2(left, y + 20.0),
                                 label,
-                                theme::semibold(15.0),
+                                theme::TextStyle::TitleCard.font(),
                                 palette.text,
                                 inner.width(),
                             );
@@ -1112,7 +1112,7 @@ fn list(app: &mut App, ui: &mut Ui, body: Rect, inner: Rect, cols: &Columns) {
                                 ui,
                                 pos2(left, y + 40.0),
                                 sub,
-                                theme::regular(13.0),
+                                theme::TextStyle::Secondary.font(),
                                 palette.secondary,
                                 inner.width(),
                             );
@@ -1294,7 +1294,7 @@ fn grid_cell(app: &mut App, ui: &mut Ui, rect: Rect, id: usize) -> Pick {
                 icon.right() + 8.0,
                 icon.center().y,
                 &crate::util::duration(seconds),
-                theme::medium(12.0),
+                theme::TextStyle::MetaMedium.font(),
                 Color32::WHITE,
                 rect.width() - 40.0,
             );
@@ -1306,7 +1306,7 @@ fn grid_cell(app: &mut App, ui: &mut Ui, rect: Rect, id: usize) -> Pick {
         band.left() + 8.0,
         y + 8.0,
         &entry.author,
-        theme::semibold(12.0),
+        theme::TextStyle::Badge.font(),
         Color32::WHITE,
         rect.width() - 16.0,
     );
@@ -1469,7 +1469,7 @@ fn table_row(
                 x0 + range.0,
                 cy,
                 &text.replace('\n', " "),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.secondary,
                 w,
             ),
@@ -1480,7 +1480,7 @@ fn table_row(
                     x0 + range.0,
                     cy,
                     &text,
-                    theme::regular(13.0),
+                    theme::TextStyle::Secondary.font(),
                     palette.dim,
                     w,
                 );
@@ -1507,7 +1507,7 @@ fn table_row(
             sx,
             cy - 9.0,
             &entry.author,
-            theme::medium(14.0),
+            theme::TextStyle::LabelButton.font(),
             palette.text,
             w,
         );
@@ -1517,7 +1517,7 @@ fn table_row(
             sx,
             cy + 10.0,
             &stamp,
-            theme::regular(12.0),
+            theme::TextStyle::Meta.font(),
             palette.secondary,
             w,
         );
@@ -1623,7 +1623,7 @@ fn radio_row(ui: &mut Ui, palette: &Palette, width: f32, label: &str, on: bool) 
         rect.left() + 40.0,
         rect.center().y,
         label,
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         width - 52.0,
     );
@@ -1660,7 +1660,7 @@ fn filter_menu(app: &mut App, ui: &mut Ui, header: Rect) {
                         rect.left() + 12.0,
                         rect.center().y,
                         text,
-                        theme::semibold(13.0),
+                        theme::TextStyle::SecondaryStrong.font(),
                         palette.secondary,
                         w - 24.0,
                     );
@@ -1850,7 +1850,7 @@ fn selection_bar(app: &mut App, ui: &mut Ui, bar: Rect, inner: Rect) {
     let free_right = trash.left() - 8.0;
     let mut job = egui::text::LayoutJob::simple(
         text,
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         color,
         (free_right - free_left).max(0.0),
     );

@@ -64,7 +64,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     rect.center(),
                     Align2::CENTER_CENTER,
                     text,
-                    theme::regular(15.0),
+                    theme::TextStyle::BodyLarge.font(),
                     palette.secondary,
                 );
             };

@@ -205,7 +205,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                     // caption buttons' room after them.
                     let buttons_width = header_buttons_width(ui, &buttons) + room.right;
                     if app.page == Page::Calls && app.new_call {
-                        new_call_header(app, ui, 20.0, buttons_width);
+                        new_call_header(app, ui, theme::TextStyle::TitlePage, buttons_width);
                     } else if app.page != Page::Calls && app.show_all_unread {
                         if theme::icon_button_sized(
                             ui,
@@ -224,7 +224,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                         header_title(
                             ui,
                             crate::i18n::gettext(app.locale, "All accounts").as_ref(),
-                            theme::bold(22.0),
+                            theme::TextStyle::TitlePage.font(),
                             palette.text,
                             buttons_width,
                         );
@@ -246,7 +246,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                         header_title(
                             ui,
                             crate::i18n::gettext(app.locale, "Starred").as_ref(),
-                            theme::bold(22.0),
+                            theme::TextStyle::TitlePage.font(),
                             palette.text,
                             buttons_width,
                         );
@@ -275,7 +275,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                             } else {
                                 crate::i18n::gettext(app.locale, "Archived")
                             },
-                            theme::bold(22.0),
+                            theme::TextStyle::TitlePage.font(),
                             palette.text,
                             buttons_width,
                         );
@@ -285,7 +285,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                         header_title(
                             ui,
                             &tab_title(app, &app.page),
-                            theme::bold(22.0),
+                            theme::TextStyle::TitlePage.font(),
                             palette.text,
                             buttons_width,
                         );
@@ -331,7 +331,7 @@ fn tab_title(app: &App, page: &Page) -> std::borrow::Cow<'static, str> {
 
 /// The new-call list's header, as WhatsApp's drawer has it: Back and "New
 /// call" in place of the avatar and the tab's title.
-fn new_call_header(app: &mut App, ui: &mut egui::Ui, title: f32, buttons: f32) {
+fn new_call_header(app: &mut App, ui: &mut egui::Ui, title: theme::TextStyle, buttons: f32) {
     let palette = app.palette;
     if theme::icon_button_sized(
         ui,
@@ -350,7 +350,7 @@ fn new_call_header(app: &mut App, ui: &mut egui::Ui, title: f32, buttons: f32) {
     header_title(
         ui,
         crate::i18n::gettext(app.locale, "New call").as_ref(),
-        theme::bold(title),
+        title.font(),
         palette.text,
         buttons,
     );
@@ -735,7 +735,13 @@ pub(super) fn panel_header(app: &mut App, ui: &mut egui::Ui, title: &str, back: 
                     {
                         app.actions.push(back);
                     }
-                    header_title(ui, title, theme::bold(20.0), palette.text, room.right);
+                    header_title(
+                        ui,
+                        title,
+                        theme::TextStyle::TitlePage.font(),
+                        palette.text,
+                        room.right,
+                    );
                 },
             );
         });
@@ -785,7 +791,12 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                 ui.add_space(super::rail::lights_overhang(ui.ctx()));
                 let buttons = list_header_buttons(app, ui.ctx());
                 if app.page == Page::Calls && app.new_call {
-                    new_call_header(app, ui, 16.0, header_buttons_width(ui, &buttons));
+                    new_call_header(
+                        app,
+                        ui,
+                        theme::TextStyle::TitleSubpage,
+                        header_buttons_width(ui, &buttons),
+                    );
                 } else if app.page != Page::Calls && app.show_all_unread {
                     if theme::icon_button_sized(
                         ui,
@@ -804,7 +815,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                     header_title(
                         ui,
                         crate::i18n::gettext(app.locale, "All accounts").as_ref(),
-                        theme::bold(16.0),
+                        theme::TextStyle::TitleSubpage.font(),
                         palette.text,
                         header_buttons_width(ui, &buttons),
                     );
@@ -826,7 +837,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                     header_title(
                         ui,
                         crate::i18n::gettext(app.locale, "Starred").as_ref(),
-                        theme::bold(16.0),
+                        theme::TextStyle::TitleSubpage.font(),
                         palette.text,
                         header_buttons_width(ui, &buttons),
                     );
@@ -855,7 +866,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                         } else {
                             crate::i18n::gettext(app.locale, "Archived")
                         },
-                        theme::bold(16.0),
+                        theme::TextStyle::TitleSubpage.font(),
                         palette.text,
                         header_buttons_width(ui, &buttons),
                     );
@@ -865,7 +876,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                     header_title(
                         ui,
                         &tab_title(app, &app.page),
-                        theme::bold(20.0),
+                        theme::TextStyle::TitlePage.font(),
                         palette.text,
                         header_buttons_width(ui, &buttons),
                     );
@@ -1181,19 +1192,26 @@ fn all_unread_row(app: &App, ui: &mut egui::Ui, row: &crate::app::UnreadRow) -> 
         let account = widgets::line(
             ui,
             &row.account_name,
-            theme::medium(13.0),
+            theme::TextStyle::SecondaryMedium.font(),
             palette.accent,
             ((badge_right - left) * 0.4).max(0.0),
             1,
         );
         account.paint(ui, pos2(left, line_y), palette.accent);
-        let dot = widgets::line(ui, " · ", theme::regular(13.0), palette.dim, 40.0, 1);
+        let dot = widgets::line(
+            ui,
+            " · ",
+            theme::TextStyle::Secondary.font(),
+            palette.dim,
+            40.0,
+            1,
+        );
         dot.paint(ui, pos2(left + account.size().x, line_y), palette.dim);
         let account_width = account.size().x + dot.size().x;
         let preview = widgets::line(
             ui,
             &row.preview,
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             preview_color,
             (badge_right - left - account_width).max(0.0),
             1,
@@ -1223,7 +1241,7 @@ fn starred_row(
     let clock = widgets::line(
         ui,
         &crate::util::clock(message.timestamp),
-        theme::regular(11.0),
+        theme::TextStyle::Micro.font(),
         palette.secondary,
         80.0,
         1,
@@ -1237,7 +1255,7 @@ fn starred_row(
     let body = widgets::line(
         ui,
         &words,
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.text,
         body_width,
         12,
@@ -1265,7 +1283,7 @@ fn starred_row(
     let name_line = widgets::line(
         ui,
         &name,
-        theme::medium(14.0),
+        theme::TextStyle::LabelButton.font(),
         palette.text,
         width - 140.0,
         1,
@@ -1282,7 +1300,7 @@ fn starred_row(
         pos2(rect.right() - 16.0, rect.top() + 14.0),
         egui::Align2::RIGHT_CENTER,
         when,
-        theme::regular(11.5),
+        theme::TextStyle::Micro.font(),
         palette.secondary,
     );
     // The message itself, as the bubble the chat shows: same fill, same side,
@@ -1590,14 +1608,14 @@ fn locked_entry(app: &mut App, ui: &mut egui::Ui) {
             pos2(rect.left() + 76.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             crate::i18n::gettext(app.locale, "Locked chats"),
-            theme::medium(14.5),
+            theme::TextStyle::LabelButton.font(),
             palette.text,
         );
         ui.painter().text(
             pos2(rect.right() - 16.0, rect.center().y),
             egui::Align2::RIGHT_CENTER,
             count.to_string(),
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.accent,
         );
     }
@@ -1788,7 +1806,12 @@ fn section(ui: &mut egui::Ui, palette: &Palette, label: &str) {
             bottom: 12,
         })
         .show(ui, |ui| {
-            theme::text(ui, label, theme::semibold(12.5), palette.accent);
+            theme::text(
+                ui,
+                label,
+                theme::TextStyle::CaptionStrong.font(),
+                palette.accent,
+            );
         });
 }
 
@@ -1825,7 +1848,7 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
         let right = rect.right() - 14.0;
         let stamp_galley = ui.painter().layout_no_wrap(
             crate::util::chat_stamp(app.locale, hit.timestamp),
-            theme::regular(11.5),
+            theme::TextStyle::Micro.font(),
             palette.dim,
         );
         let name_top = rect.top() + 14.0;
@@ -1835,7 +1858,14 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
             palette.dim,
         );
         let name_width = (right - stamp_galley.size().x - 8.0 - left).max(0.0);
-        let name = widgets::line(ui, &title, theme::medium(14.5), palette.text, name_width, 1);
+        let name = widgets::line(
+            ui,
+            &title,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+            name_width,
+            1,
+        );
         name.paint(ui, pos2(left, name_top), palette.text);
         // Show the sender for group messages.
         let line_y = rect.top() + 38.0;
@@ -1844,7 +1874,7 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
             let who = widgets::line(
                 ui,
                 &format!("{}: ", crate::i18n::gettext(app.locale, "You")),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.dim,
                 (right - x) * 0.5,
                 1,
@@ -1857,7 +1887,7 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
             let who = widgets::line(
                 ui,
                 &format!("{first}: "),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.dim,
                 (right - x) * 0.5,
                 1,
@@ -1868,7 +1898,7 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
         let words = widgets::line(
             ui,
             &app.preview_line(&hit.summary_in(app.locale), hit),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.dim,
             (right - x).max(0.0),
             1,
@@ -1940,7 +1970,7 @@ pub(super) fn action_row(app: &App, ui: &mut egui::Ui, icon: Icon, label: &str) 
         let line = widgets::line(
             ui,
             label,
-            theme::medium(14.5),
+            theme::TextStyle::LabelButton.font(),
             palette.text,
             rect.right() - 14.0 - left,
             1,
@@ -2007,7 +2037,7 @@ fn person_row(
         let name_line = widgets::line(
             ui,
             name,
-            theme::medium(14.5),
+            theme::TextStyle::LabelButton.font(),
             palette.text,
             rect.right() - 14.0 - left,
             1,
@@ -2017,7 +2047,7 @@ fn person_row(
             let phone_line = widgets::line(
                 ui,
                 detail,
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.dim,
                 rect.right() - 14.0 - left,
                 1,
@@ -2092,7 +2122,14 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         );
         let mut x = left;
         // The showcase's preview line is 14 px, as on the reference.
-        let preview_size = if palette.showcase() { 14.0 } else { 13.0 };
+        let (preview_style, preview_label) = if palette.showcase() {
+            (theme::TextStyle::Body, theme::TextStyle::LabelButton)
+        } else {
+            (
+                theme::TextStyle::Secondary,
+                theme::TextStyle::SecondaryMedium,
+            )
+        };
         let typing = app.typing_in(&chat.id);
         let preview = if !typing.is_empty() {
             let recording = typing[0].2 == ChatActivity::RecordingAudio;
@@ -2110,7 +2147,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(
                 ui,
                 &who,
-                theme::medium(preview_size),
+                preview_label.font(),
                 palette.brand(),
                 badge_right - x,
                 1,
@@ -2121,7 +2158,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             let label = widgets::line(
                 ui,
                 &label,
-                theme::medium(preview_size),
+                preview_label.font(),
                 palette.accent,
                 (badge_right - x) * 0.5,
                 1,
@@ -2132,7 +2169,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(
                 ui,
                 &draft,
-                theme::regular(preview_size),
+                preview_style.font(),
                 preview_color,
                 (badge_right - x).max(0.0),
                 1,
@@ -2161,7 +2198,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
                 let sender = widgets::line(
                     ui,
                     &prefix,
-                    theme::regular(preview_size),
+                    preview_style.font(),
                     preview_color,
                     (badge_right - x) * 0.5,
                     1,
@@ -2189,7 +2226,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             let words = widgets::line(
                 ui,
                 &text.split_whitespace().collect::<Vec<_>>().join(" "),
-                theme::regular(preview_size),
+                preview_style.font(),
                 preview_color,
                 (badge_right - x).max(0.0),
                 1,
@@ -2205,7 +2242,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             }
             words
         } else {
-            widgets::line(ui, "", theme::regular(preview_size), preview_color, 1.0, 1)
+            widgets::line(ui, "", preview_style.font(), preview_color, 1.0, 1)
         };
         preview.paint(ui, pos2(x, line_y), preview_color);
     }
@@ -2311,9 +2348,9 @@ fn paint_row_head(
     } else {
         String::new()
     };
-    let stamp_galley =
-        ui.painter()
-            .layout_no_wrap(stamp, theme::regular(row_layout::STAMP_SIZE), stamp_color);
+    let stamp_galley = ui
+        .painter()
+        .layout_no_wrap(stamp, row_layout::STAMP.font(), stamp_color);
     let name_top = rect.top() + row_layout::NAME_TOP;
     ui.painter().galley(
         pos2(right - stamp_galley.size().x, name_top + 1.0),
@@ -2322,11 +2359,11 @@ fn paint_row_head(
     );
     let name_font = if showcase {
         // The reference's name: regular, 17 px, unread or not.
-        theme::regular(row_layout::SHOWCASE_NAME_SIZE)
+        row_layout::SHOWCASE_NAME.font()
     } else if unread {
-        theme::semibold(row_layout::NAME_SIZE)
+        row_layout::NAME_UNREAD.font()
     } else {
-        theme::medium(row_layout::NAME_SIZE)
+        row_layout::NAME.font()
     };
     let mut name_right = right - stamp_galley.size().x - 8.0;
     // A community's chat says which community, or Announcements, on a small
@@ -2452,12 +2489,14 @@ pub(crate) mod row_layout {
     /// The top of the name, and of the line under it.
     pub const NAME_TOP: f32 = 17.0;
     pub const LINE_TOP: f32 = 42.0;
-    /// The name's and the line's sizes, and the time's.
-    pub const NAME_SIZE: f32 = 16.0;
-    pub const LINE_SIZE: f32 = 14.0;
-    pub const STAMP_SIZE: f32 = 12.0;
-    /// The showcase's name size, as measured on the reference.
-    pub const SHOWCASE_NAME_SIZE: f32 = 17.0;
+    use crate::theme::TextStyle;
+    /// The name's, the line's and the time's type roles.
+    pub const NAME: TextStyle = TextStyle::ListTitle;
+    pub const NAME_UNREAD: TextStyle = TextStyle::TitleCard;
+    pub const LINE: TextStyle = TextStyle::Body;
+    pub const STAMP: TextStyle = TextStyle::Meta;
+    /// The showcase's name role.
+    pub const SHOWCASE_NAME: TextStyle = TextStyle::Lead;
 }
 
 /// The widest a chat row's full-message tooltip grows before it wraps.
@@ -2500,7 +2539,7 @@ fn full_preview_tooltip(
             let line = widgets::line(
                 ui,
                 text.trim_end(),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 color,
                 FULL_PREVIEW_WIDTH,
                 FULL_PREVIEW_ROWS,
