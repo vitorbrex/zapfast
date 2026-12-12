@@ -29707,7 +29707,7 @@ mod rail_tests {
                         egui::Event::PointerMoved(pointer),
                         egui::Event::MouseWheel {
                             unit: egui::MouseWheelUnit::Point,
-                            delta: egui::vec2(0.0, -600.0),
+                            delta: egui::vec2(0.0, -2000.0),
                             modifiers: egui::Modifiers::NONE,
                             phase: egui::TouchPhase::Move,
                             source: egui::MouseWheelSource::Unknown,

@@ -26,10 +26,11 @@ const PLATE: f32 = 40.0;
 const ICON: f32 = 20.0;
 /// Our avatar at the foot of the rail.
 const AVATAR: f32 = 32.0;
-/// Room around every plate: above the first, between each and the next, below
-/// the avatar, and beside each (the rail is a plate and twice this wide), so a
-/// plate sits as far from the window's top and bottom as from its side.
-const GAP: f32 = 4.0;
+/// The step between one plate and the next, the same all down the rail.
+const GAP: f32 = 8.0;
+/// Room above the first plate and below the avatar: as much as beside each
+/// plate, so the rail's contents keep one margin from every edge.
+const EDGE: f32 = (WIDTH - PLATE) / 2.0;
 /// The least height the chats' avatars take. If the rail cannot fit this
 /// and both groups, the whole rail scrolls below the window buttons.
 const MIN_AVATARS: f32 = 64.0;
@@ -201,7 +202,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         if super::macos_title_strip(app, ui.ctx()) {
             // The lights have a strip of their own above the rail. Its
             // destinations stay where they are beside the list.
-            let below = (LIGHTS_CLEARANCE - super::title_strip_height(ui.ctx())).max(GAP);
+            let below = (LIGHTS_CLEARANCE - super::title_strip_height(ui.ctx())).max(EDGE);
             let (strip, _) = ui.allocate_exact_size(vec2(width, below), Sense::hover());
             super::titlebar_drag(ui, strip);
         } else if theme::traffic_light_inset(ui.ctx()) > 0.0 {
@@ -211,7 +212,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             let (strip, _) = ui.allocate_exact_size(vec2(width, LIGHTS_CLEARANCE), Sense::hover());
             super::titlebar_drag(ui, strip);
         } else {
-            ui.add_space(GAP);
+            ui.add_space(EDGE);
         }
         let bottom: Vec<Destination> = [
             Destination::AllUnread,
@@ -223,7 +224,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         .into_iter()
         .filter(|destination| destination.offered(app))
         .collect();
-        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + GAP;
+        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + EDGE;
         let top = [
             Destination::Chats,
             Destination::Calls,
