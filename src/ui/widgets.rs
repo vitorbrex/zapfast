@@ -1701,8 +1701,8 @@ pub fn settings_row(
     } else {
         theme::GROUP_PAD_X
     };
-    let text_width =
-        (width - text_left - theme::GROUP_PAD_X - control_width - gap).max(ROW_MIN_TEXT);
+    let min_text = row_min_text(ui, label, description);
+    let text_width = (width - text_left - theme::GROUP_PAD_X - control_width - gap).max(min_text);
     let title_color = if ui.is_enabled() {
         palette.text
     } else {
@@ -1779,7 +1779,7 @@ pub fn settings_row(
     // The control gives way before the text does: in a narrow window a
     // field shrinks rather than being drawn over the title.
     let slot_right = rect.right() - theme::GROUP_PAD_X;
-    let slot_left = (rect.left() + text_left + ROW_MIN_TEXT + SETTING_CONTROL_GAP).min(slot_right);
+    let slot_left = (rect.left() + text_left + min_text + SETTING_CONTROL_GAP).min(slot_right);
     let slot = Rect::from_min_max(pos2(slot_left, rect.top()), pos2(slot_right, rect.bottom()));
     // A child, not a scope: an empty control must not allocate a rect in
     // the column, or the next row would start at this one's middle.
@@ -1834,7 +1834,7 @@ fn row_value(ui: &mut Ui, palette: &Palette, value: &str, icon: Option<Icon>, co
 /// Whether a row's `value` (with its 18 px icon) cannot be shown whole in
 /// the slot `settings_row` leaves beside the text. Such a value goes under
 /// the title instead, so a narrow window never cuts it to a few letters.
-fn value_below(ui: &Ui, lead: Option<Icon>, value: &str) -> bool {
+fn value_below(ui: &Ui, lead: Option<Icon>, label: &str, description: &str, value: &str) -> bool {
     if value.is_empty() {
         return false;
     }
@@ -1845,13 +1845,28 @@ fn value_below(ui: &Ui, lead: Option<Icon>, value: &str) -> bool {
     };
     let slot = ui.available_width()
         - theme::GROUP_PAD_X
-        - (text_left + ROW_MIN_TEXT + SETTING_CONTROL_GAP);
+        - (text_left + row_min_text(ui, label, description) + SETTING_CONTROL_GAP);
     let width = ui
         .painter()
         .layout_no_wrap(value.to_owned(), theme::regular(14.0), Color32::WHITE)
         .size()
         .x;
     width + 4.0 + 18.0 > slot.min(240.0 + 4.0 + 18.0)
+}
+
+/// The width a row keeps for its text before its control. A row with a
+/// short title and no description keeps only the title's width, so a value
+/// such as "Automatic" stays beside "Language" in a narrow window.
+fn row_min_text(ui: &Ui, label: &str, description: &str) -> f32 {
+    if !description.is_empty() {
+        return ROW_MIN_TEXT;
+    }
+    let title = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), theme::regular(15.0), Color32::WHITE)
+        .size()
+        .x;
+    title.ceil().min(ROW_MIN_TEXT)
 }
 
 /// The description a row shows when its value moved under the title: the
@@ -1885,7 +1900,7 @@ pub fn choice_row(
     extra: impl FnOnce(&mut Ui),
 ) -> Option<usize> {
     let mut picked = None;
-    let below = value_below(ui, lead, selected);
+    let below = value_below(ui, lead, label, description, selected);
     let shown = if below {
         with_value(selected, description)
     } else {
@@ -1954,7 +1969,7 @@ pub fn nav_row(
     } else {
         *palette
     };
-    let below = !danger && value_below(ui, lead, value);
+    let below = !danger && value_below(ui, lead, label, description, value);
     let detail = if below {
         with_value(value, description)
     } else {

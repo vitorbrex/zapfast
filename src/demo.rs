@@ -3035,6 +3035,21 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.settings.app_lock_hash = Some(crate::app_lock::verifier("demo-password"));
                 app.app_lock.page = true;
             }
+            // Settings > Storage with an empty cache, or one as large as a
+            // size gets, to check the card at both ends.
+            "storage-empty" => app.storage_stats = Some(crate::model::StorageStats::default()),
+            "storage-huge" => {
+                app.storage_stats = Some(crate::model::StorageStats {
+                    images: 98_765,
+                    image_bytes: 644_245_094_400,
+                    videos: 12_345,
+                    video_bytes: 429_496_729_600,
+                    stickers: 4_321,
+                    sticker_bytes: 21_474_836_480,
+                    other: 987,
+                    other_bytes: 4_187_339_520,
+                });
+            }
             choice if choice.starts_with("settings-search=") => {
                 app.page = Page::Settings;
                 app.settings_search = choice["settings-search=".len()..].to_owned();

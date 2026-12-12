@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use egui::{Align, Layout, Rect, Sense, Vec2, pos2, vec2};
+use egui::{Align, Color32, Layout, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::App;
 use crate::i18n::Locale;
@@ -1880,70 +1880,81 @@ fn keyed(text: Text) -> Text {
 /// The website's page on writing a theme.
 const THEMES_GUIDE: &str = "https://zapfast.rocks/themes/";
 
-/// The space this account's media cache takes, split by kind, with the
-/// button that empties it.
+/// Colours of the storage kinds, in the bar and beside the legend: tokens
+/// of the palette that stand apart from the card in both themes.
+fn storage_colors(palette: &Palette) -> [Color32; 4] {
+    [palette.link, palette.read, palette.text, palette.dim]
+}
+
+/// Height of the storage bar.
+const STORAGE_BAR: f32 = 8.0;
+/// Space between two kinds in the storage bar.
+const STORAGE_BAR_GAP: f32 = 2.0;
+/// Height of one line of the storage legend.
+const STORAGE_LEGEND_ROW: f32 = 28.0;
+/// Side of the dot that names a kind's colour in the legend.
+const STORAGE_DOT: f32 = 8.0;
+
+/// The space this account's media cache takes: the total, large, one bar
+/// split by kind, a legend with each kind's files and size, and the button
+/// that empties it.
 fn storage_usage(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
     let locale = app.locale;
     let stats = app.storage_stats.unwrap_or_default();
     let measured = app.storage_stats.is_some();
     let total = stats.bytes_total();
-    ui.horizontal(|ui| {
-        theme::text(
-            ui,
-            crate::i18n::gettext(locale, "Storage used"),
-            theme::medium(14.0),
-            palette.text,
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let clearing = app.storage_clearing;
-            let label = crate::i18n::gettext(locale, "Clear…");
-            let clear = ui
-                .add_enabled_ui(measured && total > 0 && !clearing, |ui| {
-                    theme::soft_button(ui, &palette, Some(Icon::Trash), &label, false)
-                })
-                .inner;
-            if clear.clicked() {
-                let id = app.account().id.clone();
-                app.actions
-                    .push(Action::ShowDialog(Dialog::ConfirmClearMediaCache(id)));
-            }
-            // A reading that never arrived shows no size rather than zero.
-            if measured {
-                theme::text(
-                    ui,
-                    crate::util::bytes(total),
-                    theme::semibold(14.0),
-                    palette.text,
-                );
-            }
-        });
-    });
-    ui.add_space(2.0);
-    // Each number has a cache of its own: say whose this is.
-    let account = app.account().display_label(locale);
-    let hint = widgets::line(
+    theme::text(
         ui,
-        &crate::i18n::gettext(
-            locale,
-            "Photos, videos, stickers and files {account} downloaded to this computer. Clearing them keeps your messages; attachments download again when you open them.",
-        )
-        .replace("{account}", &account),
-        theme::regular(12.5),
+        crate::i18n::gettext(locale, "Storage used"),
+        theme::medium(14.0),
         palette.secondary,
-        ui.available_width(),
-        usize::MAX,
     );
-    let (rect, _) = ui.allocate_exact_size(hint.size(), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        hint.paint(ui, rect.min, palette.secondary);
+    ui.add_space(4.0);
+    // A reading that never arrived shows no size rather than zero.
+    let size = if measured {
+        crate::util::bytes(total)
+    } else {
+        String::new()
+    };
+    let label = crate::i18n::gettext(locale, "Clear…");
+    let button = theme::soft_button_width(ui, &label, true);
+    let size_width = ui
+        .painter()
+        .layout_no_wrap(size.clone(), theme::semibold(28.0), palette.text)
+        .size()
+        .x;
+    // The button stays beside the total while both fit, and goes under it
+    // in a window too narrow for that.
+    let beside = size_width + 16.0 + button <= ui.available_width();
+    let clearing = app.storage_clearing;
+    let clear = |ui: &mut egui::Ui| {
+        ui.add_enabled_ui(measured && total > 0 && !clearing, |ui| {
+            theme::soft_button(ui, &palette, Some(Icon::Trash), &label, false)
+        })
+        .inner
+        .clicked()
+    };
+    let mut clicked = false;
+    if beside {
+        ui.horizontal(|ui| {
+            theme::text(ui, &size, theme::semibold(28.0), palette.text);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                clicked = clear(ui);
+            });
+        });
+    } else {
+        theme::text(ui, &size, theme::semibold(28.0), palette.text);
+        ui.add_space(8.0);
+        clicked = clear(ui);
     }
-    if !measured {
-        return;
+    if clicked {
+        let id = app.account().id.clone();
+        app.actions
+            .push(Action::ShowDialog(Dialog::ConfirmClearMediaCache(id)));
     }
     ui.add_space(12.0);
-    // Other only shows when there is something in it.
-    for (label, count, bytes, always) in [
+    let kinds = [
         (
             crate::i18n::gettext(locale, "Images"),
             stats.images,
@@ -1962,54 +1973,137 @@ fn storage_usage(ui: &mut egui::Ui, app: &mut App) {
             stats.sticker_bytes,
             true,
         ),
+        // Other only shows when there is something in it.
         (
             crate::i18n::gettext(locale, "Other"),
             stats.other,
             stats.other_bytes,
             false,
         ),
-    ] {
-        if always || count > 0 {
-            storage_bar_row(ui, &palette, &label, count, bytes, total);
+    ];
+    let colors = storage_colors(&palette);
+    let parts: Vec<(u64, Color32)> = kinds
+        .iter()
+        .zip(colors)
+        .map(|((_, _, bytes, _), color)| (*bytes, color))
+        .collect();
+    storage_bar(ui, &palette, &parts, total);
+    ui.add_space(12.0);
+    if measured {
+        for ((label, count, bytes, always), color) in kinds.iter().zip(colors) {
+            if *always || *count > 0 {
+                storage_legend_row(ui, &palette, color, label, *count, *bytes);
+            }
         }
+        ui.add_space(8.0);
+    }
+    // Each account has a cache of its own; the help says what clearing does.
+    let hint = widgets::line(
+        ui,
+        &crate::i18n::gettext(
+            locale,
+            "Attachments downloaded to this computer. Clearing keeps your messages.",
+        ),
+        theme::regular(13.0),
+        palette.secondary,
+        ui.available_width(),
+        usize::MAX,
+    );
+    let (rect, _) = ui.allocate_exact_size(hint.size(), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        hint.paint(ui, rect.min, palette.secondary);
     }
 }
 
-/// One labelled bar: the kind, how many files and how much they weigh, and
-/// the share of the total they take.
-fn storage_bar_row(
+/// One bar split by kind, each part as wide as its share of `total` and in
+/// its own colour, apart by a thin gap. An empty cache shows the bare track.
+fn storage_bar(ui: &mut egui::Ui, palette: &Palette, parts: &[(u64, Color32)], total: u64) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STORAGE_BAR), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let radius = STORAGE_BAR / 2.0;
+    let shown: Vec<&(u64, Color32)> = parts.iter().filter(|(bytes, _)| *bytes > 0).collect();
+    if total == 0 || shown.is_empty() {
+        ui.painter().rect_filled(rect, radius, palette.outline);
+        return;
+    }
+    let gaps = STORAGE_BAR_GAP * (shown.len() - 1) as f32;
+    let track = (rect.width() - gaps).max(0.0);
+    let mut x = rect.left();
+    for (index, (bytes, color)) in shown.iter().enumerate() {
+        let last = index + 1 == shown.len();
+        // A part too small to see keeps a sliver, so its colour still shows.
+        let width = if last {
+            rect.right() - x
+        } else {
+            crate::model::StorageStats::bar_width(*bytes, total, track).max(STORAGE_BAR_GAP)
+        };
+        let corners = egui::CornerRadius {
+            nw: if index == 0 { radius as u8 } else { 1 },
+            sw: if index == 0 { radius as u8 } else { 1 },
+            ne: if last { radius as u8 } else { 1 },
+            se: if last { radius as u8 } else { 1 },
+        };
+        ui.painter().rect_filled(
+            Rect::from_min_size(pos2(x, rect.top()), vec2(width.max(0.0), rect.height())),
+            corners,
+            *color,
+        );
+        x += width + STORAGE_BAR_GAP;
+    }
+}
+
+/// One line of the storage legend: the kind's colour, its name, and on the
+/// right how many files it has and how much they weigh.
+fn storage_legend_row(
     ui: &mut egui::Ui,
     palette: &Palette,
+    color: Color32,
     label: &str,
     count: u64,
     bytes: u64,
-    total: u64,
 ) {
-    ui.horizontal(|ui| {
-        theme::text(ui, label, theme::medium(14.0), palette.text);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::text(
-                ui,
-                format!("{count} · {}", crate::util::bytes(bytes)),
-                theme::regular(12.5),
-                palette.secondary,
-            );
-        });
-    });
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        ui.painter()
-            .rect_filled(rect, rect.height() / 2.0, palette.outline);
-        let width = crate::model::StorageStats::bar_width(bytes, total, rect.width());
-        if width > 0.5 {
-            ui.painter().rect_filled(
-                Rect::from_min_size(rect.min, vec2(width, rect.height())),
-                rect.height() / 2.0,
-                palette.accent,
-            );
-        }
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), STORAGE_LEGEND_ROW),
+        Sense::hover(),
+    );
+    if !ui.is_rect_visible(rect) {
+        return;
     }
-    ui.add_space(8.0);
+    let centre = rect.center().y;
+    ui.painter().circle_filled(
+        pos2(rect.left() + STORAGE_DOT / 2.0, centre),
+        STORAGE_DOT / 2.0,
+        color,
+    );
+    let size =
+        ui.painter()
+            .layout_no_wrap(crate::util::bytes(bytes), theme::medium(14.0), palette.text);
+    let size_left = rect.right() - size.size().x;
+    let files = ui.painter().layout_no_wrap(
+        format!("{count} · "),
+        theme::regular(14.0),
+        palette.secondary,
+    );
+    let files_left = size_left - files.size().x;
+    let text_left = rect.left() + STORAGE_DOT + 8.0;
+    let mut name = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        theme::regular(14.0),
+        palette.text,
+    );
+    name.wrap =
+        egui::text::TextWrapping::truncate_at_width((files_left - 12.0 - text_left).max(0.0));
+    let name = ui.painter().layout_job(name);
+    for (galley, left, color) in [
+        (name, text_left, palette.text),
+        (files, files_left, palette.secondary),
+        (size, size_left, palette.text),
+    ] {
+        let top = centre - galley.size().y / 2.0;
+        ui.painter().galley(pos2(left, top), galley, color);
+    }
 }
 
 /// The profile picture's side in Settings > Account.
