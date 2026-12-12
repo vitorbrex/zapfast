@@ -323,7 +323,65 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
     let card_height =
         (45.0 + SLOT + 44.0 + title.size().y + 4.0 + body.size().y + 24.0 + 32.0 + 24.0)
             .max(CARD_HEIGHT);
-    let tiles_height = super::widgets::ACTION_TILE_PILL.y + 8.0 + 16.0;
+    let tiles = [
+        (
+            Icon::SquarePen,
+            "New chat",
+            Action::ShowDialog(Dialog::NewChat),
+        ),
+        (
+            Icon::UserPlus,
+            "New contact",
+            Action::ShowDialog(Dialog::NewContact),
+        ),
+        (Icon::Users, "New group", Action::StartNewGroup),
+        (Icon::PhonePlus, "New call", Action::ShowNewCall(true)),
+    ];
+    // Each tile is as wide as its label (at least the pill), 32 px apart.
+    // A pane too narrow for that closes the gaps first, then gives each
+    // tile an equal share, its label wrapping, so no tile leaves the pane.
+    let labels: Vec<f32> = tiles
+        .iter()
+        .map(|(_, label, _)| {
+            let label = crate::i18n::gettext(app.locale, label);
+            painter
+                .layout_no_wrap(label.into_owned(), theme::regular(12.0), palette.text)
+                .size()
+                .x
+                .max(super::widgets::ACTION_TILE_PILL.x)
+        })
+        .collect();
+    let room = (area.width() - 2.0 * 16.0).max(1.0);
+    let natural: f32 = labels.iter().map(|width| width + TILE_GAP).sum();
+    let widths: Vec<f32> = if natural <= room {
+        labels.iter().map(|width| width + TILE_GAP).collect()
+    } else {
+        let count = labels.len() as f32;
+        let gap = ((room - labels.iter().sum::<f32>()) / count).clamp(8.0, TILE_GAP);
+        let tight: f32 = labels.iter().map(|width| width + gap).sum();
+        if tight <= room {
+            labels.iter().map(|width| width + gap).collect()
+        } else {
+            vec![room / count; labels.len()]
+        }
+    };
+    let label_height = tiles
+        .iter()
+        .zip(&widths)
+        .map(|((_, label, _), width)| {
+            let label = crate::i18n::gettext(app.locale, label);
+            painter
+                .layout(
+                    label.into_owned(),
+                    theme::regular(12.0),
+                    palette.text,
+                    *width,
+                )
+                .size()
+                .y
+        })
+        .fold(16.0, f32::max);
+    let tiles_height = super::widgets::ACTION_TILE_PILL.y + 8.0 + label_height;
     let block = card_height + 32.0 + tiles_height;
     // Measured on the reference: the block sits 32 px above the centre.
     let top = (area.center().y - block / 2.0 - 32.0).max(area.top() + 24.0);
@@ -384,35 +442,12 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
     if response.clicked() {
         app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
     }
-    let tiles = [
-        (
-            Icon::SquarePen,
-            "New chat",
-            Action::ShowDialog(Dialog::NewChat),
-        ),
-        (
-            Icon::UserPlus,
-            "New contact",
-            Action::ShowDialog(Dialog::NewContact),
-        ),
-        (Icon::Users, "New group", Action::StartNewGroup),
-        (Icon::PhonePlus, "New call", Action::ShowNewCall(true)),
-    ];
-    // Each tile is as wide as its label (at least the pill), 32 px apart.
-    let widths: Vec<f32> = tiles
-        .iter()
-        .map(|(_, label, _)| {
-            let label = crate::i18n::gettext(app.locale, label);
-            let width = painter
-                .layout_no_wrap(label.into_owned(), theme::regular(12.0), palette.text)
-                .size()
-                .x;
-            width.max(super::widgets::ACTION_TILE_PILL.x) + TILE_GAP
-        })
-        .collect();
     let total: f32 = widths.iter().sum();
     let row = Rect::from_min_size(
-        pos2(area.center().x - total / 2.0, card.bottom() + 32.0),
+        pos2(
+            (area.center().x - total / 2.0).max(area.left()),
+            card.bottom() + 32.0,
+        ),
         vec2(total, tiles_height),
     );
     let mut child = ui.new_child(
@@ -429,7 +464,9 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     // The encryption note, 45 px above the pane's foot.
-    let note = painter.layout_no_wrap(
+    // A pane narrower than the note wraps it, centred, beside the lock.
+    let lock = 14.0;
+    let mut job = egui::text::LayoutJob::simple(
         crate::i18n::gettext(
             app.locale,
             "Your personal messages are end-to-end encrypted.",
@@ -437,10 +474,14 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
         .into_owned(),
         theme::regular(14.0),
         palette.secondary,
+        (area.width() - 2.0 * 16.0 - lock - 6.0).max(1.0),
     );
+    job.halign = Align::Center;
+    let note = painter.layout_job(job);
     let note_top = area.bottom() - 45.0 - note.size().y;
     if note_top > row.bottom() + 24.0 {
-        let lock = 14.0;
+        // A centred galley's rows sit around its origin: shift by its left.
+        let shift = note.rect.left();
         let left = area.center().x - (lock + 6.0 + note.size().x) / 2.0;
         theme::paint_icon(
             ui,
@@ -452,7 +493,11 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
             lock,
             palette.secondary,
         );
-        painter.galley(pos2(left + lock + 6.0, note_top), note, palette.secondary);
+        painter.galley(
+            pos2(left + lock + 6.0 - shift, note_top),
+            note,
+            palette.secondary,
+        );
     }
 }
 
@@ -12705,10 +12750,14 @@ fn fit_within(size: Vec2, rect: Rect) -> Rect {
 /// Lines an attachment's name may take before it is cut.
 const ATTACHMENT_NAME_ROWS: usize = 2;
 
+/// The disc and the action share one 36 slot, so the action sits on the
+/// disc's axis and its gap to the card's edge equals the disc's.
+const ATTACHMENT_SLOT: f32 = 36.0;
+
 /// The width of an attachment card's name in a card `card` points wide: what
-/// the icon, the action and the gaps between them leave.
+/// the disc, the action and the two 8-point gaps between them leave.
 fn attachment_name_width(card: f32) -> f32 {
-    (card - 70.0).max(0.0)
+    (card - 2.0 * ATTACHMENT_SLOT - 16.0).max(0.0)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -12748,40 +12797,66 @@ fn attachment(
             ui.set_width(card);
 
             let disc = |ui: &mut egui::Ui| {
-                let (disc, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                let (disc, _) =
+                    ui.allocate_exact_size(Vec2::splat(ATTACHMENT_SLOT), Sense::hover());
                 ui.painter().circle_filled(
                     disc.center(),
-                    18.0,
+                    ATTACHMENT_SLOT / 2.0,
                     palette.accent.gamma_multiply(0.25),
                 );
                 theme::paint_icon(ui, icon, disc, 20.0, palette.accent);
             };
-            let action = |ui: &mut egui::Ui| match (&media.path, &media.state) {
-                (Some(_), _) => {
-                    theme::icon(ui, Icon::ExternalLink, 20.0, palette.secondary);
-                }
-                (None, MediaState::Downloading) => {
-                    theme::progress(ui, 18.0, download_fraction(view, message), palette.accent);
-                }
-                (None, _) => {
-                    theme::icon(ui, Icon::Download, 20.0, palette.secondary);
+            let action = |ui: &mut egui::Ui| {
+                let (slot, _) =
+                    ui.allocate_exact_size(Vec2::splat(ATTACHMENT_SLOT), Sense::hover());
+                match (&media.path, &media.state) {
+                    (Some(_), _) => {
+                        theme::paint_icon(ui, Icon::ExternalLink, slot, 20.0, palette.secondary);
+                    }
+                    (None, MediaState::Downloading) => {
+                        let mut inner = ui.new_child(
+                            egui::UiBuilder::new().max_rect(slot).layout(
+                                Layout::top_down(egui::Align::Center)
+                                    .with_main_align(egui::Align::Center),
+                            ),
+                        );
+                        theme::progress(
+                            &mut inner,
+                            18.0,
+                            download_fraction(view, message),
+                            palette.accent,
+                        );
+                    }
+                    (None, _) => {
+                        theme::paint_icon(ui, Icon::Download, slot, 20.0, palette.secondary);
+                    }
                 }
             };
             let column = |ui: &mut egui::Ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.set_width(attachment_name_width(card));
-                    let (_, rect) = ui.allocate_space(name.size());
-                    name.paint(ui, rect.min, palette.text);
-                    let detail = match &media.state {
-                        MediaState::Failed(error) => {
-                            crate::i18n::gettext(view.locale, "{error}. Click to retry.")
-                                .replace("{error}", error)
-                        }
-                        _ => detail.to_owned(),
-                    };
-                    theme::text(ui, detail, theme::regular(12.0), palette.secondary);
-                });
+                let detail = match &media.state {
+                    MediaState::Failed(error) => {
+                        crate::i18n::gettext(view.locale, "{error}. Click to retry.")
+                            .replace("{error}", error)
+                    }
+                    _ => detail.to_owned(),
+                };
+                let detail =
+                    ui.painter()
+                        .layout_no_wrap(detail, theme::regular(12.0), palette.secondary);
+                // The name and the detail are centred together on the
+                // disc's axis, whatever the number of rows the name takes.
+                let row = 52.0 + taller;
+                let gap = 1.0;
+                let (slot, _) =
+                    ui.allocate_exact_size(vec2(attachment_name_width(card), row), Sense::hover());
+                let top =
+                    slot.top() + ((row - name.size().y - gap - detail.size().y) / 2.0).max(0.0);
+                name.paint(ui, pos2(slot.left(), top), palette.text);
+                ui.painter().galley(
+                    pos2(slot.left(), top + name.size().y + gap),
+                    detail,
+                    palette.secondary,
+                );
             };
             // Fix the row left-to-right at the card width in own bubbles.
             ui.allocate_ui_with_layout(

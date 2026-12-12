@@ -2640,14 +2640,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "app-lock-settings" => {
                 app.settings.app_lock_hash = Some(crate::app_lock::verifier("demo-password"));
                 app.page = Page::Settings;
-                app.settings_search = "app lock".into();
+                app.settings_category = Some(crate::ui::settings_list::Category::Privacy);
+                app.app_lock.page = true;
                 app.app_lock.form = Some(crate::app_lock::Form::new(
                     crate::app_lock::FormMode::Change,
                 ));
             }
             "app-lock-setup" => {
                 app.page = Page::Settings;
-                app.settings_search = "app lock".into();
+                app.settings_category = Some(crate::ui::settings_list::Category::Privacy);
+                app.app_lock.page = true;
                 let mut form = crate::app_lock::Form::new(crate::app_lock::FormMode::Set);
                 form.new = "short".into();
                 form.error = Some(crate::app_lock::FormError::TooShort);
@@ -3006,17 +3008,47 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 use crate::ui::settings_list::Category;
                 app.page = Page::Settings;
                 let name = &choice["settings-category=".len()..];
-                app.settings_category = Category::ALL
+                let category = Category::ALL
                     .into_iter()
                     .find(|category| format!("{category:?}").eq_ignore_ascii_case(name));
+                // As a click on its row does, the shortcuts' category opens
+                // its dialog and leaves the pane as it was.
+                if category == Some(Category::Shortcuts) {
+                    app.dialog = Some(Dialog::Shortcuts);
+                } else {
+                    app.settings_category = category;
+                }
             }
             "settings-app-lock" => {
                 use crate::ui::settings_list::Category;
                 app.page = Page::Settings;
                 app.settings_category = Some(Category::Privacy);
+                app.app_lock.page = true;
                 app.app_lock.form =
                     Some(crate::app_lock::Form::new(crate::app_lock::FormMode::Set));
-                app.settings_search = "App lock".to_owned();
+            }
+            // The App lock page with a password set: its rows, no form.
+            "settings-app-lock-on" => {
+                use crate::ui::settings_list::Category;
+                app.page = Page::Settings;
+                app.settings_category = Some(Category::Privacy);
+                app.settings.app_lock_hash = Some(crate::app_lock::verifier("demo-password"));
+                app.app_lock.page = true;
+            }
+            // Settings > Storage with an empty cache, or one as large as a
+            // size gets, to check the card at both ends.
+            "storage-empty" => app.storage_stats = Some(crate::model::StorageStats::default()),
+            "storage-huge" => {
+                app.storage_stats = Some(crate::model::StorageStats {
+                    images: 98_765,
+                    image_bytes: 644_245_094_400,
+                    videos: 12_345,
+                    video_bytes: 429_496_729_600,
+                    stickers: 4_321,
+                    sticker_bytes: 21_474_836_480,
+                    other: 987,
+                    other_bytes: 4_187_339_520,
+                });
             }
             choice if choice.starts_with("settings-search=") => {
                 app.page = Page::Settings;
@@ -10717,6 +10749,8 @@ mod tests {
             "app-lock-forgot",
             "app-lock-settings",
             "app-lock-setup",
+            "settings-app-lock",
+            "settings-app-lock-on",
             "new-chat",
             "new-group",
             "new-group-name",

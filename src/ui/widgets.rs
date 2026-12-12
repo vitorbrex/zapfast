@@ -377,6 +377,93 @@ pub fn centered_title_with_trailing<R>(
     (text_rect, inner)
 }
 
+/// Optical alignment of lists with letter sections (members, contacts): the
+/// rules live here so every such list keeps them.
+///
+/// * The letter's ink, not its text box, is centred on the avatar's vertical
+///   axis. A "J" and an "M" have different side bearings, so a box-centred
+///   letter drifts off the axis by a pixel or two.
+/// * The letter sits `LETTER_TO_AVATAR` above the avatar of its own group, on
+///   the 4/8 base. The room above it (the previous group's avatar, plus the
+///   rest of the row) is always larger: the letter belongs to the group below.
+/// * Text beside an avatar is centred on it by its ink (cap top to baseline),
+///   not by its box, whose ascent and descent are unequal.
+pub mod section {
+    use super::*;
+
+    /// Height of a letter heading row.
+    pub const LETTER_ROW: f32 = 24.0;
+    /// Space between the letter's ink and the top of the avatar below it.
+    pub const LETTER_TO_AVATAR: f32 = 8.0;
+    /// Distance from the left edge of the info panel to the centre of a
+    /// member's avatar, and of every round tile that sits in the member list.
+    pub const AXIS: f32 = 48.0;
+    /// Distance from the left edge of the info panel to the start of the text
+    /// beside those avatars and tiles (a member's name, "Add members").
+    pub const TEXT_COLUMN: f32 = 88.0;
+
+    /// The box around the visible glyphs of `galley`, relative to its origin.
+    /// `None` for a line with nothing to see.
+    pub fn ink(galley: &egui::Galley) -> Option<Rect> {
+        let mut ink: Option<Rect> = None;
+        for placed in &galley.rows {
+            for glyph in &placed.row.glyphs {
+                if glyph.uv_rect.is_nothing() {
+                    continue;
+                }
+                let rect = Rect::from_min_size(
+                    placed.pos + glyph.pos.to_vec2() + glyph.uv_rect.offset,
+                    glyph.uv_rect.size,
+                );
+                ink = Some(ink.map_or(rect, |ink| ink.union(rect)));
+            }
+        }
+        ink
+    }
+
+    /// Where a capital sits in a line of `font`: its top and its baseline,
+    /// relative to the line's origin.
+    pub fn cap_span(ui: &Ui, font: egui::FontId) -> (f32, f32) {
+        let capital = line(ui, "H", font, Color32::WHITE, 100.0, 1);
+        ink(&capital.galley).map_or((0.0, capital.size().y), |ink| (ink.top(), ink.bottom()))
+    }
+
+    /// The origin for painting the letter `letter` of a heading in `row`, in a
+    /// list whose rows are `row_height` high and whose avatars are
+    /// `avatar` wide and centred at `axis_x`.
+    pub fn letter_origin(
+        row: Rect,
+        letter: &Line,
+        axis_x: f32,
+        row_height: f32,
+        avatar: f32,
+    ) -> egui::Pos2 {
+        let ink = ink(&letter.galley)
+            .unwrap_or_else(|| Rect::from_min_size(egui::Pos2::ZERO, letter.size()));
+        // The avatar starts this far inside the row below the heading.
+        let pad = (row_height - avatar) / 2.0;
+        let bottom = row.bottom() + pad - LETTER_TO_AVATAR;
+        pos2(axis_x - ink.center().x, bottom - ink.bottom())
+    }
+
+    /// The origin y of a name and of the line under it, centred on `center_y`
+    /// by ink: from the name's cap top to the last line's baseline. `name` is
+    /// its (box height, cap top, baseline); `sub_baseline` is the baseline of
+    /// the second line, if any; `gap` is the space between the two boxes.
+    pub fn block_tops(
+        center_y: f32,
+        name: (f32, f32, f32),
+        sub_baseline: Option<f32>,
+        gap: f32,
+    ) -> (f32, f32) {
+        let (height, cap_top, baseline) = name;
+        let second = height + gap;
+        let bottom = sub_baseline.map_or(baseline, |sub| second + sub);
+        let top = center_y - (cap_top + bottom) / 2.0;
+        (top, top + second)
+    }
+}
+
 /// An image for a local file, registered so egui's caches for it can be
 /// released once it leaves the screen.
 pub fn file_image(ui: &Ui, path: &Path) -> egui::Image<'static> {
@@ -1614,8 +1701,8 @@ pub fn settings_row(
     } else {
         theme::GROUP_PAD_X
     };
-    let text_width =
-        (width - text_left - theme::GROUP_PAD_X - control_width - gap).max(ROW_MIN_TEXT);
+    let min_text = row_min_text(ui, label, description);
+    let text_width = (width - text_left - theme::GROUP_PAD_X - control_width - gap).max(min_text);
     let title_color = if ui.is_enabled() {
         palette.text
     } else {
@@ -1692,7 +1779,7 @@ pub fn settings_row(
     // The control gives way before the text does: in a narrow window a
     // field shrinks rather than being drawn over the title.
     let slot_right = rect.right() - theme::GROUP_PAD_X;
-    let slot_left = (rect.left() + text_left + ROW_MIN_TEXT + SETTING_CONTROL_GAP).min(slot_right);
+    let slot_left = (rect.left() + text_left + min_text + SETTING_CONTROL_GAP).min(slot_right);
     let slot = Rect::from_min_max(pos2(slot_left, rect.top()), pos2(slot_right, rect.bottom()));
     // A child, not a scope: an empty control must not allocate a rect in
     // the column, or the next row would start at this one's middle.
@@ -1727,18 +1814,68 @@ fn row_value(ui: &mut Ui, palette: &Palette, value: &str, icon: Option<Icon>, co
         ui.add_space(4.0);
     }
     if !value.is_empty() {
+        // `value_below` already moved a value that does not fit whole under
+        // the title, so the one shown here may take the whole slot.
         let text = line(
             ui,
             value,
             theme::regular(14.0),
             color,
-            (ui.available_width() * 0.5).clamp(60.0, 240.0),
+            ui.available_width().clamp(60.0, 240.0),
             1,
         );
         let (rect, _) = ui.allocate_exact_size(text.size(), Sense::hover());
         if ui.is_rect_visible(rect) {
             text.paint(ui, rect.min, color);
         }
+    }
+}
+
+/// Whether a row's `value` (with its 18 px icon) cannot be shown whole in
+/// the slot `settings_row` leaves beside the text. Such a value goes under
+/// the title instead, so a narrow window never cuts it to a few letters.
+fn value_below(ui: &Ui, lead: Option<Icon>, label: &str, description: &str, value: &str) -> bool {
+    if value.is_empty() {
+        return false;
+    }
+    let text_left = if lead.is_some() {
+        ROW_TEXT_INSET
+    } else {
+        theme::GROUP_PAD_X
+    };
+    let slot = ui.available_width()
+        - theme::GROUP_PAD_X
+        - (text_left + row_min_text(ui, label, description) + SETTING_CONTROL_GAP);
+    let width = ui
+        .painter()
+        .layout_no_wrap(value.to_owned(), theme::regular(14.0), Color32::WHITE)
+        .size()
+        .x;
+    width + 4.0 + 18.0 > slot.min(240.0 + 4.0 + 18.0)
+}
+
+/// The width a row keeps for its text before its control. A row with a
+/// short title and no description keeps only the title's width, so a value
+/// such as "Automatic" stays beside "Language" in a narrow window.
+fn row_min_text(ui: &Ui, label: &str, description: &str) -> f32 {
+    if !description.is_empty() {
+        return ROW_MIN_TEXT;
+    }
+    let title = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), theme::regular(15.0), Color32::WHITE)
+        .size()
+        .x;
+    title.ceil().min(ROW_MIN_TEXT)
+}
+
+/// The description a row shows when its value moved under the title: the
+/// value first, then the row's own description.
+fn with_value(value: &str, description: &str) -> String {
+    if description.is_empty() {
+        value.to_owned()
+    } else {
+        format!("{value}\n{description}")
     }
 }
 
@@ -1763,24 +1900,22 @@ pub fn choice_row(
     extra: impl FnOnce(&mut Ui),
 ) -> Option<usize> {
     let mut picked = None;
-    let row = settings_row(
-        ui,
-        palette,
-        place,
-        label,
-        description,
-        lead,
-        true,
-        |ui, _| {
-            let color = if ui.is_enabled() {
-                palette.secondary
-            } else {
-                palette.dim
-            };
-            row_value(ui, palette, selected, Some(Icon::ChevronDown), color);
-            extra(ui);
-        },
-    );
+    let below = value_below(ui, lead, label, description, selected);
+    let shown = if below {
+        with_value(selected, description)
+    } else {
+        description.to_owned()
+    };
+    let row = settings_row(ui, palette, place, label, &shown, lead, true, |ui, _| {
+        let color = if ui.is_enabled() {
+            palette.secondary
+        } else {
+            palette.dim
+        };
+        let value = if below { "" } else { selected };
+        row_value(ui, palette, value, Some(Icon::ChevronDown), color);
+        extra(ui);
+    });
     row.widget_info(|| {
         let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), label);
         info.current_text_value = Some(selected.to_owned());
@@ -1834,20 +1969,18 @@ pub fn nav_row(
     } else {
         *palette
     };
-    settings_row(
-        ui,
-        &shown,
-        place,
-        label,
-        description,
-        lead,
-        true,
-        |ui, _| {
-            if !danger {
-                row_value(ui, palette, value, icon, palette.secondary);
-            }
-        },
-    )
+    let below = !danger && value_below(ui, lead, label, description, value);
+    let detail = if below {
+        with_value(value, description)
+    } else {
+        description.to_owned()
+    };
+    settings_row(ui, &shown, place, label, &detail, lead, true, |ui, _| {
+        if !danger {
+            let value = if below { "" } else { value };
+            row_value(ui, palette, value, icon, palette.secondary);
+        }
+    })
     .clicked()
 }
 
@@ -2587,6 +2720,55 @@ fn unread_chats_label(locale: crate::i18n::Locale, label: &str, count: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A letter heading's ink sits on the avatars' axis and 8 px above the
+    /// avatar of its group, whatever the letter's side bearings; a name's
+    /// ink is centred on the avatar, not its box.
+    #[test]
+    fn a_letter_heading_is_centred_by_its_ink_on_the_avatar_axis() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 300.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let row = Rect::from_min_size(pos2(24.0, 100.0), vec2(300.0, section::LETTER_ROW));
+                for letter in ["J", "M", "W", "I", "T", "Y", "#"] {
+                    let line = line(
+                        ui,
+                        letter,
+                        crate::theme::semibold(13.0),
+                        Color32::WHITE,
+                        40.0,
+                        1,
+                    );
+                    let origin = section::letter_origin(row, &line, 48.0, 64.0, 48.0);
+                    let ink = section::ink(&line.galley).expect("visible");
+                    let ink = ink.translate(origin.to_vec2());
+                    assert!(
+                        (ink.center().x - 48.0).abs() <= 1.0,
+                        "{letter}: ink centre {} vs axis 48",
+                        ink.center().x
+                    );
+                    let avatar_top = row.bottom() + 8.0;
+                    assert!(
+                        (avatar_top - ink.bottom() - section::LETTER_TO_AVATAR).abs() <= 1.0,
+                        "{letter}: gap {}",
+                        avatar_top - ink.bottom()
+                    );
+                    // Proximity: more room above the letter than below it.
+                    let above = ink.top() - (row.top() - 8.0);
+                    assert!(above > section::LETTER_TO_AVATAR, "{letter}: above {above}");
+                }
+                let (cap_top, baseline) = section::cap_span(ui, crate::theme::regular(15.0));
+                let (top, _) = section::block_tops(200.0, (18.0, cap_top, baseline), None, 2.0);
+                assert!(((top + cap_top + top + baseline) / 2.0 - 200.0).abs() < 0.01);
+            });
+            output.textures_delta.clear();
+        }
+    }
+
     /// The text of a title with an icon beside it sits on the column's axis,
     /// short or long, wide or narrow; the icon stays inside the margin.
     #[test]
@@ -4288,6 +4470,21 @@ pub fn brand_ink(palette: &Palette) -> Color32 {
     }
 }
 
+/// A text label's ink on a filled button: `preferred` when it reaches the
+/// 4.5:1 that text needs, else whichever of white and near black reads
+/// better. The light theme's brand green holds white at only 3:1.
+pub fn label_ink_on(fill: Color32, preferred: Color32) -> Color32 {
+    if theme::contrast(preferred, fill) >= 4.5 {
+        return preferred;
+    }
+    let dark = Color32::from_rgb(0x0A, 0x0A, 0x0A);
+    if theme::contrast(dark, fill) >= theme::contrast(Color32::WHITE, fill) {
+        dark
+    } else {
+        Color32::WHITE
+    }
+}
+
 /// The panel's round "next" action: [`send_disc`]'s 48 px disc and arrow
 /// in the brand's green, as in WhatsApp Web's picker footers.
 pub fn next_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
@@ -4474,7 +4671,7 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
     // A disabled primary is neutral, not a pale green: egui halves its
     // opacity, and the text colour still reads on a grey fill.
     let disabled = primary && !ui.is_enabled();
-    let ink = if disabled {
+    let mut ink = if disabled {
         palette.text
     } else if primary {
         palette.on_accent
@@ -4508,6 +4705,9 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
                 palette.brand().lerp_to_gamma(palette.panel, toward_panel)
             };
             painter.rect_filled(rect, radius, fill);
+            if !disabled {
+                ink = label_ink_on(fill, palette.on_accent);
+            }
         } else {
             let fill = if pressed {
                 palette.surface_active
@@ -4519,7 +4719,7 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
             painter.rect_filled(rect, radius, fill);
         }
         let top_left = rect.center() - galley.size() / 2.0;
-        painter.galley(top_left, galley, ink);
+        painter.galley_with_override_text_color(top_left, galley, ink);
     }
     theme::focus_outline(ui, response.id, rect, PILL_HEIGHT / 2.0);
     response
@@ -5224,6 +5424,7 @@ mod spacing_scale {
             "with the group panel task (info-calendario)",
         ),
         ("settings.rs", "*", "with the Settings task"),
+        ("settings_list.rs", "*", "with the Settings task"),
         ("widgets.rs", "setting_row", "with the Settings task"),
         ("conversation.rs", "RUN_GAP", "Apple Messages measure"),
         (
@@ -5531,5 +5732,27 @@ mod spacing_scale {
         assert_eq!(numbers("14, 6"), vec![14.0, 6.0]);
         assert!(numbers("theme::GAP * 0.5").is_empty());
         assert!(off_scale("16, 8").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod primary_label {
+    use super::label_ink_on;
+    use crate::theme::{self, Palette};
+
+    /// A primary button's label reads at 4.5:1 on its green at rest, hovered
+    /// and pressed, in every bundled theme and the two default ones.
+    #[test]
+    fn primary_labels_read_on_the_brand_green() {
+        let mut palettes = vec![Palette::light(), Palette::dark()];
+        palettes.extend(theme::presets().map(|preset| preset.palette));
+        for palette in palettes {
+            for toward_panel in [0.0, 0.15, 0.25] {
+                let fill = palette.brand().lerp_to_gamma(palette.panel, toward_panel);
+                let ink = label_ink_on(fill, palette.on_accent);
+                let ratio = theme::contrast(ink, fill);
+                assert!(ratio >= 4.5, "label at {ratio:.2}:1 on {fill:?}");
+            }
+        }
     }
 }

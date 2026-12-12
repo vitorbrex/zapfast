@@ -252,6 +252,8 @@ pub struct AppLock {
     pub deferred: Vec<Deferred>,
     /// The Settings password form, when open.
     pub form: Option<Form>,
+    /// Whether the App lock page of Settings is open.
+    pub page: bool,
 }
 
 impl std::fmt::Debug for AppLock {
@@ -279,6 +281,7 @@ impl AppLock {
             forgetting: Forgetting::No,
             deferred: Vec::new(),
             form: None,
+            page: false,
         }
     }
 

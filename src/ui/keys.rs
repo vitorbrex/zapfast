@@ -362,6 +362,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             });
         } else if app.page == Page::Settings && !app.settings_search.is_empty() {
             actions.push(Action::SearchSettings(String::new()));
+        } else if app.page == Page::Settings && app.app_lock.page {
+            actions.push(Action::AppLockPage(false));
         } else if app.page == Page::Calls && app.new_call {
             actions.push(Action::ShowNewCall(false));
         } else if app.page == Page::Updates && app.status_composing {

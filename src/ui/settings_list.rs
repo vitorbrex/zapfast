@@ -102,6 +102,10 @@ const ROW_HEIGHT: f32 = 68.0;
 const LOG_OUT_HEIGHT: f32 = 60.0;
 const TIP_HEIGHT: f32 = 94.0;
 const TIP_RIGHT: f32 = 31.0;
+/// Space above the tip title and below its text.
+const TIP_PAD_Y: f32 = 14.0;
+/// Space between the tip title and its text.
+const TIP_TEXT_GAP: f32 = 6.0;
 const ICON: f32 = 20.0;
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -302,6 +306,10 @@ fn category_row(app: &mut App, ui: &mut egui::Ui, category: Category) {
             app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
         } else {
             app.settings_category = Some(category);
+            if !app.app_lock.checking() {
+                app.app_lock.page = false;
+                app.app_lock.form = None;
+            }
         }
     }
 }
@@ -379,13 +387,55 @@ fn tip(app: &mut App, ui: &mut egui::Ui) {
     }
     let palette = app.palette;
     let locale = app.locale;
-    let (slot, _) = ui.allocate_exact_size(
-        vec2(ui.available_width(), TIP_HEIGHT + 18.0),
-        Sense::hover(),
+    // The text is laid out first: a long title takes a second line and the
+    // card grows to hold it, instead of cutting it.
+    let avail = ui.available_rect_before_wrap();
+    let card_left = avail.left() + MARGIN;
+    let card_right = avail.right() - TIP_RIGHT;
+    let left = card_left + 69.0;
+    let close_x = card_right - 27.0;
+    let mut title = egui::text::LayoutJob::simple(
+        crate::i18n::gettext(locale, "Choose your notifications").into_owned(),
+        theme::semibold(16.0),
+        palette.text,
+        (close_x - 20.0 - left).max(0.0),
     );
+    title.wrap.max_rows = 2;
+    let title = ui.painter().layout_job(title);
+    let mut job = egui::text::LayoutJob::default();
+    let body = |font: egui::FontId, color: egui::Color32| egui::TextFormat {
+        line_height: Some(20.0),
+        ..egui::TextFormat::simple(font, color)
+    };
+    job.append(
+        &format!(
+            "{} ",
+            crate::i18n::gettext(
+                locale,
+                "Get notified about messages, groups or status updates."
+            )
+        ),
+        0.0,
+        body(theme::regular(14.0), palette.secondary),
+    );
+    job.append(
+        &crate::i18n::gettext(locale, "Choose now"),
+        0.0,
+        body(theme::semibold(14.0), palette.brand()),
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: (card_right - 20.0 - left).max(0.0),
+        max_rows: 2,
+        ..Default::default()
+    };
+    let galley = ui.painter().layout_job(job);
+    let height =
+        (TIP_PAD_Y + title.size().y + TIP_TEXT_GAP + galley.size().y + TIP_PAD_Y).max(TIP_HEIGHT);
+    let (slot, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height + 18.0), Sense::hover());
     let card = Rect::from_min_max(
         pos2(slot.left() + MARGIN, slot.top()),
-        pos2(slot.right() - TIP_RIGHT, slot.top() + TIP_HEIGHT),
+        pos2(slot.right() - TIP_RIGHT, slot.top() + height),
     );
     // Dark: a raised fill, no line, as the reference's nested cards.
     if widgets::cards(&palette) {
@@ -410,43 +460,11 @@ fn tip(app: &mut App, ui: &mut egui::Ui) {
     );
     let left = card.left() + 69.0;
     let close_centre = pos2(card.right() - 27.0, card.top() + 24.0);
-    let text_width = close_centre.x - 20.0 - left;
-    clipped_text(
-        ui,
-        pos2(left, card.top() + 24.0),
-        text_width,
-        &crate::i18n::gettext(locale, "Choose your notifications"),
-        theme::semibold(16.0),
-        palette.text,
-    );
-    let mut job = egui::text::LayoutJob::default();
-    let body = |font: egui::FontId, color: egui::Color32| egui::TextFormat {
-        line_height: Some(20.0),
-        ..egui::TextFormat::simple(font, color)
-    };
-    job.append(
-        &format!(
-            "{} ",
-            crate::i18n::gettext(
-                locale,
-                "Get notified about messages, groups or status updates."
-            )
-        ),
-        0.0,
-        body(theme::regular(14.0), palette.secondary),
-    );
-    job.append(
-        &crate::i18n::gettext(locale, "Choose now"),
-        0.0,
-        body(theme::semibold(14.0), palette.brand()),
-    );
-    job.wrap = egui::text::TextWrapping {
-        max_width: (card.right() - 20.0 - left).max(0.0),
-        max_rows: 2,
-        ..Default::default()
-    };
-    let galley = ui.painter().layout_job(job);
-    let body_rect = Rect::from_min_size(pos2(left, card.top() + 40.0), galley.size());
+    let title_top = card.top() + TIP_PAD_Y;
+    let title_bottom = title_top + title.size().y;
+    ui.painter()
+        .galley(pos2(left, title_top), title, palette.text);
+    let body_rect = Rect::from_min_size(pos2(left, title_bottom + TIP_TEXT_GAP), galley.size());
     ui.painter()
         .galley(body_rect.min, galley, palette.secondary);
     let link = ui.interact(body_rect, id.with("link"), Sense::click());

@@ -37,7 +37,11 @@ const DESCRIPTION_CLOSED: f32 = 33.0;
 /// The smallest comfortable target of a text button.
 const MIN_TARGET: f32 = 28.0;
 /// Height of a letter heading in the member search.
-const LETTER_ROW: f32 = 32.0;
+const LETTER_ROW: f32 = widgets::section::LETTER_ROW;
+/// Distance from a member row's left edge to its avatar's vertical axis.
+const MEMBER_AXIS: f32 = widgets::section::AXIS - PAD;
+/// Distance from the left edge of a padded block to the text column.
+const MEMBER_TEXT: f32 = widgets::section::TEXT_COLUMN - PAD;
 /// Height of the pinned footer of the media view.
 const MEDIA_FOOTER: f32 = 64.0;
 /// The list rows after the media row, in reading order.
@@ -64,6 +68,7 @@ const STRIP_GAP: f32 = 8.0;
 pub const MEDIA_ROW_STOP: u8 = 10;
 const PERMISSIONS_STOP: u8 = 11;
 const ADD_MEMBERS_STOP: u8 = 12;
+const ADD_DESCRIPTION_STOP: u8 = 25;
 const COPY_LINK_STOP: u8 = 13;
 const RESET_LINK_STOP: u8 = 14;
 const TAB_STOP: u8 = 20;
@@ -471,8 +476,11 @@ fn list_row_with(
 ) -> (Rect, egui::Response) {
     // A subtitle that wraps to two lines needs more than the standard row.
     let height = subtitle.map_or(LIST_ROW, |text| {
-        let width = (ui.available_width() - LIST_ICON - PAD * 3.0 - trailing.map_or(0.0, |_| 80.0))
-            .max(20.0);
+        let width = (ui.available_width()
+            - widgets::section::TEXT_COLUMN
+            - PAD
+            - trailing.map_or(0.0, |_| 80.0))
+        .max(20.0);
         let second = widgets::line(ui, text, theme::regular(13.0), palette.secondary, width, 2);
         LIST_ROW.max(second.size().y + 19.0 + 2.0 + 16.0)
     });
@@ -531,7 +539,7 @@ fn paint_row(
         (Tone::Normal, true) => (palette.text, palette.secondary),
     };
     let column = Rect::from_center_size(
-        pos2(rect.left() + PAD + LIST_ICON / 2.0, rect.center().y),
+        pos2(rect.left() + widgets::section::AXIS, rect.center().y),
         Vec2::splat(LIST_ICON),
     );
     theme::paint_icon(ui, icon, column, LIST_ICON, icon_ink);
@@ -547,7 +555,7 @@ fn paint_row(
         ui.painter().galley(at, galley.clone(), palette.secondary);
         right = at.x - 8.0;
     }
-    let left = column.right() + PAD;
+    let left = rect.left() + widgets::section::TEXT_COLUMN;
     let line = widgets::line(
         ui,
         label,
@@ -993,6 +1001,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     actions(app, ui, shown, mine, editable);
     ui.add_space(8.0);
     let describing = app.group_description_edit.take().filter(|_| group_editable);
+    let offer_description = describing.is_none() && group_editable && shown.description.is_none();
     padded(ui, |ui| {
         if let Some(mut draft) = describing {
             ui.add_space(8.0);
@@ -1003,13 +1012,6 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                 }),
                 Some(false) => app.actions.push(Action::CloseGroupDescription),
                 None => app.group_description_edit = Some(draft),
-            }
-        } else if group_editable && shown.description.is_none() {
-            ui.add_space(8.0);
-            let add = crate::i18n::gettext(app.locale, "Add group description");
-            if widgets::menu_item(ui, &palette, Some(Icon::Pencil), add.as_ref()) {
-                app.actions
-                    .push(Action::EditGroupDescription(String::new()));
             }
         } else if let Some(description) = shown.description.as_deref() {
             ui.add_space(8.0);
@@ -1091,6 +1093,23 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             }
         }
     });
+    if offer_description {
+        let add = crate::i18n::gettext(app.locale, "Add group description");
+        let (_, response) = list_row(
+            ui,
+            &palette,
+            Icon::Pencil,
+            &add,
+            Tone::Normal,
+            true,
+            None,
+            ADD_DESCRIPTION_STOP,
+        );
+        if response.clicked() {
+            app.actions
+                .push(Action::EditGroupDescription(String::new()));
+        }
+    }
     // A locked chat's media stays in the locked folder: the section is not
     // there, rather than empty.
     if let Some(chat_snapshot) = app.chat(id).cloned()
@@ -1121,9 +1140,25 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     if shown.can_manage {
         ui.add_space(4.0);
         let label = crate::i18n::gettext(app.locale, "Group permissions");
-        let response = nav_row(app, ui, Icon::Shield, &label, PERMISSIONS_STOP);
+        let (rect, response) = list_row(
+            ui,
+            &palette,
+            Icon::Shield,
+            &label,
+            Tone::Normal,
+            true,
+            None,
+            PERMISSIONS_STOP,
+        );
+        // The chevron says the row leads to another view, as in the member
+        // list's "Add members".
+        let chevron = Rect::from_center_size(
+            pos2(rect.right() - PAD + 4.0, rect.center().y),
+            Vec2::splat(18.0),
+        );
+        theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
         ui.ctx()
-            .data_mut(|data| data.insert_temp(permissions_row_id(), response.rect));
+            .data_mut(|data| data.insert_temp(permissions_row_id(), rect));
         if response.clicked() {
             app.actions.push(Action::ShowInfo(InfoView::Permissions));
         }
@@ -1736,11 +1771,16 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                     40.0,
                     1,
                 );
-                line.paint(
-                    ui,
-                    pos2(rect.left() + PAD, rect.center().y - line.size().y / 2.0),
-                    palette.link,
+                // The letter's ink sits on the avatars' axis, just above its
+                // own group (see `widgets::section`).
+                let origin = widgets::section::letter_origin(
+                    rect,
+                    &line,
+                    rect.left() + MEMBER_AXIS,
+                    row_height,
+                    widgets::avatar_size::LG,
                 );
+                line.paint(ui, origin, palette.link);
                 continue;
             }
             let (member, name) = &members[item.2];
@@ -1828,16 +1868,23 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                         90.0,
                         1,
                     );
-                    let pill = Rect::from_min_size(
-                        pos2(
-                            end - tag.size().x - 12.0,
-                            rect.center().y - tag.size().y / 2.0 - 2.0,
-                        ),
+                    let pill = Rect::from_center_size(
+                        pos2(end - (tag.size().x + 12.0) / 2.0, rect.center().y),
                         tag.size() + vec2(12.0, 4.0),
                     );
                     ui.painter()
                         .rect_filled(pill, 6.0, palette.accent.gamma_multiply(0.14));
-                    tag.paint(ui, pill.min + vec2(6.0, 2.0), palette.accent);
+                    // The text's capitals, not its box, sit on the pill's centre.
+                    let (cap_top, cap_bottom) =
+                        widgets::section::cap_span(ui, theme::regular(11.5));
+                    tag.paint(
+                        ui,
+                        pos2(
+                            pill.left() + 6.0,
+                            pill.center().y - (cap_top + cap_bottom) / 2.0,
+                        ),
+                        palette.accent,
+                    );
                     end = pill.left() - 6.0;
                 }
                 // Our own row reads "You"; the others show their number
@@ -1847,7 +1894,7 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                 } else {
                     name.clone()
                 };
-                let width = (end - rect.left() - 64.0).max(20.0);
+                let width = (end - rect.left() - MEMBER_TEXT).max(20.0);
                 let line = widgets::line(ui, &title, theme::regular(15.0), palette.text, width, 1);
                 let sub = if ours_row {
                     None
@@ -1866,13 +1913,23 @@ fn members(app: &mut App, ui: &mut egui::Ui, shown: &Shown) {
                             )
                         })
                 };
-                let block = line.size().y + sub.as_ref().map_or(0.0, |sub| sub.size().y + 2.0);
-                let top = rect.center().y - block / 2.0;
-                line.paint(ui, egui::pos2(rect.left() + 64.0, top), palette.text);
+                // The name's capitals through the number's baseline, not the
+                // boxes of the text, are centred on the avatar.
+                let (cap_top, baseline) = widgets::section::cap_span(ui, theme::regular(15.0));
+                let sub_baseline = sub
+                    .as_ref()
+                    .map(|_| widgets::section::cap_span(ui, theme::regular(13.0)).1);
+                let (top, sub_top) = widgets::section::block_tops(
+                    rect.center().y,
+                    (line.size().y, cap_top, baseline),
+                    sub_baseline,
+                    2.0,
+                );
+                line.paint(ui, egui::pos2(rect.left() + MEMBER_TEXT, top), palette.text);
                 if let Some(sub) = sub {
                     sub.paint(
                         ui,
-                        egui::pos2(rect.left() + 64.0, top + line.size().y + 2.0),
+                        egui::pos2(rect.left() + MEMBER_TEXT, sub_top),
                         palette.secondary,
                     );
                 }
@@ -2005,7 +2062,7 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
                         }
                         let picture = app.avatar(group);
                         let avatar = egui::Rect::from_center_size(
-                            egui::pos2(rect.left() + 16.0, rect.center().y),
+                            egui::pos2(rect.left() + MEMBER_AXIS, rect.center().y),
                             egui::Vec2::splat(24.0),
                         );
                         widgets::paint_avatar(
@@ -2021,12 +2078,15 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
                             name,
                             theme::regular(13.0),
                             palette.text,
-                            (rect.width() - 38.0).max(20.0),
+                            (rect.width() - MEMBER_TEXT - 4.0).max(20.0),
                             1,
                         );
                         line.paint(
                             ui,
-                            egui::pos2(rect.left() + 34.0, rect.center().y - line.size().y / 2.0),
+                            egui::pos2(
+                                rect.left() + MEMBER_TEXT,
+                                rect.center().y - line.size().y / 2.0,
+                            ),
                             palette.text,
                         );
                     }
@@ -2607,8 +2667,8 @@ pub fn domain(url: &str) -> String {
     }
 }
 
-/// A row that leads somewhere: an icon in a round tile, a label, and a
-/// chevron, as the panel's "Group permissions" and "Add members".
+/// A row that leads somewhere in the member list: an icon in a round tile that
+/// stands where an avatar would, a label, and a chevron, as "Add members".
 fn nav_row(app: &mut App, ui: &mut egui::Ui, icon: Icon, label: &str, stop: u8) -> egui::Response {
     let palette = app.palette;
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
@@ -2621,22 +2681,25 @@ fn nav_row(app: &mut App, ui: &mut egui::Ui, icon: Icon, label: &str, stop: u8) 
             ui.painter()
                 .rect_filled(rect.expand2(vec2(6.0, 0.0)), 6.0, palette.surface_hover);
         }
-        let tile =
-            Rect::from_center_size(pos2(rect.left() + 16.0, rect.center().y), Vec2::splat(32.0));
+        let tile = Rect::from_center_size(
+            pos2(rect.left() + MEMBER_AXIS, rect.center().y),
+            Vec2::splat(32.0),
+        );
         ui.painter()
             .circle_filled(tile.center(), 16.0, palette.accent.gamma_multiply(0.16));
         theme::paint_icon(ui, icon, tile, 17.0, palette.accent);
+        let text_x = rect.left() + MEMBER_TEXT;
         let line = widgets::line(
             ui,
             label,
             theme::medium(13.5),
             palette.text,
-            rect.width() - 70.0,
+            (rect.right() - 36.0 - text_x).max(20.0),
             1,
         );
         line.paint(
             ui,
-            pos2(tile.right() + 10.0, rect.center().y - line.size().y / 2.0),
+            pos2(text_x, rect.center().y - line.size().y / 2.0),
             palette.text,
         );
         let chevron = Rect::from_center_size(
@@ -2664,13 +2727,17 @@ fn invite_link(app: &mut App, ui: &mut egui::Ui, id: &str, can_reset: bool) {
     }
     let state = state.unwrap_or(LinkState::Loading);
     let response = ui.horizontal(|ui| {
+        // The disc is centred on the avatar axis and the text starts on the
+        // member name's column, as in "Add members".
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(MEMBER_AXIS - 16.0);
         let (tile, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
         ui.painter()
             .circle_filled(tile.center(), 16.0, palette.accent.gamma_multiply(0.16));
         theme::paint_icon(ui, Icon::Link, tile, 17.0, palette.accent);
-        ui.add_space(2.0);
+        ui.add_space(MEMBER_TEXT - MEMBER_AXIS - 16.0);
         ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().item_spacing = vec2(8.0, 2.0);
             theme::text(
                 ui,
                 crate::i18n::gettext(locale, "Invite via link"),
@@ -2679,15 +2746,18 @@ fn invite_link(app: &mut App, ui: &mut egui::Ui, id: &str, can_reset: bool) {
             );
             match &state {
                 LinkState::Loading => {
-                    ui.horizontal(|ui| {
-                        theme::spinner(ui, 12.0, palette.secondary);
-                        theme::text(
-                            ui,
-                            crate::i18n::gettext(locale, "Getting the link…"),
-                            theme::regular(12.5),
-                            palette.dim,
-                        );
-                    });
+                    // The text sits on the column; the spinner hangs to its left.
+                    let wait = theme::text(
+                        ui,
+                        crate::i18n::gettext(locale, "Getting the link…"),
+                        theme::regular(12.5),
+                        palette.dim,
+                    );
+                    let spinner = Rect::from_center_size(
+                        pos2(wait.rect.left() - 6.0 - 6.0, wait.rect.center().y),
+                        Vec2::splat(12.0),
+                    );
+                    theme::paint_spinner(ui, spinner, 12.0, palette.secondary);
                 }
                 LinkState::Known(link) => {
                     theme::selectable_text(

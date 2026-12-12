@@ -153,11 +153,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::StickerMaker => 400.0,
                 Dialog::Forward { .. } => {
                     let width = ui.ctx().content_rect().width();
-                    // The design system's card stops at 560: a wider one
-                    // leaves the count and the button far apart.
-                    let widest = if showcase_card { 560.0 } else { 760.0 };
+                    // The design system's card stops at 560 outside, so 512
+                    // inside its 24 padding: a wider one leaves the count
+                    // and the button far apart.
+                    let widest = if showcase_card { 512.0 } else { 760.0 };
                     (width * 0.6)
-                        .clamp(420.0, widest)
+                        .clamp(420.0_f32.min(widest), widest)
                         .min((width - 48.0).max(1.0))
                 }
                 Dialog::CreatePoll(_) if showcase_poll => {
@@ -944,32 +945,25 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
 fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     if app.forward_reviewing {
-        ui.horizontal(|ui| {
-            if widgets::text_pill(
-                ui,
-                &palette,
-                &crate::i18n::gettext(app.locale, "Back"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::BackToForwardSelection);
-            }
-            if widgets::text_pill(
-                ui,
-                &palette,
+        let press = widgets::dialog_footer(
+            ui,
+            &palette,
+            Some(&crate::i18n::gettext(app.locale, "Back")),
+            Some((
                 &crate::i18n::gettext(app.locale, "Forward"),
-                true,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::ConfirmForward);
-            }
-        });
+                widgets::FooterAction::Primary,
+            )),
+            true,
+        );
+        if press.cancel {
+            app.actions.push(Action::BackToForwardSelection);
+        }
+        if press.confirm {
+            app.actions.push(Action::ConfirmForward);
+        }
         return;
     }
     let count = app.forward_recipients.len();
-    // Keep the action visible even when the translated count needs truncation.
     let (label, action) = if count > 1 {
         (
             crate::i18n::gettext(app.locale, "Review recipients"),
@@ -981,11 +975,11 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
             Action::ConfirmForward,
         )
     };
-    // The count on the left, the action on the right (`dialog_footer`), both
-    // on one centre line.
+    // The count on the left, the action on the right edge, as every
+    // dialog footer; a long translated count truncates, the action never.
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), widgets::PILL_HEIGHT),
-        Layout::right_to_left(Align::Center),
+        egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
             let button = ui
                 .add_enabled_ui(count > 0, |ui| {
@@ -995,7 +989,8 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
             if button.clicked() {
                 app.actions.push(action);
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 theme::text(
                     ui,
                     crate::i18n::ngettext(
@@ -1005,7 +1000,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
                         count as u32,
                     )
                     .replace("{count}", &count.to_string()),
-                    theme::regular(13.5),
+                    theme::regular(14.0),
                     palette.secondary,
                 );
             });

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use egui::{Align, Layout, Rect, Sense, Vec2, pos2, vec2};
+use egui::{Align, Color32, Layout, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::App;
 use crate::i18n::Locale;
@@ -101,6 +101,7 @@ fn row_icon(source: &str) -> Option<Icon> {
         "App lock" => Icon::Shield,
         "Lock after" => Icon::Timer,
         "Turn off…" => Icon::ShieldOff,
+        "Change password…" => Icon::Key,
         "Blocked contacts" => Icon::Ban,
         // System
         "Show in the menu bar" => Icon::Monitor,
@@ -392,11 +393,14 @@ impl Section {
             return false;
         }
         let palette = app.palette;
-        ui.horizontal(|ui| {
-            ui.add_space(theme::GROUP_PAD_X);
-            widgets::rich_text(ui, &title.shown, theme::semibold(20.0), palette.text);
-        });
-        ui.add_space(16.0);
+        // A page that has its own heading passes an empty title.
+        if !title.shown.is_empty() {
+            ui.horizontal(|ui| {
+                ui.add_space(theme::GROUP_PAD_X);
+                widgets::rich_text(ui, &title.shown, theme::semibold(20.0), palette.text);
+            });
+            ui.add_space(16.0);
+        }
         let mut entries = entries.into_iter().peekable();
         while let Some(first) = entries.next() {
             let group = first.0.group;
@@ -586,6 +590,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         );
                     });
                     ui.add_space(16.0);
+                    if app.app_lock.page && app.settings_search.trim().is_empty() {
+                        app_lock_page(ui, app);
+                        return;
+                    }
                     search(app, ui);
                     ui.add_space(6.0);
                     let filter = Filter::new(&app.settings_search);
@@ -618,6 +626,12 @@ fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
     let locale = app.locale;
     let searching = !app.settings_search.trim().is_empty();
     let category = match app.settings_category {
+        // Keyboard shortcuts open as a dialog, not a page: no card here
+        // belongs to them, so the pane keeps its placeholder.
+        Some(Category::Shortcuts) if !searching => {
+            super::settings_list::placeholder(app, ui);
+            return;
+        }
         Some(category) => category,
         None if searching => Category::Account,
         None => {
@@ -634,7 +648,9 @@ fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
         Category::System => 4,
         Category::Account => 5,
         Category::Storage => 6,
-        Category::Shortcuts | Category::Help => 7,
+        // Searching from the shortcuts' row shows every match from the top.
+        Category::Shortcuts => 0,
+        Category::Help => 7,
     };
     egui::ScrollArea::vertical()
         .id_salt("settings")
@@ -654,6 +670,10 @@ fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
                     .layout(Layout::top_down(Align::Min)),
                 |ui| {
                     ui.set_width(width);
+                    if app.app_lock.page && !searching {
+                        app_lock_page(ui, app);
+                        return;
+                    }
                     let filter = Filter::new(&app.settings_search);
                     let mut found = false;
                     for (at, section) in sections(app).into_iter().enumerate() {
@@ -1547,17 +1567,14 @@ fn push_picked(actions: Vec<Action>) -> impl FnOnce(usize, &mut App) {
     }
 }
 
-/// The app lock: a password, how long ZapFast may go unused, and the form
-/// that sets, changes, or removes the password.
+/// The app lock row: whether it is on, and the way into its page.
 fn app_lock_rows(app: &App, privacy: &mut Section) {
-    use crate::app_lock::FormMode;
     use crate::i18n::gettext;
     let locale = app.locale;
-    let enabled = app.settings.app_lock_hash.is_some();
-    let (value, mode) = if enabled {
-        (gettext(locale, "Change password…"), FormMode::Change)
+    let value = if app.settings.app_lock_hash.is_some() {
+        gettext(locale, "On")
     } else {
-        (gettext(locale, "Set password…"), FormMode::Set)
+        gettext(locale, "Off")
     };
     privacy.nav(
         translated(locale, "App lock"),
@@ -1565,61 +1582,145 @@ fn app_lock_rows(app: &App, privacy: &mut Section) {
         "",
         value,
         Some(Icon::ChevronRight),
-        move |app| app.actions.push(Action::AppLockForm(Some(mode))),
+        |app| app.actions.push(Action::AppLockPage(true)),
     );
-    if app.app_lock.form.is_some() {
-        // Found by the same words as its row, so a search keeps them together.
-        privacy.block(
-            vec![
-                translated(locale, "App lock"),
-                translated(locale, "Lock after"),
-            ],
-            |ui, app| {
-                // The form starts in the rows' text column, under the
-                // title of the row that opened it.
-                let inset = widgets::ROW_TEXT_INSET - theme::GROUP_PAD_X;
-                egui::Frame::NONE
-                    .inner_margin(egui::Margin {
-                        left: inset as i8,
-                        ..egui::Margin::ZERO
-                    })
-                    .show(ui, |ui| app_lock_form(ui, app));
-            },
-        );
-    }
-    if enabled {
-        use crate::settings::AutoLock;
-        let selected = app.settings.app_lock_after;
-        let options = AutoLock::ALL
-            .iter()
-            .map(|&after| (after.label(locale).into_owned(), after == selected))
-            .collect();
-        let actions = AutoLock::ALL
-            .iter()
-            .map(|&after| Action::SetAutoLock(after))
-            .collect();
-        privacy.choice(
-            translated(locale, "Lock after"),
-            keyed(translated(
-                locale,
-                "Time without using ZapFast, also counted while it is in the tray. Ctrl+Shift+L locks it at once.",
-            )),
-            selected.label(locale),
-            options,
-            true,
-            push_picked(actions),
-            None,
-        );
-        privacy.danger(translated(locale, "Turn off…"), |app| {
-            app.actions
-                .push(Action::AppLockForm(Some(FormMode::TurnOff)));
-        });
-    }
 }
 
-/// The password form under the app lock row: a title in the rows' title
-/// size, a line on what the password does, the password fields of the
-/// design system and its two buttons. Its fields belong to the view; the
+/// The App lock page, in place of the settings: Back and its title, a
+/// large lock with what the lock does, then the password form or, with the
+/// lock on and no form open, the rows that tune it.
+fn app_lock_page(ui: &mut egui::Ui, app: &mut App) {
+    use crate::app_lock::FormMode;
+    use crate::i18n::gettext;
+    let palette = app.palette;
+    let locale = app.locale;
+    let enabled = app.settings.app_lock_hash.is_some();
+    let mode = app.app_lock.form.as_ref().map(|form| form.mode);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if theme::icon_button(
+            ui,
+            Icon::ArrowLeft,
+            20.0,
+            palette.secondary,
+            palette.text,
+            gettext(locale, "Back (Esc)").as_ref(),
+        )
+        .clicked()
+        {
+            app.actions.push(Action::AppLockPage(false));
+        }
+        widgets::rich_text(
+            ui,
+            &gettext(locale, "App lock"),
+            theme::semibold(20.0),
+            palette.text,
+        );
+    });
+    ui.add_space(32.0);
+    let title = match mode {
+        Some(FormMode::Set) => gettext(locale, "Set an app lock password"),
+        Some(FormMode::Change) => gettext(locale, "Change the app lock password"),
+        Some(FormMode::TurnOff) => gettext(locale, "Turn off the app lock"),
+        None if enabled => gettext(locale, "App lock is on"),
+        None => gettext(locale, "App lock is off"),
+    };
+    ui.vertical_centered(|ui| {
+        ui.set_max_width(FORM_WIDTH.min(ui.available_width()));
+        let (rect, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
+        ui.painter()
+            .circle_filled(rect.center(), 44.0, palette.accent.gamma_multiply(0.16));
+        theme::paint_icon(ui, Icon::Lock, rect, 40.0, palette.accent);
+        ui.add_space(16.0);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(title.as_ref())
+                    .font(theme::semibold(18.0))
+                    .color(palette.text),
+            )
+            .wrap(),
+        );
+        ui.add_space(8.0);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(
+                    gettext(
+                        locale,
+                        "Keeps people using this computer out of your chats.",
+                    )
+                    .as_ref(),
+                )
+                .font(theme::regular(14.0))
+                .color(palette.secondary),
+            )
+            .wrap(),
+        );
+    });
+    ui.add_space(8.0);
+    if mode.is_some() {
+        // The form keeps its readable width in the middle of the column.
+        let width = FORM_WIDTH.min(ui.available_width());
+        let left = ui.cursor().min.x + (ui.available_width() - width) / 2.0;
+        let rect = Rect::from_min_size(pos2(left, ui.cursor().min.y), vec2(width, f32::INFINITY));
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::top_down(Align::Min)),
+            |ui| app_lock_form(ui, app),
+        );
+        return;
+    }
+    ui.add_space(24.0);
+    if !enabled {
+        ui.vertical_centered(|ui| {
+            if widgets::ds_primary_button(ui, &palette, &gettext(locale, "Turn on")).clicked() {
+                app.actions.push(Action::AppLockForm(Some(FormMode::Set)));
+            }
+        });
+        return;
+    }
+    use crate::settings::AutoLock;
+    let mut rows = Section::new(Text::default());
+    let selected = app.settings.app_lock_after;
+    let options = AutoLock::ALL
+        .iter()
+        .map(|&after| (after.label(locale).into_owned(), after == selected))
+        .collect();
+    let actions = AutoLock::ALL
+        .iter()
+        .map(|&after| Action::SetAutoLock(after))
+        .collect();
+    rows.choice(
+        translated(locale, "Lock after"),
+        keyed(translated(
+            locale,
+            "Time without using ZapFast, also counted while it is in the tray. Ctrl+Shift+L locks it at once.",
+        )),
+        selected.label(locale),
+        options,
+        true,
+        push_picked(actions),
+        None,
+    );
+    rows.nav(
+        translated(locale, "Change password…"),
+        "",
+        "",
+        Some(Icon::ChevronRight),
+        |app| {
+            app.actions
+                .push(Action::AppLockForm(Some(FormMode::Change)));
+        },
+    );
+    rows.danger(translated(locale, "Turn off…"), |app| {
+        app.actions
+            .push(Action::AppLockForm(Some(FormMode::TurnOff)));
+    });
+    rows.show(ui, app, &Filter::new(""));
+}
+
+/// The password form of the App lock page: the password fields of the
+/// design system, its two buttons, and a line on what the password does. Its fields belong to the view; the
 /// passwords leave them only for the checking thread. A problem with what
 /// was typed shows under its field once the person leaves that field or
 /// sends the form, and goes as soon as they change it.
@@ -1638,45 +1739,14 @@ fn app_lock_form(ui: &mut egui::Ui, app: &mut App) {
     let busy = form.busy;
     let mut submit = false;
     let count = MIN_PASSWORD_CHARS.to_string();
-    // With the block's own 12 above it, 16 from the card's edge.
-    ui.add_space(4.0);
     let width = FORM_WIDTH.min(ui.available_width());
-    let (title, support) = match mode {
-        FormMode::Set => (
-            gettext(locale, "Set an app lock password"),
-            gettext(locale, "Use at least {count} characters. ZapFast asks for it when it starts and after the time you choose.")
-                .replace("{count}", &count),
-        ),
-        FormMode::Change => (
-            gettext(locale, "Change the app lock password"),
-            gettext(locale, "Type the password you use now, then the new one, at least {count} characters.")
-                .replace("{count}", &count),
-        ),
-        FormMode::TurnOff => (
-            gettext(locale, "Turn off the app lock"),
-            gettext(locale, "Type your password to turn the lock off.").into_owned(),
-        ),
+    let support = match mode {
+        FormMode::Set => gettext(locale, "Use at least {count} characters. ZapFast asks for it when it starts and after the time you choose.")
+            .replace("{count}", &count),
+        FormMode::Change => gettext(locale, "Type the password you use now, then the new one, at least {count} characters.")
+            .replace("{count}", &count),
+        FormMode::TurnOff => gettext(locale, "Type your password to turn the lock off.").into_owned(),
     };
-    ui.scope(|ui| {
-        ui.set_max_width(width);
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(title.as_ref())
-                    .font(theme::regular(15.0))
-                    .color(palette.text),
-            )
-            .wrap(),
-        );
-        ui.add_space(8.0);
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(support)
-                    .font(theme::regular(13.0))
-                    .color(palette.secondary),
-            )
-            .wrap(),
-        );
-    });
     let error = form.error;
     let message = error.map(|error| match error {
         FormError::TooShort => gettext(locale, "The password needs at least {count} characters.")
@@ -1773,11 +1843,26 @@ fn app_lock_form(ui: &mut egui::Ui, app: &mut App) {
         if busy {
             theme::spinner(ui, 16.0, palette.accent);
         } else if widgets::ds_secondary_button(ui, &palette, &gettext(locale, "Cancel")).clicked() {
-            app.actions.push(Action::AppLockForm(None));
+            // Without a password there is nothing else on the page.
+            app.actions.push(if mode == FormMode::Set {
+                Action::AppLockPage(false)
+            } else {
+                Action::AppLockForm(None)
+            });
         }
     });
-    // With the block's own 12 under it, 16 under the buttons.
-    ui.add_space(4.0);
+    ui.add_space(16.0);
+    ui.scope(|ui| {
+        ui.set_max_width(width);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(support)
+                    .font(theme::regular(13.0))
+                    .color(palette.secondary),
+            )
+            .wrap(),
+        );
+    });
     if submit && !busy {
         app.actions.push(Action::SubmitAppLockForm);
     }
@@ -1795,70 +1880,81 @@ fn keyed(text: Text) -> Text {
 /// The website's page on writing a theme.
 const THEMES_GUIDE: &str = "https://zapfast.rocks/themes/";
 
-/// The space this account's media cache takes, split by kind, with the
-/// button that empties it.
+/// Colours of the storage kinds, in the bar and beside the legend: tokens
+/// of the palette that stand apart from the card in both themes.
+fn storage_colors(palette: &Palette) -> [Color32; 4] {
+    [palette.link, palette.read, palette.text, palette.dim]
+}
+
+/// Height of the storage bar.
+const STORAGE_BAR: f32 = 8.0;
+/// Space between two kinds in the storage bar.
+const STORAGE_BAR_GAP: f32 = 2.0;
+/// Height of one line of the storage legend.
+const STORAGE_LEGEND_ROW: f32 = 28.0;
+/// Side of the dot that names a kind's colour in the legend.
+const STORAGE_DOT: f32 = 8.0;
+
+/// The space this account's media cache takes: the total, large, one bar
+/// split by kind, a legend with each kind's files and size, and the button
+/// that empties it.
 fn storage_usage(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
     let locale = app.locale;
     let stats = app.storage_stats.unwrap_or_default();
     let measured = app.storage_stats.is_some();
     let total = stats.bytes_total();
-    ui.horizontal(|ui| {
-        theme::text(
-            ui,
-            crate::i18n::gettext(locale, "Storage used"),
-            theme::medium(14.0),
-            palette.text,
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let clearing = app.storage_clearing;
-            let label = crate::i18n::gettext(locale, "Clear…");
-            let clear = ui
-                .add_enabled_ui(measured && total > 0 && !clearing, |ui| {
-                    theme::soft_button(ui, &palette, Some(Icon::Trash), &label, false)
-                })
-                .inner;
-            if clear.clicked() {
-                let id = app.account().id.clone();
-                app.actions
-                    .push(Action::ShowDialog(Dialog::ConfirmClearMediaCache(id)));
-            }
-            // A reading that never arrived shows no size rather than zero.
-            if measured {
-                theme::text(
-                    ui,
-                    crate::util::bytes(total),
-                    theme::semibold(14.0),
-                    palette.text,
-                );
-            }
-        });
-    });
-    ui.add_space(2.0);
-    // Each number has a cache of its own: say whose this is.
-    let account = app.account().display_label(locale);
-    let hint = widgets::line(
+    theme::text(
         ui,
-        &crate::i18n::gettext(
-            locale,
-            "Photos, videos, stickers and files {account} downloaded to this computer. Clearing them keeps your messages; attachments download again when you open them.",
-        )
-        .replace("{account}", &account),
-        theme::regular(12.5),
+        crate::i18n::gettext(locale, "Storage used"),
+        theme::medium(14.0),
         palette.secondary,
-        ui.available_width(),
-        usize::MAX,
     );
-    let (rect, _) = ui.allocate_exact_size(hint.size(), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        hint.paint(ui, rect.min, palette.secondary);
+    ui.add_space(4.0);
+    // A reading that never arrived shows no size rather than zero.
+    let size = if measured {
+        crate::util::bytes(total)
+    } else {
+        String::new()
+    };
+    let label = crate::i18n::gettext(locale, "Clear…");
+    let button = theme::soft_button_width(ui, &label, true);
+    let size_width = ui
+        .painter()
+        .layout_no_wrap(size.clone(), theme::semibold(28.0), palette.text)
+        .size()
+        .x;
+    // The button stays beside the total while both fit, and goes under it
+    // in a window too narrow for that.
+    let beside = size_width + 16.0 + button <= ui.available_width();
+    let clearing = app.storage_clearing;
+    let clear = |ui: &mut egui::Ui| {
+        ui.add_enabled_ui(measured && total > 0 && !clearing, |ui| {
+            theme::soft_button(ui, &palette, Some(Icon::Trash), &label, false)
+        })
+        .inner
+        .clicked()
+    };
+    let mut clicked = false;
+    if beside {
+        ui.horizontal(|ui| {
+            theme::text(ui, &size, theme::semibold(28.0), palette.text);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                clicked = clear(ui);
+            });
+        });
+    } else {
+        theme::text(ui, &size, theme::semibold(28.0), palette.text);
+        ui.add_space(8.0);
+        clicked = clear(ui);
     }
-    if !measured {
-        return;
+    if clicked {
+        let id = app.account().id.clone();
+        app.actions
+            .push(Action::ShowDialog(Dialog::ConfirmClearMediaCache(id)));
     }
     ui.add_space(12.0);
-    // Other only shows when there is something in it.
-    for (label, count, bytes, always) in [
+    let kinds = [
         (
             crate::i18n::gettext(locale, "Images"),
             stats.images,
@@ -1877,54 +1973,137 @@ fn storage_usage(ui: &mut egui::Ui, app: &mut App) {
             stats.sticker_bytes,
             true,
         ),
+        // Other only shows when there is something in it.
         (
             crate::i18n::gettext(locale, "Other"),
             stats.other,
             stats.other_bytes,
             false,
         ),
-    ] {
-        if always || count > 0 {
-            storage_bar_row(ui, &palette, &label, count, bytes, total);
+    ];
+    let colors = storage_colors(&palette);
+    let parts: Vec<(u64, Color32)> = kinds
+        .iter()
+        .zip(colors)
+        .map(|((_, _, bytes, _), color)| (*bytes, color))
+        .collect();
+    storage_bar(ui, &palette, &parts, total);
+    ui.add_space(12.0);
+    if measured {
+        for ((label, count, bytes, always), color) in kinds.iter().zip(colors) {
+            if *always || *count > 0 {
+                storage_legend_row(ui, &palette, color, label, *count, *bytes);
+            }
         }
+        ui.add_space(8.0);
+    }
+    // Each account has a cache of its own; the help says what clearing does.
+    let hint = widgets::line(
+        ui,
+        &crate::i18n::gettext(
+            locale,
+            "Attachments downloaded to this computer. Clearing keeps your messages.",
+        ),
+        theme::regular(13.0),
+        palette.secondary,
+        ui.available_width(),
+        usize::MAX,
+    );
+    let (rect, _) = ui.allocate_exact_size(hint.size(), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        hint.paint(ui, rect.min, palette.secondary);
     }
 }
 
-/// One labelled bar: the kind, how many files and how much they weigh, and
-/// the share of the total they take.
-fn storage_bar_row(
+/// One bar split by kind, each part as wide as its share of `total` and in
+/// its own colour, apart by a thin gap. An empty cache shows the bare track.
+fn storage_bar(ui: &mut egui::Ui, palette: &Palette, parts: &[(u64, Color32)], total: u64) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STORAGE_BAR), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let radius = STORAGE_BAR / 2.0;
+    let shown: Vec<&(u64, Color32)> = parts.iter().filter(|(bytes, _)| *bytes > 0).collect();
+    if total == 0 || shown.is_empty() {
+        ui.painter().rect_filled(rect, radius, palette.outline);
+        return;
+    }
+    let gaps = STORAGE_BAR_GAP * (shown.len() - 1) as f32;
+    let track = (rect.width() - gaps).max(0.0);
+    let mut x = rect.left();
+    for (index, (bytes, color)) in shown.iter().enumerate() {
+        let last = index + 1 == shown.len();
+        // A part too small to see keeps a sliver, so its colour still shows.
+        let width = if last {
+            rect.right() - x
+        } else {
+            crate::model::StorageStats::bar_width(*bytes, total, track).max(STORAGE_BAR_GAP)
+        };
+        let corners = egui::CornerRadius {
+            nw: if index == 0 { radius as u8 } else { 1 },
+            sw: if index == 0 { radius as u8 } else { 1 },
+            ne: if last { radius as u8 } else { 1 },
+            se: if last { radius as u8 } else { 1 },
+        };
+        ui.painter().rect_filled(
+            Rect::from_min_size(pos2(x, rect.top()), vec2(width.max(0.0), rect.height())),
+            corners,
+            *color,
+        );
+        x += width + STORAGE_BAR_GAP;
+    }
+}
+
+/// One line of the storage legend: the kind's colour, its name, and on the
+/// right how many files it has and how much they weigh.
+fn storage_legend_row(
     ui: &mut egui::Ui,
     palette: &Palette,
+    color: Color32,
     label: &str,
     count: u64,
     bytes: u64,
-    total: u64,
 ) {
-    ui.horizontal(|ui| {
-        theme::text(ui, label, theme::medium(14.0), palette.text);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            theme::text(
-                ui,
-                format!("{count} · {}", crate::util::bytes(bytes)),
-                theme::regular(12.5),
-                palette.secondary,
-            );
-        });
-    });
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
-    if ui.is_rect_visible(rect) {
-        ui.painter()
-            .rect_filled(rect, rect.height() / 2.0, palette.outline);
-        let width = crate::model::StorageStats::bar_width(bytes, total, rect.width());
-        if width > 0.5 {
-            ui.painter().rect_filled(
-                Rect::from_min_size(rect.min, vec2(width, rect.height())),
-                rect.height() / 2.0,
-                palette.accent,
-            );
-        }
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), STORAGE_LEGEND_ROW),
+        Sense::hover(),
+    );
+    if !ui.is_rect_visible(rect) {
+        return;
     }
-    ui.add_space(8.0);
+    let centre = rect.center().y;
+    ui.painter().circle_filled(
+        pos2(rect.left() + STORAGE_DOT / 2.0, centre),
+        STORAGE_DOT / 2.0,
+        color,
+    );
+    let size =
+        ui.painter()
+            .layout_no_wrap(crate::util::bytes(bytes), theme::medium(14.0), palette.text);
+    let size_left = rect.right() - size.size().x;
+    let files = ui.painter().layout_no_wrap(
+        format!("{count} · "),
+        theme::regular(14.0),
+        palette.secondary,
+    );
+    let files_left = size_left - files.size().x;
+    let text_left = rect.left() + STORAGE_DOT + 8.0;
+    let mut name = egui::text::LayoutJob::simple_singleline(
+        label.to_owned(),
+        theme::regular(14.0),
+        palette.text,
+    );
+    name.wrap =
+        egui::text::TextWrapping::truncate_at_width((files_left - 12.0 - text_left).max(0.0));
+    let name = ui.painter().layout_job(name);
+    for (galley, left, color) in [
+        (name, text_left, palette.text),
+        (files, files_left, palette.secondary),
+        (size, size_left, palette.text),
+    ] {
+        let top = centre - galley.size().y / 2.0;
+        ui.painter().galley(pos2(left, top), galley, color);
+    }
 }
 
 /// The profile picture's side in Settings > Account.
