@@ -1532,9 +1532,19 @@ pub fn group_block(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
 
 /// Space between a row's text and its control.
 const SETTING_CONTROL_GAP: f32 = 16.0;
+/// Size of the icon at the start of a settings row, as in the category list.
+pub const ROW_ICON: f32 = 20.0;
+/// Space from a settings row's icon to its text.
+pub const ROW_ICON_GAP: f32 = 16.0;
+/// Narrowest a settings row's text gets; its control shrinks first.
+pub const ROW_MIN_TEXT: f32 = 160.0;
+/// Where the text of a settings row with an icon starts, from the card's
+/// left edge; forms under a row start here too.
+pub const ROW_TEXT_INSET: f32 = theme::GROUP_PAD_X + ROW_ICON + ROW_ICON_GAP;
 
-/// One row of a settings group: the title and its description on the left,
-/// the control on the right, centred on the row. With `clickable` the whole
+/// One row of a settings group: `lead`'s icon in a fixed column, the title
+/// and its description beside it, the control on the right, centred on the
+/// row. The icon takes the description colour (`palette.secondary`). With `clickable` the whole
 /// row takes the click and lights under the pointer; the control gets the
 /// row's response, so a switch can flip and a menu open from it.
 #[allow(clippy::too_many_arguments)]
@@ -1544,6 +1554,7 @@ pub fn settings_row(
     place: RowPlace,
     label: &str,
     description: &str,
+    lead: Option<Icon>,
     clickable: bool,
     control: impl FnOnce(&mut Ui, &egui::Response),
 ) -> egui::Response {
@@ -1556,7 +1567,13 @@ pub fn settings_row(
     } else {
         0.0
     };
-    let text_width = (width - 2.0 * theme::GROUP_PAD_X - control_width - gap).max(80.0);
+    let text_left = if lead.is_some() {
+        ROW_TEXT_INSET
+    } else {
+        theme::GROUP_PAD_X
+    };
+    let text_width =
+        (width - text_left - theme::GROUP_PAD_X - control_width - gap).max(ROW_MIN_TEXT);
     let title_color = if ui.is_enabled() {
         palette.text
     } else {
@@ -1604,18 +1621,37 @@ pub fn settings_row(
             };
             ui.painter().rect_filled(rect, place.corners(), color);
         }
+        if let Some(icon) = lead {
+            let color = if ui.is_enabled() {
+                palette.secondary
+            } else {
+                palette.dim
+            };
+            let center = pos2(
+                rect.left() + theme::GROUP_PAD_X + ROW_ICON / 2.0,
+                rect.center().y,
+            );
+            theme::paint_icon(
+                ui,
+                icon,
+                Rect::from_center_size(center, Vec2::splat(ROW_ICON)),
+                ROW_ICON,
+                color,
+            );
+        }
         let mut y = rect.center().y - text_height / 2.0;
-        let x = rect.left() + theme::GROUP_PAD_X;
+        let x = rect.left() + text_left;
         title.paint(ui, pos2(x, y), title_color);
         y += title.size().y + 2.0;
         if let Some(detail) = &detail {
             detail.paint(ui, pos2(x, y), palette.secondary);
         }
     }
-    let slot = Rect::from_min_max(
-        pos2(rect.left() + theme::GROUP_PAD_X, rect.top()),
-        pos2(rect.right() - theme::GROUP_PAD_X, rect.bottom()),
-    );
+    // The control gives way before the text does: in a narrow window a
+    // field shrinks rather than being drawn over the title.
+    let slot_right = rect.right() - theme::GROUP_PAD_X;
+    let slot_left = (rect.left() + text_left + ROW_MIN_TEXT + SETTING_CONTROL_GAP).min(slot_right);
+    let slot = Rect::from_min_max(pos2(slot_left, rect.top()), pos2(slot_right, rect.bottom()));
     // A child, not a scope: an empty control must not allocate a rect in
     // the column, or the next row would start at this one's middle.
     let mut slot_ui = ui.new_child(
@@ -1679,20 +1715,30 @@ pub fn choice_row(
     place: RowPlace,
     label: &str,
     description: &str,
+    lead: Option<Icon>,
     selected: &str,
     options: &[(String, bool)],
     extra: impl FnOnce(&mut Ui),
 ) -> Option<usize> {
     let mut picked = None;
-    let row = settings_row(ui, palette, place, label, description, true, |ui, _| {
-        let color = if ui.is_enabled() {
-            palette.secondary
-        } else {
-            palette.dim
-        };
-        row_value(ui, palette, selected, Some(Icon::ChevronDown), color);
-        extra(ui);
-    });
+    let row = settings_row(
+        ui,
+        palette,
+        place,
+        label,
+        description,
+        lead,
+        true,
+        |ui, _| {
+            let color = if ui.is_enabled() {
+                palette.secondary
+            } else {
+                palette.dim
+            };
+            row_value(ui, palette, selected, Some(Icon::ChevronDown), color);
+            extra(ui);
+        },
+    );
     row.widget_info(|| {
         let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), label);
         info.current_text_value = Some(selected.to_owned());
@@ -1731,24 +1777,35 @@ pub fn nav_row(
     place: RowPlace,
     label: &str,
     description: &str,
+    lead: Option<Icon>,
     value: &str,
     icon: Option<Icon>,
     danger: bool,
 ) -> bool {
     let shown = if danger {
-        // The title takes the danger colour; the text is painted by
-        // `settings_row`, so swap the palette's text for this row.
+        // The title and its icon take the danger colour; both are painted
+        // by `settings_row`, so swap the palette's colours for this row.
         let mut danger_palette = *palette;
         danger_palette.text = palette.danger;
+        danger_palette.secondary = palette.danger;
         danger_palette
     } else {
         *palette
     };
-    settings_row(ui, &shown, place, label, description, true, |ui, _| {
-        if !danger {
-            row_value(ui, palette, value, icon, palette.secondary);
-        }
-    })
+    settings_row(
+        ui,
+        &shown,
+        place,
+        label,
+        description,
+        lead,
+        true,
+        |ui, _| {
+            if !danger {
+                row_value(ui, palette, value, icon, palette.secondary);
+            }
+        },
+    )
     .clicked()
 }
 
@@ -1759,21 +1816,31 @@ pub fn toggle_row(
     place: RowPlace,
     label: &str,
     description: &str,
+    lead: Option<Icon>,
     on: &mut bool,
 ) -> bool {
     let mut changed = false;
-    settings_row(ui, palette, place, label, description, true, |ui, row| {
-        if row.clicked() {
-            *on = !*on;
-            changed = true;
-        }
-        let response = switch(ui, on);
-        theme::reveal_focus(&response);
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
-        });
-        changed |= response.changed();
-    });
+    settings_row(
+        ui,
+        palette,
+        place,
+        label,
+        description,
+        lead,
+        true,
+        |ui, row| {
+            if row.clicked() {
+                *on = !*on;
+                changed = true;
+            }
+            let response = switch(ui, on);
+            theme::reveal_focus(&response);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
+            });
+            changed |= response.changed();
+        },
+    );
     changed
 }
 
@@ -3609,7 +3676,25 @@ pub fn form_field(
     let lead = field.icon.map_or(0.0, |_| FIELD_ICON + FIELD_ICON_GAP);
     let note = field.error.or(field.help);
     let body = FIELD_LABEL + 4.0 + FIELD_LABEL_GAP + FIELD_VALUE_ROW + FIELD_LINE_GAP + 2.0;
-    let height = body + note.map_or(0.0, |_| 6.0 + FIELD_NOTE + 6.0);
+    // The note row opens and closes over 0.15 s, so an error that appears
+    // eases what is below down instead of throwing it.
+    let note_open =
+        ui.ctx()
+            .animate_bool_with_time(ui.next_auto_id().with("field-note"), note.is_some(), 0.15);
+    // A note that wraps keeps all its lines; none still opens one line.
+    let note_height = note.map_or(FIELD_NOTE, |note| {
+        ui.painter()
+            .layout(
+                note.to_owned(),
+                theme::regular(FIELD_NOTE),
+                palette.secondary,
+                (width - lead).max(1.0),
+            )
+            .size()
+            .y
+            .max(FIELD_NOTE)
+    });
+    let height = body + note_open * (6.0 + note_height + 6.0);
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let text_left = rect.left() + lead;
     let text_right = rect.right() - field.trailing_width;
@@ -3692,7 +3777,13 @@ pub fn form_field(
             color,
             rect.right() - text_left,
         );
-        painter.galley(pos2(text_left, line_y + 2.0 + 6.0), galley, color);
+        let at = pos2(text_left, line_y + 2.0 + 6.0);
+        // Clipped only while the row is still opening.
+        if note_open < 1.0 {
+            painter.with_clip_rect(rect).galley(at, galley, color);
+        } else {
+            painter.galley(at, galley, color);
+        }
     }
     if let Some(trailing) = trailing {
         let slot = Rect::from_min_max(
@@ -3715,6 +3806,146 @@ pub fn form_field(
 pub fn form_field_empty(ui: &Ui, response: &egui::Response, empty: bool) {
     ui.ctx()
         .data_mut(|data| data.insert_temp(response.id.with("field-empty"), empty));
+}
+
+/// The design system's text field for any screen: [`form_field`] with its
+/// empty-label bookkeeping done. `label` floats over the text and stands in
+/// for a placeholder while it is empty; `error` replaces nothing until it is
+/// set and then shows under the line in the danger colour. `max_width` caps
+/// the field (`None` fills the width there is).
+pub fn ds_text_field(
+    ui: &mut Ui,
+    palette: &Palette,
+    id: egui::Id,
+    text: &mut String,
+    label: &str,
+    error: Option<&str>,
+    max_width: Option<f32>,
+) -> egui::Response {
+    ds_field(ui, palette, id, text, label, error, max_width, None)
+}
+
+/// [`ds_text_field`] for a password: the text is hidden behind dots, and an
+/// eye button at the end of the line shows or hides it.
+#[allow(clippy::too_many_arguments)]
+pub fn ds_password_field(
+    ui: &mut Ui,
+    palette: &Palette,
+    locale: crate::i18n::Locale,
+    id: egui::Id,
+    text: &mut String,
+    label: &str,
+    error: Option<&str>,
+    max_width: Option<f32>,
+) -> egui::Response {
+    ds_field(ui, palette, id, text, label, error, max_width, Some(locale))
+}
+
+/// Whether the person has just left a [`ds_text_field`] or
+/// [`ds_password_field`]: it lost focus, and not to its own eye button.
+/// The moment to check what was typed.
+pub fn ds_field_left(ui: &Ui, response: &egui::Response) -> bool {
+    let to_eye = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(response.id.with("eye-hovered")))
+        .unwrap_or(false);
+    response.lost_focus() && !to_eye
+}
+
+const EYE_SLOT: f32 = 32.0;
+const EYE_ICON: f32 = 18.0;
+
+#[allow(clippy::too_many_arguments)]
+fn ds_field(
+    ui: &mut Ui,
+    palette: &Palette,
+    id: egui::Id,
+    text: &mut String,
+    label: &str,
+    error: Option<&str>,
+    max_width: Option<f32>,
+    // Set for a password field, to name its eye button.
+    password: Option<crate::i18n::Locale>,
+) -> egui::Response {
+    let shown_id = id.with("shown");
+    let shown = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(shown_id))
+        .unwrap_or(false);
+    let empty = text.is_empty();
+    let mut toggled = false;
+    let mut eye_hovered = false;
+    let response = ui
+        .scope(|ui| {
+            if let Some(max) = max_width {
+                ui.set_max_width(max.min(ui.available_width()));
+            }
+            let mut eye = |ui: &mut Ui| {
+                let (rect, eye) = ui.allocate_exact_size(Vec2::splat(EYE_SLOT), Sense::click());
+                let eye = eye.on_hover_cursor(egui::CursorIcon::PointingHand);
+                let locale = password.unwrap_or_default();
+                let name = if shown {
+                    crate::i18n::gettext(locale, "Hide password")
+                } else {
+                    crate::i18n::gettext(locale, "Show password")
+                };
+                eye.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.as_ref())
+                });
+                eye_hovered = eye.hovered();
+                let color = if eye.hovered() {
+                    palette.text
+                } else {
+                    palette.secondary
+                };
+                let icon = if shown { Icon::EyeOff } else { Icon::Eye };
+                theme::paint_icon(ui, icon, rect, EYE_ICON, color);
+                theme::focus_outline(ui, eye.id, rect, EYE_SLOT / 2.0);
+                toggled = eye.clicked();
+            };
+            form_field(
+                ui,
+                palette,
+                Field {
+                    label,
+                    error,
+                    trailing_width: if password.is_some() { EYE_SLOT } else { 0.0 },
+                    ..Field::default()
+                },
+                egui::TextEdit::singleline(text)
+                    .id(id)
+                    .password(password.is_some() && !shown),
+                if password.is_some() {
+                    Some(&mut eye)
+                } else {
+                    None
+                },
+            )
+        })
+        .inner;
+    form_field_empty(ui, &response, empty);
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(response.id.with("eye-hovered"), eye_hovered);
+        if toggled {
+            data.insert_temp(shown_id, !shown);
+        }
+    });
+    // Showing or hiding the text keeps the person typing.
+    if toggled || (eye_hovered && response.lost_focus()) {
+        response.request_focus();
+    }
+    response
+}
+
+/// The design system's primary button: [`text_pill`] filled, 40 px tall.
+pub fn ds_primary_button(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
+    text_pill(ui, palette, label, true)
+}
+
+/// The design system's secondary button: [`text_pill`] outlined, the same
+/// height and radius as [`ds_primary_button`].
+pub fn ds_secondary_button(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
+    text_pill(ui, palette, label, false)
 }
 
 /// Height of a [`line_field`]: the text row, the room under it and the line.
@@ -4054,6 +4285,252 @@ pub fn secondary_pill(
     }
     theme::focus_outline(ui, response.id, rect, 20.0);
     response
+}
+
+/// Height of a [`text_pill`] and a [`secondary_pill`].
+pub const PILL_HEIGHT: f32 = 40.0;
+
+/// Compact text button of the forms, sized to its label: 40 px tall, fully
+/// round, 14 px semibold, 20 px either side of the text. The primary one is
+/// filled with the text colour and labelled in the panel's, as
+/// [`confirm_button`]; the other is [`secondary_pill`]'s outline with its
+/// label in the brand colour. No shadow.
+pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> egui::Response {
+    // A disabled primary is neutral, not a pale green: egui halves its
+    // opacity, and the text colour still reads on a grey fill.
+    let disabled = primary && !ui.is_enabled();
+    let ink = if disabled {
+        palette.text
+    } else if primary {
+        palette.on_accent
+    } else {
+        palette.brand()
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), theme::semibold(14.0), ink);
+    let width = (galley.size().x + 2.0 * 20.0).max(88.0).ceil();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    theme::reveal_focus(&response);
+    if ui.is_rect_visible(rect) {
+        let radius = CornerRadius::same((PILL_HEIGHT / 2.0) as u8);
+        let pressed = response.is_pointer_button_down_on();
+        let hovered = response.hovered();
+        let painter = ui.painter();
+        if primary {
+            let toward_panel = if pressed {
+                0.25
+            } else if hovered {
+                0.15
+            } else {
+                0.0
+            };
+            let fill = if disabled {
+                palette.text.gamma_multiply(0.12)
+            } else {
+                palette.brand().lerp_to_gamma(palette.panel, toward_panel)
+            };
+            painter.rect_filled(rect, radius, fill);
+        } else {
+            let fill = if pressed {
+                palette.text.gamma_multiply(0.2)
+            } else if hovered {
+                palette.text.gamma_multiply(0.1)
+            } else {
+                Color32::TRANSPARENT
+            };
+            painter.rect_filled(rect, radius, fill);
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(1.0, field_line(palette)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let top_left = rect.center() - galley.size() / 2.0;
+        painter.galley(top_left, galley, ink);
+    }
+    theme::focus_outline(ui, response.id, rect, PILL_HEIGHT / 2.0);
+    response
+}
+
+/// What a theme card's thumbnail shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeThumb {
+    /// The light interface.
+    Light,
+    /// The dark interface.
+    Dark,
+    /// Light on the left half, dark on the right: the theme follows the
+    /// system.
+    Split,
+}
+
+/// Space between two theme cards.
+const THEME_CARD_GAP: f32 = 12.0;
+/// A theme card's padding around its thumbnail and name.
+const THEME_CARD_PAD: f32 = 8.0;
+/// A theme card's corner; the thumbnail's is this less the padding.
+const THEME_CARD_RADIUS: f32 = 12.0;
+/// The height of a theme card's thumbnail.
+const THEME_THUMB_HEIGHT: f32 = 72.0;
+/// The height of the name under a thumbnail.
+const THEME_NAME_HEIGHT: f32 = 20.0;
+/// The selected card's check badge.
+const THEME_BADGE: f32 = 20.0;
+
+/// The theme picker: one card per option side by side, each a drawn
+/// thumbnail of the interface in that theme over its name. The chosen card
+/// has a 2 px brand border and a check badge. Returns the card clicked.
+pub fn theme_cards(
+    ui: &mut Ui,
+    palette: &Palette,
+    options: &[(&str, ThemeThumb, bool)],
+) -> Option<usize> {
+    let count = options.len().max(1) as f32;
+    let width = ((ui.available_width() - THEME_CARD_GAP * (count - 1.0)) / count).floor();
+    let height = THEME_CARD_PAD * 3.0 + THEME_THUMB_HEIGHT + THEME_NAME_HEIGHT;
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = THEME_CARD_GAP;
+        for (index, &(name, thumb, chosen)) in options.iter().enumerate() {
+            let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+            let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), chosen, name)
+            });
+            theme::reveal_focus(&response);
+            if ui.is_rect_visible(rect) {
+                paint_theme_card(ui, palette, rect, &response, name, thumb, chosen);
+            }
+            theme::focus_outline(ui, response.id, rect, THEME_CARD_RADIUS);
+            if response.clicked() && !chosen {
+                picked = Some(index);
+            }
+        }
+    });
+    picked
+}
+
+fn paint_theme_card(
+    ui: &Ui,
+    palette: &Palette,
+    rect: Rect,
+    response: &egui::Response,
+    name: &str,
+    thumb: ThemeThumb,
+    chosen: bool,
+) {
+    let painter = ui.painter();
+    let radius = CornerRadius::same(THEME_CARD_RADIUS as u8);
+    if response.is_pointer_button_down_on() {
+        painter.rect_filled(rect, radius, palette.text.gamma_multiply(0.1));
+    } else if response.hovered() {
+        painter.rect_filled(rect, radius, palette.text.gamma_multiply(0.05));
+    }
+    let (width, color) = if chosen {
+        (2.0, palette.brand())
+    } else {
+        (1.0, field_line(palette))
+    };
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(width, color),
+        egui::StrokeKind::Inside,
+    );
+    let thumb_rect = Rect::from_min_size(
+        rect.min + vec2(THEME_CARD_PAD, THEME_CARD_PAD),
+        vec2(rect.width() - 2.0 * THEME_CARD_PAD, THEME_THUMB_HEIGHT),
+    );
+    match thumb {
+        ThemeThumb::Light => paint_thumb(painter, &Palette::light(), thumb_rect),
+        ThemeThumb::Dark => paint_thumb(painter, &Palette::dark(), thumb_rect),
+        ThemeThumb::Split => {
+            let middle = thumb_rect.center().x;
+            let mut left = thumb_rect;
+            left.max.x = middle;
+            let mut right = thumb_rect;
+            right.min.x = middle;
+            paint_thumb(&painter.with_clip_rect(left), &Palette::light(), thumb_rect);
+            paint_thumb(&painter.with_clip_rect(right), &Palette::dark(), thumb_rect);
+        }
+    }
+    let thumb_radius = CornerRadius::same((THEME_CARD_RADIUS - THEME_CARD_PAD) as u8);
+    painter.rect_stroke(
+        thumb_rect,
+        thumb_radius,
+        Stroke::new(1.0, field_line(palette)),
+        egui::StrokeKind::Inside,
+    );
+    if chosen {
+        let center = pos2(
+            thumb_rect.left() + 6.0 + THEME_BADGE / 2.0,
+            thumb_rect.bottom() - 6.0 - THEME_BADGE / 2.0,
+        );
+        painter.circle_filled(center, THEME_BADGE / 2.0, palette.brand());
+        let badge = Rect::from_center_size(center, Vec2::splat(THEME_BADGE));
+        theme::paint_icon(ui, Icon::Check, badge, THEME_BADGE * 0.7, palette.on_accent);
+    }
+    let name_rect = Rect::from_min_size(
+        pos2(rect.left(), thumb_rect.bottom() + THEME_CARD_PAD),
+        vec2(rect.width(), THEME_NAME_HEIGHT),
+    );
+    let galley = painter.layout(
+        name.to_owned(),
+        theme::regular(14.0),
+        palette.text,
+        name_rect.width() - 2.0 * THEME_CARD_PAD,
+    );
+    painter.galley(
+        name_rect.center() - galley.size() / 2.0,
+        galley,
+        palette.text,
+    );
+}
+
+/// A thumbnail of the interface in `colors`: the chat list on the left,
+/// a chat with three bubbles on the right.
+fn paint_thumb(painter: &egui::Painter, colors: &Palette, rect: Rect) {
+    let corner = (THEME_CARD_RADIUS - THEME_CARD_PAD) as u8;
+    painter.rect_filled(rect, CornerRadius::same(corner), colors.panel);
+    let list_right = rect.left() + (rect.width() * 0.38).round();
+    let chat = Rect::from_min_max(pos2(list_right, rect.top()), rect.max);
+    painter.rect_filled(
+        chat,
+        CornerRadius {
+            ne: corner,
+            se: corner,
+            ..CornerRadius::ZERO
+        },
+        colors.chat,
+    );
+    painter.vline(list_right, rect.y_range(), Stroke::new(1.0, colors.outline));
+    let line = colors.secondary.gamma_multiply(0.6);
+    for row in 0..3 {
+        let y = rect.top() + 12.0 + row as f32 * 16.0;
+        painter.circle_filled(pos2(rect.left() + 10.0, y), 4.0, colors.dim);
+        let bar = Rect::from_min_max(
+            pos2(rect.left() + 18.0, y - 1.5),
+            pos2((list_right - 6.0).max(rect.left() + 20.0), y + 1.5),
+        );
+        painter.rect_filled(bar, CornerRadius::same(2), line);
+    }
+    let bubble = |left: bool, top: f32, share: f32, color: Color32| {
+        let width = (chat.width() - 12.0) * share;
+        let x = if left {
+            chat.left() + 6.0
+        } else {
+            chat.right() - 6.0 - width
+        };
+        let bubble = Rect::from_min_size(pos2(x, chat.top() + top), vec2(width, 10.0));
+        painter.rect_filled(bubble, CornerRadius::same(3), color);
+    };
+    bubble(true, 10.0, 0.5, colors.bubble_in);
+    bubble(false, 26.0, 0.55, colors.bubble_out);
+    bubble(true, 42.0, 0.35, colors.bubble_in);
 }
 
 /// The round confirm button of a form's or picker's corner: a 48 px disc

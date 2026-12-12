@@ -6,6 +6,8 @@ use crate::app::App;
 use crate::model::{Action, Dialog};
 use crate::theme::{self, Icon};
 
+use super::widgets;
+
 /// Where the central column was last drawn, for dialogs that open in the
 /// conversation's place.
 pub(super) fn conversation_rect_id() -> egui::Id {
@@ -466,58 +468,73 @@ fn unlock_locked_chats(app: &mut App, ui: &mut egui::Ui) {
         .memory(|memory| memory.has_focus(entry_id) || (setup && memory.has_focus(confirm_id)))
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     let local_code_hint = crate::i18n::gettext(app.locale, "Local code");
-    let entry = ui.add(
+    let mismatch = crate::i18n::gettext(app.locale, "That code did not match. Try again.");
+    ui.add_space(8.0);
+    let entry_empty = app.chat_lock_entry.is_empty();
+    let entry = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: &local_code_hint,
+            error: (app.chat_lock_error && !setup).then_some(mismatch.as_ref()),
+            ..widgets::Field::default()
+        },
         egui::TextEdit::singleline(&mut app.chat_lock_entry)
             .id(entry_id)
-            .password(true)
-            .hint_text(local_code_hint)
-            .desired_width(f32::INFINITY),
+            .password(true),
+        None,
     );
+    widgets::form_field_empty(ui, &entry, entry_empty);
     if ui.memory(|memory| memory.focused().is_none()) {
         entry.request_focus();
     }
     if setup {
         let confirm_code_hint = crate::i18n::gettext(app.locale, "Confirm code");
-        ui.add(
+        ui.add_space(widgets::FIELD_GAP);
+        let confirm_empty = app.chat_lock_confirm.is_empty();
+        let confirm = widgets::form_field(
+            ui,
+            &palette,
+            widgets::Field {
+                label: &confirm_code_hint,
+                error: app.chat_lock_error.then_some(mismatch.as_ref()),
+                ..widgets::Field::default()
+            },
             egui::TextEdit::singleline(&mut app.chat_lock_confirm)
                 .id(confirm_id)
-                .password(true)
-                .hint_text(confirm_code_hint)
-                .desired_width(f32::INFINITY),
+                .password(true),
+            None,
         );
-    }
-    if app.chat_lock_error {
-        theme::paragraph(
-            ui,
-            crate::i18n::gettext(app.locale, "That code did not match. Try again."),
-            theme::regular(13.0),
-            palette.danger,
-        );
+        widgets::form_field_empty(ui, &confirm, confirm_empty);
     }
     let ready = !app.chat_lock_entry.trim().is_empty()
         && (!setup || app.chat_lock_entry.trim() == app.chat_lock_confirm.trim());
+    ui.add_space(widgets::FIELD_GAP);
     ui.horizontal(|ui| {
-        let button_label = if setup {
-            crate::i18n::gettext(app.locale, "Set code and open")
-        } else {
-            crate::i18n::gettext(app.locale, "Open locked chats")
-        };
-        submit |= ui
-            .add_enabled_ui(ready, |ui| {
-                theme::pill_button(ui, &palette, &button_label, true)
-            })
-            .inner
-            .clicked();
-        if theme::pill_button(
-            ui,
-            &palette,
-            &crate::i18n::gettext(app.locale, "Cancel"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::CloseDialog);
-        }
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let button_label = if setup {
+                crate::i18n::gettext(app.locale, "Set code and open")
+            } else {
+                crate::i18n::gettext(app.locale, "Open locked chats")
+            };
+            submit |= ui
+                .add_enabled_ui(ready, |ui| {
+                    widgets::text_pill(ui, &palette, &button_label, true)
+                })
+                .inner
+                .clicked();
+            if widgets::text_pill(
+                ui,
+                &palette,
+                &crate::i18n::gettext(app.locale, "Cancel"),
+                false,
+            )
+            .clicked()
+            {
+                app.actions.push(Action::CloseDialog);
+            }
+        });
     });
     if submit && ready {
         let code = std::mem::take(&mut app.chat_lock_entry);
@@ -546,7 +563,7 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
         palette.secondary,
     );
     ui.horizontal(|ui| {
-        if theme::pill_button(
+        if widgets::text_pill(
             ui,
             &palette,
             &crate::i18n::gettext(app.locale, "Lock chat"),
@@ -560,7 +577,7 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
                 app.actions.push(Action::OpenLockedFolder);
             }
         }
-        if theme::pill_button(
+        if widgets::text_pill(
             ui,
             &palette,
             &crate::i18n::gettext(app.locale, "Cancel"),
@@ -910,7 +927,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     if app.forward_reviewing {
         ui.horizontal(|ui| {
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Back"),
@@ -920,7 +937,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::BackToForwardSelection);
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Forward"),
@@ -971,7 +988,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
         });
         let button = ui
             .add_enabled_ui(count > 0, |ui| {
-                theme::pill_button(ui, &palette, &label, true)
+                widgets::text_pill(ui, &palette, &label, true)
             })
             .inner;
         if button.clicked() {
@@ -1715,12 +1732,12 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
                 label
             };
             let join = ui.add_enabled_ui(!joining, |ui| {
-                theme::pill_button(ui, &palette, &button_text, true)
+                widgets::text_pill(ui, &palette, &button_text, true)
             });
             if join.inner.clicked() {
                 app.actions.push(Action::JoinGroup);
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Cancel"),
@@ -1739,7 +1756,7 @@ fn cancel_row(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(10.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Close"),
@@ -1784,7 +1801,7 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(10.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(locale, "Add to my stickers"),
@@ -1794,7 +1811,7 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::AddStickerPack);
             }
-            if theme::pill_button(ui, &palette, &crate::i18n::gettext(locale, "Close"), false)
+            if widgets::text_pill(ui, &palette, &crate::i18n::gettext(locale, "Close"), false)
                 .clicked()
             {
                 app.actions.push(Action::CloseDialog);
@@ -1924,12 +1941,12 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if can_send
-                && theme::pill_button(ui, &palette, &crate::i18n::gettext(locale, "Send"), true)
+                && widgets::text_pill(ui, &palette, &crate::i18n::gettext(locale, "Send"), true)
                     .clicked()
             {
                 app.actions.push(Action::MakeSticker { send: true });
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(locale, "Add to favorites"),
@@ -1939,7 +1956,7 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::MakeSticker { send: false });
             }
-            if theme::pill_button(ui, &palette, &crate::i18n::gettext(locale, "Cancel"), false)
+            if widgets::text_pill(ui, &palette, &crate::i18n::gettext(locale, "Cancel"), false)
                 .clicked()
             {
                 app.actions.push(Action::CloseDialog);
@@ -2155,7 +2172,7 @@ pub(super) fn confirm_destructive(
                 app.actions.extend(actions);
                 app.actions.push(Action::CloseDialog);
             }
-            if theme::pill_button(ui, &palette, &cancel, false).clicked() {
+            if widgets::text_pill(ui, &palette, &cancel, false).clicked() {
                 app.actions.push(Action::CloseDialog);
             }
         });
@@ -2268,7 +2285,7 @@ fn confirm_buttons(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action
             if danger_button(ui, app, label).clicked() {
                 app.actions.push(action);
             }
-            if theme::pill_button(ui, &palette, cancel.as_ref(), false).clicked() {
+            if widgets::text_pill(ui, &palette, cancel.as_ref(), false).clicked() {
                 app.actions.push(Action::CloseDialog);
             }
         });
@@ -2315,7 +2332,7 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
         } else {
             crate::i18n::gettext(locale, "Leave group and archive")
         };
-        if theme::pill_button(ui, &palette, archive_label.as_ref(), false).clicked() {
+        if widgets::text_pill(ui, &palette, archive_label.as_ref(), false).clicked() {
             app.actions.push(Action::LeaveGroup {
                 chat: id.to_owned(),
                 archive: true,
@@ -2325,7 +2342,7 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 crate::i18n::gettext(locale, "Cancel").as_ref(),
@@ -2403,7 +2420,7 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
             );
             let get_code = ui
                 .add_enabled_ui(ready, |ui| {
-                    theme::pill_button(
+                    widgets::text_pill(
                         ui,
                         &palette,
                         &crate::i18n::gettext(app.locale, "Get a code"),
@@ -2416,7 +2433,7 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
                 app.actions
                     .push(Action::PairWithPhone(app.pair_phone.clone()));
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Cancel"),
@@ -2583,7 +2600,7 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
                 .inner;
             if !in_panel {
                 ui.add_space(8.0);
-                if theme::pill_button(
+                if widgets::text_pill(
                     ui,
                     &palette,
                     &crate::i18n::gettext(app.locale, "Cancel"),
@@ -2770,7 +2787,7 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
                             "Enter a phone number with its country code, using only digits, spaces, hyphens and brackets",
                         )
                     };
-                    let save = theme::pill_button(
+                    let save = widgets::text_pill(
                         ui,
                         &palette,
                         &crate::i18n::gettext(app.locale, "Save contact"),
@@ -2778,7 +2795,7 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
                     )
                     .on_disabled_hover_text(hint.as_ref())
                     .clicked();
-                    let message = theme::pill_button(
+                    let message = widgets::text_pill(
                         ui,
                         &palette,
                         &crate::i18n::gettext(app.locale, "Message"),
@@ -2789,7 +2806,7 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
                     (save, message)
                 })
                 .inner;
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Cancel"),
@@ -2880,10 +2897,13 @@ pub(super) fn danger_button(ui: &mut egui::Ui, app: &mut App, label: &str) -> eg
     let palette = app.palette;
     let galley = ui.painter().layout_no_wrap(
         label.to_owned(),
-        theme::semibold(13.0),
+        theme::semibold(14.0),
         egui::Color32::WHITE,
     );
-    let size = galley.size() + egui::vec2(36.0, 16.0);
+    let size = egui::vec2(
+        (galley.size().x + 2.0 * 20.0).max(88.0).ceil(),
+        widgets::PILL_HEIGHT,
+    );
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     // Announced like every other button: AccessKit reads its label. In a
     // dialog egui's own Tab order reaches it; in the info panel the caller
