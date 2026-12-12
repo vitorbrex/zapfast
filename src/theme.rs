@@ -1303,6 +1303,24 @@ pub mod button {
     pub const TEXT_PAD: f32 = 16.0;
 }
 
+/// Measures of voice messages: the recording bar and the bubble's waveform.
+pub mod voice {
+    /// The height of a waveform's tallest bar.
+    pub const BAR_HEIGHT: f32 = 28.0;
+    /// The distance from one waveform bar to the next.
+    pub const PITCH: f32 = 3.0;
+    /// The width of a waveform bar.
+    pub const BAR_WIDTH: f32 = 2.0;
+    /// The radius of the knob on a waveform.
+    pub const KNOB_RADIUS: f32 = 6.0;
+    /// The room between the controls of a voice message.
+    pub const GAP: f32 = 10.0;
+    /// The room the recording light takes.
+    pub const LIGHT_SLOT: f32 = 12.0;
+    /// The radius of the recording light.
+    pub const LIGHT_RADIUS: f32 = 5.0;
+}
+
 /// Frameless icon button `side` wide and tall around a `glyph`-wide icon:
 /// [`icon_button`] on the [`button`] scale rather than its icon's size.
 pub fn icon_button_sized(

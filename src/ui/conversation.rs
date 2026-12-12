@@ -6252,6 +6252,7 @@ fn speed_pill(
     speed: f32,
     active: bool,
     preparing: bool,
+    resting: bool,
 ) -> egui::Response {
     let palette = view.palette;
     let label = crate::audio::speed_label(speed);
@@ -6266,6 +6267,12 @@ fn speed_pill(
     });
     theme::reveal_focus(&response);
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
+    if resting && !response.hovered() && !response.has_focus() {
+        // A voice note at rest wears the microphone badge; the chip shows
+        // itself under the pointer or the keyboard focus.
+        widgets::paint_voice_badge(ui, &palette, rect, theme::button::ICON_SM);
+        return response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
     if ui.is_rect_visible(rect) {
         let hovered = response.hovered();
         // The resting fill uses the hover step because incoming bubbles
@@ -6338,6 +6345,7 @@ fn speed_menu_row(
                     option,
                     selected,
                     preparing && selected,
+                    false,
                 );
                 ui.ctx().data_mut(|data| {
                     data.insert_temp(
@@ -12727,8 +12735,8 @@ fn voice_player(
     use crate::audio::State;
     let palette = view.palette;
     let status = view.player.status(&message.id);
-    let button = 36.0;
-    let bar_height = 28.0;
+    let button = theme::button::ICON_MD;
+    let bar_height = theme::voice::BAR_HEIGHT;
     let chip = 44.0;
     let voice_note = matches!(
         message.content,
@@ -12807,10 +12815,11 @@ fn voice_player(
                         };
                         // Bare glyph at rest, as in WhatsApp Web: the round
                         // wash appears only under the pointer.
-                        let response = theme::circle_button(
+                        let response = theme::circle_button_sized(
                             ui,
                             icon,
                             button,
+                            theme::button::GLYPH_LG,
                             Color32::TRANSPARENT,
                             hover,
                             palette.secondary,
@@ -12838,8 +12847,6 @@ fn voice_player(
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(wave_width, bar_height), Sense::click());
                 wave_middle = Some(rect.center().y);
-                let pitch = 3.0;
-                let count = (rect.width() / pitch).floor() as usize;
                 let fraction = if status.total > Duration::ZERO {
                     status.position.as_secs_f32() / status.total.as_secs_f32()
                 } else {
@@ -12865,32 +12872,28 @@ fn voice_player(
                             palette.accent,
                         );
                     }
-                } else if count > 0 {
-                    for index in 0..count {
-                        let level = f32::from(bars[index * bars.len() / count]) / 100.0;
-                        let height = (2.0 + level * (bar_height - 4.0)).max(2.0);
-                        let x = rect.left() + index as f32 * pitch + 1.0;
-                        let colour = if status.state != State::Idle && x <= played_until {
-                            palette.accent
-                        } else {
-                            quiet
-                        };
-                        ui.painter().rect_filled(
-                            Rect::from_center_size(
-                                egui::pos2(x, rect.center().y),
-                                vec2(2.0, height),
-                            ),
-                            1.0,
-                            colour,
-                        );
-                    }
+                } else {
+                    // Played bars follow the position; the knob rides it
+                    // while the clip plays and under the pointer.
+                    let started = status.state != State::Idle;
+                    let knob = (response.hovered()
+                        || matches!(status.state, State::Playing | State::Paused))
+                    .then(|| response.hovered());
+                    widgets::voice_waveform(
+                        ui,
+                        &palette,
+                        rect,
+                        &bars,
+                        started.then_some(fraction),
+                        knob,
+                    );
                 }
-                if (!voice_note
-                    || response.hovered()
-                    || matches!(status.state, State::Playing | State::Paused))
-                    && rect.width() >= 12.0
-                {
-                    let radius = if response.hovered() { 7.0 } else { 6.0 };
+                if !voice_note && rect.width() >= 12.0 {
+                    let radius = if response.hovered() {
+                        theme::voice::KNOB_RADIUS + 1.0
+                    } else {
+                        theme::voice::KNOB_RADIUS
+                    };
                     let knob = played_until.clamp(rect.left() + radius, rect.right() - radius);
                     ui.painter().circle_filled(
                         egui::pos2(knob, rect.center().y),
@@ -12967,7 +12970,12 @@ fn voice_player(
             if !voice_note {
                 let (slot, response) = ui.allocate_exact_size(Vec2::splat(button), Sense::hover());
                 let at = Rect::from_center_size(
-                    pos2(slot.center().x, wave_middle.unwrap_or(slot.center().y)),
+                    pos2(
+                        slot.center().x,
+                        wave_middle
+                            .unwrap_or(slot.center().y)
+                            .clamp(slot.top() + button / 2.0, slot.bottom() - button / 2.0),
+                    ),
                     Vec2::splat(button),
                 );
                 ui.painter().circle_filled(at.center(), button / 2.0, fill);
@@ -12995,9 +13003,12 @@ fn voice_player(
                     egui::pos2(slot.center().x, wave_middle.unwrap_or(slot.center().y)),
                     size,
                 );
+                // A voice note at rest wears the round microphone badge;
+                // the speed chip takes its place once the clip plays.
+                let resting = voice_note && status.state == State::Idle;
                 let response = ui
                     .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
-                        speed_pill(ui, view, size, speed, speed > 1.0, preparing)
+                        speed_pill(ui, view, size, speed, speed > 1.0, preparing, resting)
                     })
                     .inner;
                 ui.ctx().data_mut(|data| {
@@ -13056,7 +13067,8 @@ fn voice_player(
         })
 }
 
-/// Voice-recording controls and live waveform.
+/// Voice-recording controls and live waveform: the [`widgets::recording_bar`]
+/// fed by the recorder.
 fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let (elapsed, levels, listening, paused) = match app.recording.as_ref() {
@@ -13080,130 +13092,35 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
         .size()
         .y;
     let row_height = (line_height + COMPOSER_PADDING).round().max(COMPOSER_LINE);
-    let button = row_height;
-    // As in WhatsApp: discard at the start, the light and the time, the
-    // waveform across the rest, and send at the end.
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width().max(0.0), row_height),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            if theme::circle_button(
-                ui,
-                Icon::Trash,
-                button,
-                Color32::TRANSPARENT,
-                palette.surface_hover,
-                palette.secondary,
-                crate::i18n::gettext(app.locale, "Discard").as_ref(),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CancelRecording);
-            }
-            // The light pulses red once sound arrives; while the microphone
-            // wakes it stays dim, and the time at zero.
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-            let light = if paused {
-                palette.secondary.gamma_multiply(0.5)
-            } else if listening {
-                let pulse = 0.55 + 0.45 * (elapsed.as_secs_f32() * 3.0).sin().abs();
-                // The showcase takes WhatsApp Web's ptt-draft-button-stop.
-                let red = if palette.showcase_dark() {
-                    Color32::from_rgb(0xff, 0x3b, 0x30)
-                } else {
-                    palette.danger
-                };
-                red.gamma_multiply(pulse)
-            } else {
-                palette.secondary.gamma_multiply(0.5)
-            };
-            ui.painter().circle_filled(dot.center(), 5.0, light);
-            theme::text(
-                ui,
-                crate::util::duration(elapsed.as_secs() as u32),
-                theme::tabular(fastframe_fonts::Weight::Medium, 14.0),
-                palette.text,
-            );
-            // Recent audio levels, newest on the right against send.
-            let spacing = ui.spacing().item_spacing.x;
-            let wave_width = (ui.available_width() - 2.0 * (button + spacing)).max(0.0);
-            let (rect, _) = ui.allocate_exact_size(vec2(wave_width, 28.0), Sense::hover());
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(recording_wave_id(), rect));
-            let pitch = 3.0;
-            let count = (rect.width() / pitch).floor() as usize;
-            let shown = &levels[levels.len().saturating_sub(count)..];
-            // Ahead of the first bar, a dotted line stands for the room the
-            // recording has not filled yet, as in WhatsApp Web.
-            let dots_end = rect.right() - shown.len() as f32 * pitch;
-            let mut x = rect.left() + 1.0;
-            while x < dots_end - 1.0 {
-                ui.painter().circle_filled(
-                    egui::pos2(x, rect.center().y),
-                    0.75,
-                    palette.secondary.gamma_multiply(0.6),
-                );
-                x += pitch;
-            }
-            // The showcase takes ptt-waveform-preview-played (white at 60%).
-            let wave = if palette.showcase_dark() {
-                palette.deemphasized()
-            } else {
-                palette.accent
-            };
-            for (index, level) in shown.iter().enumerate() {
-                let height = 2.0_f32 + (level * 4.0).min(1.0) * 24.0;
-                let x = rect.right() - (shown.len() - index) as f32 * pitch + 1.0;
-                ui.painter().rect_filled(
-                    Rect::from_center_size(egui::pos2(x, rect.center().y), vec2(2.0, height)),
-                    1.0,
-                    wave,
-                );
-            }
-            let (pause_icon, pause_label) = if paused {
-                (
-                    Icon::Mic,
-                    crate::i18n::gettext(app.locale, "Resume recording"),
-                )
-            } else {
-                (
-                    Icon::Pause,
-                    crate::i18n::gettext(app.locale, "Pause recording"),
-                )
-            };
-            if theme::circle_button(
-                ui,
-                pause_icon,
-                button,
-                Color32::TRANSPARENT,
-                palette.surface_hover,
-                if paused {
-                    palette.danger
-                } else {
-                    palette.secondary
-                },
-                pause_label.as_ref(),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::TogglePauseRecording);
-            }
-            if theme::circle_button(
-                ui,
-                Icon::Send,
-                button,
-                palette.accent,
-                palette.accent_hover,
-                palette.on_accent,
-                crate::i18n::gettext(app.locale, "Send").as_ref(),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::SendRecording);
-            }
+    let discard = crate::i18n::gettext(app.locale, "Discard");
+    let pause = crate::i18n::gettext(app.locale, "Pause recording");
+    let resume = crate::i18n::gettext(app.locale, "Resume recording");
+    let send = crate::i18n::gettext(app.locale, "Send");
+    let response = widgets::recording_bar(
+        ui,
+        &palette,
+        &widgets::RecordingBar {
+            elapsed,
+            levels: &levels,
+            listening,
+            paused,
+            row_height,
+            discard_label: discard.as_ref(),
+            pause_label: pause.as_ref(),
+            resume_label: resume.as_ref(),
+            send_label: send.as_ref(),
         },
     );
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(recording_wave_id(), response.wave));
+    match response.action {
+        Some(widgets::RecordingBarAction::Discard) => app.actions.push(Action::CancelRecording),
+        Some(widgets::RecordingBarAction::TogglePause) => {
+            app.actions.push(Action::TogglePauseRecording)
+        }
+        Some(widgets::RecordingBarAction::Send) => app.actions.push(Action::SendRecording),
+        None => {}
+    }
 }
 
 /// Where the recorder's waveform was drawn, for layout tests.
