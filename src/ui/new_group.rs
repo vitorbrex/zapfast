@@ -212,7 +212,7 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
 pub(super) fn chips(app: &mut App, ui: &mut egui::Ui, members: &[String]) {
     let palette = app.palette;
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         for id in members {
             let name = app.display_name(id);
             let picture = app.avatar(id);

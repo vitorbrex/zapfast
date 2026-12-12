@@ -1201,7 +1201,7 @@ pub fn menu_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(palette.overlay)
         .corner_radius(CornerRadius::same(MENU_RADIUS))
-        .inner_margin(egui::Margin::same(if palette.showcase() { 4 } else { 6 }))
+        .inner_margin(egui::Margin::same(if palette.showcase() { 4 } else { 8 }))
         .shadow(palette.float_shadow())
 }
 
@@ -5178,5 +5178,358 @@ mod raw_controls {
              menu_item) or list the reason in ALLOWED:\n{}",
             stray.join("\n")
         );
+    }
+}
+
+/// Spacing outside `theme.rs` stays on the 4/8 scale: 0, 2 (hairline step),
+/// 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. A number off the scale in a gap,
+/// a margin or a spacing constant fails, unless it is listed here with the
+/// reason it stays.
+#[cfg(test)]
+mod spacing_scale {
+    use std::path::Path;
+
+    const SCALE: &[f32] = &[
+        0.0, 2.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0, 32.0, 40.0, 48.0, 64.0,
+    ];
+
+    /// Calls whose numbers are spacing.
+    const CALLS: &[&str] = &[
+        "add_space(",
+        "Margin::same(",
+        "Margin::symmetric(",
+        "item_spacing = vec2(",
+        "item_spacing.x = ",
+        "item_spacing.y = ",
+    ];
+
+    /// Fields of a `Margin { .. }` written one per line.
+    const FIELDS: &[&str] = &["left: ", "right: ", "top: ", "bottom: "];
+
+    /// Words that mark a constant as spacing.
+    const SPACING_WORDS: &[&str] = &[
+        "GAP", "MARGIN", "PAD", "PADDING", "INSET", "SPACE", "SPACING",
+    ];
+
+    /// `(file, function or constant, reason)`; `*` takes the whole file.
+    const ALLOWED: &[(&str, &str, &str)] = &[
+        (
+            "pane.rs",
+            "*",
+            "with the group panel task (info-calendario)",
+        ),
+        (
+            "info.rs",
+            "*",
+            "with the group panel task (info-calendario)",
+        ),
+        ("settings.rs", "*", "with the Settings task"),
+        ("widgets.rs", "setting_row", "with the Settings task"),
+        ("conversation.rs", "RUN_GAP", "Apple Messages measure"),
+        (
+            "conversation.rs",
+            "MESSAGES_SIDE_MARGIN",
+            "Apple Messages measure",
+        ),
+        (
+            "conversation.rs",
+            "MESSAGES_BUBBLE_MARGIN",
+            "Apple Messages measure",
+        ),
+        (
+            "conversation.rs",
+            "header",
+            "64 header = 44 control + 2 x 10",
+        ),
+        (
+            "dialogs.rs",
+            "show",
+            "1 pt hairline inset of the results list",
+        ),
+        ("login.rs", "TITLE_GAP", "measured from the reference"),
+        ("login.rs", "FOOT_GAP", "measured from the reference"),
+        ("polls.rs", "showcase_create", "measured from the reference"),
+        ("new_group.rs", "BODY_INSET", "a height budget, not a gap"),
+        (
+            "attachment_preview.rs",
+            "show",
+            "centring offset: half the content",
+        ),
+        ("calls.rs", "start", "centring offset: half the content"),
+        (
+            "conversation.rs",
+            "bubble",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "bubble_margin",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "text_margin",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "quote_block",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "forwarded_label",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "content",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "carousel",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "attachment",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "COMPOSER_PADDING",
+            "with the audio and composer task",
+        ),
+        (
+            "conversation.rs",
+            "COMPOSER_TEXT_GAP",
+            "with the audio and composer task",
+        ),
+        (
+            "conversation.rs",
+            "STRIP_GAP",
+            "with the audio and composer task",
+        ),
+        (
+            "conversation.rs",
+            "strip_frame",
+            "with the audio and composer task",
+        ),
+        (
+            "conversation.rs",
+            "link_preview_strip",
+            "with the audio and composer task",
+        ),
+        ("chats.rs", "RIGHT_INSET", "approved row measure"),
+        (
+            "conversation.rs",
+            "reply_card",
+            "with the audio and composer task",
+        ),
+        (
+            "conversation.rs",
+            "reply_strip",
+            "with the audio and composer task",
+        ),
+        ("conversation.rs", "LOOSE_ALBUM_GAP", "seconds, not spacing"),
+        (
+            "conversation.rs",
+            "messages",
+            "WhatsApp bubble measure (#947)",
+        ),
+        (
+            "conversation.rs",
+            "OVER_PICTURE_INSET",
+            "WhatsApp bubble measure (#947)",
+        ),
+        ("widgets.rs", "FIELD_ICON_GAP", "approved field measure"),
+    ];
+
+    fn owner(lines: &[&str], at: usize) -> String {
+        lines[..=at]
+            .iter()
+            .rev()
+            .find_map(|line| {
+                let line = line.trim_start();
+                let line = match line.strip_prefix("pub(") {
+                    Some(rest) => rest.split_once(") ").map_or(line, |(_, rest)| rest),
+                    None => line.strip_prefix("pub ").unwrap_or(line),
+                };
+                let rest = line.strip_prefix("fn ")?;
+                Some(
+                    rest.chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect(),
+                )
+            })
+            .unwrap_or_default()
+    }
+
+    /// The name of a constant declared on `line`, if any.
+    fn constant(line: &str) -> Option<&str> {
+        let line = line.trim_start();
+        let rest = line
+            .strip_prefix("pub(crate) const ")
+            .or_else(|| line.strip_prefix("pub const "))
+            .or_else(|| line.strip_prefix("const "))?;
+        rest.split_once(':').map(|(name, _)| name.trim())
+    }
+
+    /// The numeric literals of `text`; factors below 1 are not spacing.
+    fn numbers(text: &str) -> Vec<f32> {
+        let bytes = text.as_bytes();
+        let glued = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'.';
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            if !bytes[at].is_ascii_digit() || (at > 0 && glued(bytes[at - 1])) {
+                at += 1;
+                continue;
+            }
+            let end = (at..bytes.len())
+                .find(|&k| !(bytes[k].is_ascii_digit() || bytes[k] == b'.'))
+                .unwrap_or(bytes.len());
+            let word =
+                end < bytes.len() && (bytes[end].is_ascii_alphabetic() || bytes[end] == b'_');
+            if !word
+                && let Ok(value) = text[at..end].trim_end_matches('.').parse::<f32>()
+                && value >= 1.0
+            {
+                out.push(value);
+            }
+            at = end;
+        }
+        out
+    }
+
+    /// The argument text after a call, up to its closing bracket.
+    fn argument(rest: &str) -> &str {
+        let mut depth = 0;
+        for (at, ch) in rest.char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' if depth == 0 => return &rest[..at],
+                ')' => depth -= 1,
+                ';' if depth == 0 => return &rest[..at],
+                _ => {}
+            }
+        }
+        rest
+    }
+
+    fn off_scale(text: &str) -> Vec<f32> {
+        numbers(text)
+            .into_iter()
+            .filter(|value| !SCALE.contains(value))
+            .collect()
+    }
+
+    #[test]
+    fn spacing_stays_on_the_scale() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("ui");
+        let mut files: Vec<_> = std::fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+            .collect();
+        files.sort();
+        let mut stray = Vec::new();
+        for path in files {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if ALLOWED
+                .iter()
+                .any(|(file, key, _)| *file == name && *key == "*")
+            {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<&str> = source.lines().collect();
+            let mut test_block: Option<String> = None;
+            for (at, line) in lines.iter().enumerate() {
+                let trimmed = line.trim_start();
+                if let Some(end) = &test_block {
+                    if line.trim_end() == end {
+                        test_block = None;
+                    }
+                    continue;
+                }
+                let test_module = lines
+                    .get(at + 1)
+                    .is_some_and(|next| next.trim_start().contains("mod "));
+                if trimmed.starts_with("#[cfg(test)]") && test_module {
+                    // Skip only the test module: it ends at the first `}`
+                    // with the attribute's indentation.
+                    let indent = &line[..line.len() - trimmed.len()];
+                    test_block = Some(format!("{indent}}}"));
+                    continue;
+                }
+                if trimmed.starts_with("//") || trimmed.starts_with('"') {
+                    continue;
+                }
+                let mut found: Vec<(String, Vec<f32>)> = Vec::new();
+                if let Some(name) = constant(line) {
+                    let spacing = name.split('_').any(|part| SPACING_WORDS.contains(&part));
+                    let value = line.split_once('=').map_or("", |(_, value)| value);
+                    let bad = off_scale(value);
+                    if spacing && !bad.is_empty() {
+                        found.push((name.to_owned(), bad));
+                    }
+                }
+                for call in CALLS {
+                    if let Some(index) = line.find(call) {
+                        let bad = off_scale(argument(&line[index + call.len()..]));
+                        if !bad.is_empty() {
+                            found.push((owner(&lines, at), bad));
+                        }
+                    }
+                }
+                for field in FIELDS {
+                    let Some(rest) = trimmed.strip_prefix(field) else {
+                        continue;
+                    };
+                    let value = rest.trim_end_matches(',');
+                    if value.parse::<f32>().is_err() {
+                        continue;
+                    }
+                    let bad = off_scale(value);
+                    if bad.is_empty() {
+                        continue;
+                    }
+                    let key = lines[at.saturating_sub(6)..at]
+                        .iter()
+                        .rev()
+                        .find_map(|line| constant(line))
+                        .map_or_else(|| owner(&lines, at), str::to_owned);
+                    found.push((key, bad));
+                }
+                for (key, bad) in found {
+                    if ALLOWED
+                        .iter()
+                        .any(|(file, allowed, _)| *file == name && *allowed == key)
+                    {
+                        continue;
+                    }
+                    stray.push(format!("{name}:{} {key}: {bad:?}", at + 1));
+                }
+            }
+        }
+        assert!(
+            stray.is_empty(),
+            "use the spacing scale (0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64) \
+             or list the reason in ALLOWED:\n{}",
+            stray.join("\n")
+        );
+    }
+
+    #[test]
+    fn the_guard_reads_numbers_like_the_code() {
+        assert_eq!(
+            numbers("(rect.height() / 2.0 - 65.0).max(0.0)"),
+            vec![2.0, 65.0]
+        );
+        assert_eq!(numbers("14, 6"), vec![14.0, 6.0]);
+        assert!(numbers("theme::GAP * 0.5").is_empty());
+        assert!(off_scale("16, 8").is_empty());
     }
 }

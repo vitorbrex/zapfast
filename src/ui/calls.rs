@@ -285,7 +285,7 @@ pub fn filter_chips(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+        ui.spacing_mut().item_spacing = vec2(4.0, 8.0);
         for filter in CallFilter::EVERY {
             let selected = app.call_filter == filter;
             let chip =
@@ -641,9 +641,9 @@ fn section(ui: &mut egui::Ui, palette: &theme::Palette, label: &str) {
     Frame::new()
         .inner_margin(Margin {
             left: 16,
-            right: 14,
+            right: 16,
             top: 4,
-            bottom: 6,
+            bottom: 8,
         })
         .show(ui, |ui| {
             theme::text(ui, label, theme::medium(13.0), palette.accent);
@@ -745,7 +745,7 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
         }
         ui.add_space(12.0);
         theme::text(ui, label.as_ref(), theme::semibold(15.0), palette.text);
-        ui.add_space(18.0);
+        ui.add_space(20.0);
         // The pane can be narrower than the column: keep 24 on each side.
         ui.set_max_width(360.0_f32.min(ui.available_width() - 48.0).max(120.0));
         ui.add(

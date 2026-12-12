@@ -20,7 +20,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .fill(palette.overlay)
         .stroke(Stroke::new(1.0, palette.outline))
         .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-        .inner_margin(Margin::same(22))
+        .inner_margin(Margin::same(24))
         .shadow(palette.modal_shadow());
     egui::Window::new(crate::i18n::gettext(locale, "Update ZapFast"))
         .id(egui::Id::unique("zapfast-update"))
@@ -31,7 +31,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .default_width(420.0)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
-            ui.set_width(420.0_f32.min((ctx.content_rect().width() - 64.0).max(240.0)));
+            ui.set_width(420.0_f32.min((ctx.content_rect().width() - 80.0).max(240.0)));
             ui.horizontal(|ui| {
                 theme::text(
                     ui,
@@ -81,7 +81,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                 .fill(palette.accent)
                                 .desired_height(6.0),
                         );
-                        ui.add_space(6.0);
+                        ui.add_space(8.0);
                         let progress_text = crate::i18n::gettext(locale, "{received} of {total} MB")
                             .replace(
                                 "{received}",
@@ -105,7 +105,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         theme::semibold(14.0),
                         palette.text,
                     );
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     ui.add(
                         egui::Label::new(
                             RichText::new(crate::i18n::gettext(

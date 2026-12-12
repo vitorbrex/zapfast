@@ -109,7 +109,7 @@ fn password(app: &mut App, ui: &mut egui::Ui) {
     if submit && ready {
         app.actions.push(Action::UnlockApp);
     }
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     if theme::link(
         ui,
         gettext(locale, "Forgot password? Unlink this computer"),
@@ -140,7 +140,7 @@ fn confirm_unlink(app: &mut App, ui: &mut egui::Ui) {
         theme::regular(13.5),
         palette.text,
     );
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     // Centred in the card like its other buttons, by the row's width from the
     // frame before.
     let width_id = ui.scope_id().with("confirm-unlink-width");

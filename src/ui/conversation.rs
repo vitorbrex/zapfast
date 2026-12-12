@@ -32,7 +32,7 @@ const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
 /// (`CKUIBehaviorMac.balloonNonContiguousSpace` and
 /// `balloonContiguousSpace`).
 const RUN_GAP: f32 = 5.0;
-const SHOWCASE_RUN_GAP: f32 = 10.0;
+const SHOWCASE_RUN_GAP: f32 = 8.0;
 /// How much of the transcript's width a bubble may take in the Messages
 /// style (`CKUIBehaviorMac.balloonMaxWidthPercent`), and in WhatsApp's.
 const MESSAGES_WIDTH_SHARE: f32 = 0.65;
@@ -42,7 +42,7 @@ const WHATSAPP_WIDTH_SHARE: f32 = 0.72;
 /// each balloon's body that its tail curls into, at ZapFast's text size.
 const MESSAGES_SIDE_MARGIN: i8 = 17;
 /// The transcript's side margin in WhatsApp's style.
-const WHATSAPP_SIDE_MARGIN: i8 = 18;
+const WHATSAPP_SIDE_MARGIN: i8 = 20;
 /// Room around a Messages bubble's contents: Messages' 12 points beside its
 /// text and 7 above and below (`CKUIBehaviorMac.textBalloonPillContentInsets`)
 /// at ZapFast's text size, 13.4 and 7.8, rounded.
@@ -543,7 +543,7 @@ fn header_veil(palette: &Palette, rect: Rect, ease: f32) -> egui::Shape {
 const NAME_GLASS_RADIUS: f32 = 12.0;
 /// The room around the name and status on their glass: wide at the sides,
 /// and little above, so the glass keeps clear of the window's top edge.
-const NAME_GLASS_PADDING: Vec2 = vec2(14.0, 3.5);
+const NAME_GLASS_PADDING: Vec2 = vec2(16.0, 4.0);
 /// The room above and below a name alone on its glass.
 const NAME_GLASS_SINGLE: f32 = 7.0;
 /// How tall the name and status stand together on glass: less than the
@@ -576,7 +576,7 @@ fn caption_gap(room: f32) -> f32 {
 }
 
 /// The space between two of a vibrant header's buttons, beyond their glass.
-const BUTTON_GAP: f32 = 10.0;
+const BUTTON_GAP: f32 = 12.0;
 /// What the chat header needs beside the caption buttons ZapFast draws: its
 /// most buttons (Back, two calls, Search and More), the avatar, and a name.
 const HEADER_MIN_CONTENT: f32 = 320.0;
@@ -631,7 +631,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 .inner_margin(if palette.showcase() {
                     Margin::symmetric(16, 10)
                 } else {
-                    Margin::symmetric(14, 8)
+                    Margin::symmetric(16, 8)
                 }),
         )
         .show(ui, |ui| {
@@ -4221,7 +4221,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                 WHATSAPP_SIDE_MARGIN
             };
             let measured = Frame::new()
-                .inner_margin(Margin::symmetric(side, 10))
+                .inner_margin(Margin::symmetric(side, 12))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     // Every row lays out in the view's width, never in the
@@ -4411,7 +4411,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                 if let Some((id, count, placed)) = &divider
                                     && row_contains(id)
                                 {
-                                    ui.add_space(6.0);
+                                    ui.add_space(8.0);
                                     let label = crate::i18n::ngettext(
                                         app.locale,
                                         "{} unread message",
@@ -5383,7 +5383,7 @@ fn top_of_history(
             if conversation.loading_older {
                 theme::spinner(ui, 18.0, palette.accent);
             } else {
-                ui.add_space(18.0);
+                ui.add_space(20.0);
             }
         } else if conversation.fetching_phone {
             ui.horizontal(|ui| {
@@ -5413,7 +5413,7 @@ fn top_of_history(
                 );
             }
         } else {
-            ui.add_space(6.0);
+            ui.add_space(8.0);
         }
     });
 }
@@ -5509,7 +5509,7 @@ pub fn typing_bubble_id(chat: &str) -> egui::Id {
 const MIC_ICON: f32 = 20.0;
 /// The three dots' radius, the gap between them, and how far each lifts.
 const DOT_RADIUS: f32 = 3.0;
-const DOT_GAP: f32 = 5.0;
+const DOT_GAP: f32 = 4.0;
 const DOT_LIFT: f32 = 3.0;
 /// The space the typing dots take.
 const TYPING_DOTS: Vec2 = vec2(
@@ -5548,7 +5548,7 @@ fn typing_dots(ui: &mut egui::Ui, palette: &Palette) {
 }
 
 const REACTION_AFFORDANCE_SIZE: f32 = 26.0;
-const REACTION_AFFORDANCE_GAP: f32 = 6.0;
+const REACTION_AFFORDANCE_GAP: f32 = 8.0;
 
 /// Places the hover reaction control beside the bubble, swapping sides near an edge.
 pub fn reaction_affordance_rect(bubble: Rect, bounds: Rect, own: bool) -> Rect {
@@ -6462,7 +6462,7 @@ fn speed_menu_row(
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             for option in crate::audio::SPEEDS {
                 let selected = option == speed;
                 let response = speed_pill(
@@ -7375,7 +7375,7 @@ const CALL_BADGE: f32 = 36.0;
 /// Size of the glyph inside it.
 const CALL_GLYPH: f32 = 18.0;
 /// Room between the disc and the words.
-const CALL_BADGE_GAP: f32 = 10.0;
+const CALL_BADGE_GAP: f32 = 12.0;
 /// Room between the title and the line under it.
 const CALL_LINE_GAP: f32 = 2.0;
 /// Height of the time's line, as [`footer`] draws it.
@@ -9758,7 +9758,7 @@ fn content(
             let details = shared_contact_details(vcard, display_name);
             mirrored_row(ui, own, icon, |ui| {
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 5.0;
+                    ui.spacing_mut().item_spacing.y = 4.0;
                     let name = details
                         .as_ref()
                         .map_or(display_name.as_str(), |contact| contact.name.as_str());
@@ -10540,7 +10540,7 @@ fn album_tiles_id(bubble: egui::Id) -> egui::Id {
 }
 
 /// How far a member's reactions sit inside its album tile's corner.
-const TILE_REACTION_INSET: f32 = 6.0;
+const TILE_REACTION_INSET: f32 = 8.0;
 
 /// A carousel uses a short image preview; opening it shows the full picture.
 fn carousel_picture(
@@ -10983,7 +10983,7 @@ fn interactive_buttons(
         }
     }
     if card.needs_phone {
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         widgets::rich_text(
             ui,
             &crate::i18n::gettext(view.locale, "More content in WhatsApp Web or on your phone"),
@@ -12743,7 +12743,7 @@ fn attachment(
     let response = Frame::new()
         .fill(palette.window.gamma_multiply(0.35))
         .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(10, 8))
+        .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(card);
 

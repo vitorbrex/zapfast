@@ -8,7 +8,7 @@ use crate::model::{Action, CropEdge, PictureCrop, PictureSource};
 use crate::theme::{self, Icon};
 
 /// Room left around the cropper, in points.
-const MARGIN: f32 = 28.0;
+const MARGIN: f32 = 32.0;
 /// Height of the row of controls above and below the picture.
 const BAR: f32 = 44.0;
 /// Side of a corner or edge handle, in points.

@@ -324,7 +324,7 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
         .frame(
             Frame::new()
                 .fill(palette.accent)
-                .inner_margin(Margin::symmetric(14, 6)),
+                .inner_margin(Margin::symmetric(16, 8)),
         )
         .show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -405,9 +405,9 @@ fn live(
             } else {
                 widgets::avatar(ui, palette, peer, &call.chat, size, picture);
             }
-            ui.add_space(18.0);
+            ui.add_space(20.0);
             theme::text(ui, peer, theme::bold(26.0), palette.text);
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             theme::text(
                 ui,
                 status(locale, call),
@@ -1213,9 +1213,9 @@ fn ringing(
         ui.add_space(area.height() * 0.18);
         let size = (area.height() * 0.24).clamp(96.0, 160.0);
         widgets::avatar(ui, palette, who.peer, &call.chat, size, who.picture);
-        ui.add_space(18.0);
+        ui.add_space(20.0);
         theme::text(ui, who.peer, theme::bold(26.0), palette.text);
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         theme::text(
             ui,
             incoming_text(locale, call, who.caller),
@@ -1319,7 +1319,7 @@ fn faces(ui: &mut egui::Ui, palette: &Palette, people: &[&CallPerson]) {
 /// The most tiles a group call lays out; the rest are counted on the last.
 const MAX_TILES: usize = 12;
 /// The gap between tiles.
-const TILE_GAP: f32 = 10.0;
+const TILE_GAP: f32 = 12.0;
 /// The narrowest and the widest a tile may be. A tile fills its cell between
 /// the two, and each picture covers its tile from its middle: a phone's
 /// upright picture and a computer's wide one both fit, and the grid no longer
@@ -1715,7 +1715,7 @@ fn answer(
         vec2(CONTROL, CONTROL + 26.0),
         Layout::top_down(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.spacing_mut().item_spacing.y = 8.0;
             let response = control(ui, icon, fill, tint, label, enabled);
             theme::text(ui, label, theme::medium(13.0), palette.secondary);
             response

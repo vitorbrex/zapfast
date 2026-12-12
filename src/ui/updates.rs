@@ -352,7 +352,7 @@ fn header(
     let mut close = false;
     let rect = Frame::new()
         .fill(palette.panel)
-        .inner_margin(Margin::symmetric(14, 8))
+        .inner_margin(Margin::symmetric(16, 8))
         .show(ui, |ui| {
             let room = super::pane::caption_header(ui, vec2(14.0, 8.0));
             ui.horizontal(|ui| {
@@ -1033,7 +1033,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
             vec2(ui.available_width(), CONTROLS),
             Layout::left_to_right(Align::Center),
             |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().item_spacing.x = 8.0;
                 for background in BACKGROUNDS {
                     swatch(app, ui, background);
                 }

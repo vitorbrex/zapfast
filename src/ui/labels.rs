@@ -101,7 +101,7 @@ pub fn chip_row(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     ui.add_space(2.0);
     let row = widgets::chip_scroll_row(ui, "label-chips", |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+            ui.spacing_mut().item_spacing = vec2(4.0, 8.0);
             label_chips(app, ui, palette);
             ui.add_space(4.0);
         });
@@ -235,7 +235,7 @@ pub fn manager(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         theme::regular(12.5),
         palette.dim,
     );
-    ui.add_space(14.0);
+    ui.add_space(16.0);
 
     let full = app.labels.len() >= crate::archive::LABEL_LIMIT;
     if full {
@@ -288,7 +288,7 @@ pub fn manager(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
 
     ui.add_space(8.0);
     ui.separator();
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     let wearing: Vec<(Label, usize)> = app
         .labels
         .iter()
@@ -490,7 +490,7 @@ fn next_color(hex: &str) -> String {
 fn swatches(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let locale = app.locale;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         for hex in PRESET_COLORS {
             let selected = app.label_color.eq_ignore_ascii_case(hex);
             let (rect, response) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());

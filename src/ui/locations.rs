@@ -48,7 +48,7 @@ pub fn send(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         None,
     );
     super::widgets::form_field_empty(ui, &field, empty);
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     // The spot is read again here and shown before it is sent: a pair read the
     // wrong way round is visible in this dialog, not in someone else's chat.
     let here = geo::spot(&app.location_draft);
