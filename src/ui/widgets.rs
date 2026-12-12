@@ -352,6 +352,25 @@ pub fn scaled_image(ui: &Ui, path: &Path, size: Vec2) -> egui::Image<'static> {
     egui::Image::new(uri)
 }
 
+/// The avatar scale. Every avatar takes one of these sides; a size off the
+/// scale needs a recorded decision.
+pub mod avatar_size {
+    /// A mention suggestion's row.
+    pub const XS: f32 = 24.0;
+    /// Our account, a group message's sender, a reaction's author.
+    pub const SM: f32 = 32.0;
+    /// A conversation's header, the rail's collapsed list.
+    pub const MD: f32 = 40.0;
+    /// A chat list row, a search result.
+    pub const LG: f32 = 48.0;
+    /// A profile on a settings page.
+    pub const XL: f32 = 64.0;
+    /// A profile on its own page.
+    pub const XXL: f32 = 96.0;
+    /// A large profile photo.
+    pub const XXXL: f32 = 200.0;
+}
+
 /// Round profile picture, or id-colored initials when no picture is available.
 pub fn avatar(
     ui: &mut Ui,
@@ -1319,18 +1338,19 @@ pub fn search_field(
         // The button's own size: a smaller box let it overflow downwards,
         // which put the cross below the field's middle.
         let clear_rect = Rect::from_center_size(
-            pos2(rect.right() - 17.0, rect.center().y),
-            Vec2::splat(15.0 + theme::ICON_BUTTON_PAD),
+            pos2(rect.right() - 20.0, rect.center().y),
+            Vec2::splat(theme::button::ICON_SM),
         );
         let mut clear = ui.new_child(
             UiBuilder::new()
                 .max_rect(clear_rect)
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
-        if theme::icon_button(
+        if theme::icon_button_sized(
             &mut clear,
             Icon::X,
-            15.0,
+            theme::button::ICON_SM,
+            theme::button::GLYPH_SM,
             palette.secondary,
             palette.text,
             crate::i18n::gettext(locale, "Clear").as_ref(),
@@ -1982,6 +2002,9 @@ pub fn paint_shadow_below(ui: &Ui, palette: &Palette, left: f32, right: f32, edg
 /// bottom is. A stroke centred on the edge would lose the half the content
 /// beside it paints over, and all but vanish at some display scales.
 pub fn paint_edge_beside(ui: &Ui, palette: &Palette, panel: Rect) {
+    if cards(palette) {
+        return;
+    }
     ui.painter().rect_filled(
         Rect::from_min_max(
             pos2(panel.right() - 1.0, panel.top()),
@@ -1989,6 +2012,51 @@ pub fn paint_edge_beside(ui: &Ui, palette: &Palette, panel: Rect) {
         ),
         0.0,
         palette.pane_edge(),
+    );
+}
+
+/// The gap around each card on the dark showcase, on the window's level.
+pub const CARD_GUTTER: i8 = 8;
+/// A card's corner: the search field's pill (radius 20) sits 12 in from
+/// the card's edge, so the card's corner follows it, a step wider.
+pub const CARD_RADIUS: u8 = 16;
+
+/// Whether the panes draw as cards on the window, as the dark showcase does:
+/// the list and the conversation stand apart by their own level, with no
+/// line between them.
+pub fn cards(palette: &Palette) -> bool {
+    palette.showcase_dark()
+}
+
+/// The frame of a pane drawn as a card: the window's level all around, the
+/// gutter on the sides `left` and `right` choose, and the top and bottom.
+pub fn card_frame(palette: &Palette, left: bool, right: bool) -> egui::Frame {
+    let side = |on: bool| if on { CARD_GUTTER } else { 0 };
+    egui::Frame::new()
+        .fill(palette.rail())
+        .inner_margin(egui::Margin {
+            left: side(left),
+            right: side(right),
+            top: CARD_GUTTER,
+            bottom: CARD_GUTTER,
+        })
+}
+
+/// Fills a card's body under its content.
+pub fn paint_card(ui: &Ui, fill: Color32) -> Rect {
+    let rect = ui.max_rect();
+    ui.painter().rect_filled(rect, CARD_RADIUS, fill);
+    rect
+}
+
+/// Rounds a card's corners over whatever its content drew there, a list
+/// row or a wallpaper, with the window's own colour.
+pub fn paint_card_corners(ui: &Ui, palette: &Palette, rect: Rect) {
+    ui.painter().rect_stroke(
+        rect,
+        CARD_RADIUS,
+        egui::Stroke::new(f32::from(CARD_RADIUS), palette.rail()),
+        egui::StrokeKind::Outside,
     );
 }
 
@@ -2379,7 +2447,7 @@ fn dotted_chip(
 /// The open filter chip's fill: WhatsApp's de-emphasised accent.
 fn chip_selected(palette: &Palette) -> Color32 {
     if palette.dark {
-        Color32::from_rgb(0x24, 0x26, 0x26)
+        palette.surface_active
     } else {
         Color32::from_rgb(0xf1, 0xee, 0xeb)
     }
@@ -3882,13 +3950,14 @@ pub fn secondary_pill(
     response
 }
 
-/// The reference's round confirm button: a 46 px disc in the text colour
+/// The reference's round confirm button: a 48 px disc in the text colour
 /// with a check in the panel's, no shadow.
 pub fn confirm_button(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
-    theme::circle_button(
+    theme::circle_button_sized(
         ui,
         Icon::Check,
-        46.0,
+        theme::button::CIRCLE_LG,
+        theme::button::GLYPH_LG,
         palette.text,
         palette.text.lerp_to_gamma(palette.panel, 0.15),
         palette.panel,

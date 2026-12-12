@@ -105,6 +105,7 @@ pub(super) fn docked(
 ) -> Docking {
     let region = ui.available_rect_before_wrap();
     let palette = app.palette;
+    let cards = widgets::cards(&palette);
     let max = (region.width() - conversation_min).clamp(min, MAX_WIDTH);
     let wanted = wanted.clamp(min, max);
     let id = egui::Id::unique(id);
@@ -117,14 +118,27 @@ pub(super) fn docked(
         .default_size(wanted)
         .size_range(min..=max)
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
-        .show(ui, |ui| contents(app, ui));
+        .frame(if cards {
+            widgets::card_frame(&palette, false, true)
+        } else {
+            Frame::new().fill(palette.panel).inner_margin(Margin::ZERO)
+        })
+        .show(ui, |ui| {
+            // Dark: a card of its own beside the conversation's, at its level.
+            let card = cards.then(|| widgets::paint_card(ui, palette.panel));
+            contents(app, ui);
+            if let Some(card) = card {
+                widgets::paint_card_corners(ui, &palette, card);
+            }
+        });
     let rect = response.response.rect;
-    ui.painter().vline(
-        rect.left(),
-        rect.y_range(),
-        Stroke::new(1.0, palette.outline),
-    );
+    if !cards {
+        ui.painter().vline(
+            rect.left(),
+            rect.y_range(),
+            Stroke::new(1.0, palette.outline),
+        );
+    }
     Docking::Docked {
         width: rect.width(),
         wanted,

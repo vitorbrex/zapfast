@@ -14,16 +14,21 @@ use super::widgets;
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     search_keyboard(app, ui);
     let palette = app.palette;
+    let cards = widgets::cards(&palette);
+    let frame = if cards {
+        widgets::card_frame(&palette, false, true)
+    } else {
+        Frame::new()
+            .fill(palette.sidebar())
+            .inner_margin(Margin::ZERO)
+    };
     let panel = egui::Panel::left("chats")
         .resizable(false)
         .exact_size(list_width(ui.ctx()))
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.sidebar())
-                .inner_margin(Margin::ZERO),
-        );
+        .frame(frame);
     let response = panel.show(ui, |ui| {
+        let card = cards.then(|| widgets::paint_card(ui, palette.sidebar()));
         // With no search under it, the Updates header meets its rows.
         if app.page == Page::Updates {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -33,6 +38,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         } else {
             header(app, ui);
             body(app, ui);
+        }
+        if let Some(card) = card {
+            widgets::paint_card_corners(ui, &palette, card);
         }
     });
     // Separate the panel from the conversation, as the header's line does.
@@ -193,10 +201,11 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                     if app.page == Page::Calls && app.new_call {
                         new_call_header(app, ui, 20.0, buttons_width);
                     } else if app.page != Page::Calls && app.show_all_unread {
-                        if theme::icon_button(
+                        if theme::icon_button_sized(
                             ui,
                             Icon::ArrowLeft,
-                            18.0,
+                            theme::button::ICON_MD,
+                            theme::button::GLYPH_LG,
                             palette.secondary,
                             palette.text,
                             "Back to chats",
@@ -214,10 +223,11 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                             buttons_width,
                         );
                     } else if app.page != Page::Calls && app.show_starred {
-                        if theme::icon_button(
+                        if theme::icon_button_sized(
                             ui,
                             Icon::ArrowLeft,
-                            18.0,
+                            theme::button::ICON_MD,
+                            theme::button::GLYPH_LG,
                             palette.secondary,
                             palette.text,
                             &crate::i18n::gettext(app.locale, "Back to chats"),
@@ -235,10 +245,11 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                             buttons_width,
                         );
                     } else if app.page == Page::Chats && (app.show_archived || app.locked_folder) {
-                        if theme::icon_button(
+                        if theme::icon_button_sized(
                             ui,
                             Icon::ArrowLeft,
-                            18.0,
+                            theme::button::ICON_MD,
+                            theme::button::GLYPH_LG,
                             palette.secondary,
                             palette.text,
                             &crate::i18n::gettext(app.locale, "Back to chats"),
@@ -316,10 +327,11 @@ fn tab_title(app: &App, page: &Page) -> std::borrow::Cow<'static, str> {
 /// call" in place of the avatar and the tab's title.
 fn new_call_header(app: &mut App, ui: &mut egui::Ui, title: f32, buttons: f32) {
     let palette = app.palette;
-    if theme::icon_button(
+    if theme::icon_button_sized(
         ui,
         Icon::ArrowLeft,
-        18.0,
+        theme::button::ICON_MD,
+        theme::button::GLYPH_LG,
         palette.secondary,
         palette.text,
         crate::i18n::gettext(app.locale, "Back to the calls").as_ref(),
@@ -421,9 +433,6 @@ enum HeaderButton {
     HideList,
 }
 
-/// The size of the header buttons' icons.
-const HEADER_ICON: f32 = 20.0;
-
 /// What the list header's first row needs beside the caption buttons
 /// ZapFast draws: the title and its buttons.
 const LIST_HEADER_MIN_CONTENT: f32 = 230.0;
@@ -480,20 +489,22 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 };
                 let response = if palette.showcase() {
                     // The reference: a 40 px disc in the text colour.
-                    theme::circle_button(
+                    theme::circle_button_sized(
                         ui,
                         Icon::Plus,
-                        40.0,
+                        theme::button::CIRCLE_MD,
+                        theme::button::GLYPH_LG,
                         palette.text,
                         palette.text.lerp_to_gamma(palette.panel, 0.15),
                         palette.panel,
                         tooltip.as_ref(),
                     )
                 } else {
-                    theme::icon_button(
+                    theme::icon_button_sized(
                         ui,
                         Icon::SquarePen,
-                        HEADER_ICON,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         palette.secondary,
                         palette.text,
                         tooltip.as_ref(),
@@ -504,10 +515,11 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 }
             }
             HeaderButton::NewCall => {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::PhonePlus,
-                    HEADER_ICON,
+                    theme::button::ICON_MD,
+                    theme::button::GLYPH_LG,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "New call").as_ref(),
@@ -519,10 +531,11 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 }
             }
             HeaderButton::NewStatus => {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::SquarePen,
-                    HEADER_ICON,
+                    theme::button::ICON_MD,
+                    theme::button::GLYPH_LG,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "New status").as_ref(),
@@ -534,10 +547,11 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 }
             }
             HeaderButton::RefreshCommunities => {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::Refresh,
-                    HEADER_ICON,
+                    theme::button::ICON_MD,
+                    theme::button::GLYPH_LG,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "Refresh communities").as_ref(),
@@ -558,20 +572,22 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                     // The reference folds the list's other commands, hiding
                     // it among them, into a menu behind a vertical ellipsis.
                     let more = crate::i18n::gettext(app.locale, "Menu");
-                    let response = theme::icon_button(
+                    let response = theme::icon_button_sized(
                         ui,
                         Icon::EllipsisVertical,
-                        HEADER_ICON,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         palette.secondary,
                         palette.text,
                         more.as_ref(),
                     )
                     .tab_stop(Stop::Sidebar);
                     list_menu(app, &response, tooltip.as_ref());
-                } else if theme::icon_button(
+                } else if theme::icon_button_sized(
                     ui,
                     Icon::PanelLeft,
-                    HEADER_ICON,
+                    theme::button::ICON_MD,
+                    theme::button::GLYPH_LG,
                     palette.secondary,
                     palette.text,
                     tooltip.as_ref(),
@@ -637,7 +653,7 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
 fn header_buttons_width(ui: &egui::Ui, buttons: &[HeaderButton]) -> f32 {
     row_width(
         buttons.len(),
-        HEADER_ICON + theme::ICON_BUTTON_PAD,
+        theme::button::ICON_MD,
         ui.spacing().item_spacing.x,
     )
 }
@@ -749,10 +765,11 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                 if app.page == Page::Calls && app.new_call {
                     new_call_header(app, ui, 16.0, header_buttons_width(ui, &buttons));
                 } else if app.page != Page::Calls && app.show_all_unread {
-                    if theme::icon_button(
+                    if theme::icon_button_sized(
                         ui,
                         Icon::ArrowLeft,
-                        18.0,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         palette.secondary,
                         palette.text,
                         "Back to chats",
@@ -770,10 +787,11 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                         header_buttons_width(ui, &buttons),
                     );
                 } else if app.page != Page::Calls && app.show_starred {
-                    if theme::icon_button(
+                    if theme::icon_button_sized(
                         ui,
                         Icon::ArrowLeft,
-                        18.0,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         palette.secondary,
                         palette.text,
                         &crate::i18n::gettext(app.locale, "Back to chats"),
@@ -791,10 +809,11 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                         header_buttons_width(ui, &buttons),
                     );
                 } else if app.page == Page::Chats && (app.show_archived || app.locked_folder) {
-                    if theme::icon_button(
+                    if theme::icon_button_sized(
                         ui,
                         Icon::ArrowLeft,
-                        18.0,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         palette.secondary,
                         palette.text,
                         &crate::i18n::gettext(app.locale, "Back to chats"),
@@ -1774,8 +1793,10 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
         if response.hovered() {
             widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
         }
-        let avatar_rect =
-            Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
+        let avatar_rect = Rect::from_center_size(
+            pos2(rect.left() + 38.0, rect.center().y),
+            Vec2::splat(widgets::avatar_size::LG),
+        );
         let picture = app.avatar(&hit.chat);
         widgets::paint_avatar(
             ui,
@@ -1893,8 +1914,10 @@ pub(super) fn action_row(app: &App, ui: &mut egui::Ui, icon: Icon, label: &str) 
         if response.hovered() || response.has_focus() {
             widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
         }
-        let circle =
-            Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
+        let circle = Rect::from_center_size(
+            pos2(rect.left() + 38.0, rect.center().y),
+            Vec2::splat(widgets::avatar_size::LG),
+        );
         ui.painter()
             .circle_filled(circle.center(), circle.width() / 2.0, palette.accent);
         theme::paint_icon(ui, icon, circle, 22.0, palette.on_accent);
@@ -1959,8 +1982,10 @@ fn person_row(
         } else if response.hovered() {
             widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
         }
-        let avatar_rect =
-            Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
+        let avatar_rect = Rect::from_center_size(
+            pos2(rect.left() + 38.0, rect.center().y),
+            Vec2::splat(widgets::avatar_size::LG),
+        );
         let picture = app.avatar(id);
         widgets::paint_avatar(ui, &palette, avatar_rect, name, id, picture.as_deref());
         let left = rect.left() + 76.0;
@@ -2403,7 +2428,7 @@ const MENU_MIN_WIDTH: f32 = 190.0;
 /// avatars and lines sit where the chats' do.
 pub(crate) mod row_layout {
     /// The avatar's side, and its centre's distance from the row's left.
-    pub const AVATAR: f32 = 48.0;
+    pub const AVATAR: f32 = super::widgets::avatar_size::LG;
     pub const AVATAR_CENTER: f32 = 47.0;
     /// Where the name and the line under it start.
     pub const TEXT_LEFT: f32 = 86.0;
@@ -2470,10 +2495,11 @@ fn full_preview_tooltip(
         });
 }
 
-/// Height of one avatar cell in the collapsed list.
-const COMPACT_CELL: f32 = 52.0;
+/// Height of one avatar cell in the collapsed list: the avatar with 8
+/// above and below, room for its unread badge.
+const COMPACT_CELL: f32 = 56.0;
 /// Avatar size inside a collapsed cell.
-const COMPACT_AVATAR: f32 = 36.0;
+const COMPACT_AVATAR: f32 = widgets::avatar_size::MD;
 /// Height of the fade over the rail's avatars where they scroll on.
 const COMPACT_FADE: f32 = 16.0;
 

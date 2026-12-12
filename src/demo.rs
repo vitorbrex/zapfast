@@ -3589,6 +3589,26 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "clear-chat" => {
                 app.dialog = app.open_chat.clone().map(Dialog::ConfirmClearChat);
             }
+            // The open chat as a number the address book does not hold: the
+            // person is known only by the name on their profile.
+            "clear-chat-number" => {
+                if let Some(id) = app.open_chat.clone() {
+                    if let Some(chat) = app.chats.iter_mut().find(|chat| chat.id == id) {
+                        chat.name.clear();
+                    }
+                    app.contacts.insert(
+                        id.clone(),
+                        Contact {
+                            id: id.clone(),
+                            full_name: None,
+                            first_name: None,
+                            push_name: Some("Ada".to_owned()),
+                            saved: false,
+                        },
+                    );
+                    app.dialog = Some(Dialog::ConfirmClearChat(id));
+                }
+            }
             "select" => {
                 if let Some(chat) = app.open_chat.clone() {
                     let ids: Vec<String> = app
@@ -10665,6 +10685,7 @@ mod tests {
             "toasts",
             "delete-chat",
             "clear-chat",
+            "clear-chat-number",
             "invite",
             "unread-divider",
             "quotes",
@@ -26193,7 +26214,8 @@ mod tests {
             "plus centre is {left} from the left, send's {right} from the right"
         );
         let apart = emoji.center().x - plus.center().x;
-        assert!(apart <= 32.0, "plus and emoji are {apart} apart");
+        // Their 40-point targets meet edge to edge, neither overlapping.
+        assert!(apart <= 40.5, "plus and emoji are {apart} apart");
     }
 
     /// The recorder runs discard, time, waveform and send from left to right,
@@ -29797,7 +29819,7 @@ mod rail_tests {
                         egui::Event::PointerMoved(pointer),
                         egui::Event::MouseWheel {
                             unit: egui::MouseWheelUnit::Point,
-                            delta: egui::vec2(0.0, -600.0),
+                            delta: egui::vec2(0.0, -2000.0),
                             modifiers: egui::Modifiers::NONE,
                             phase: egui::TouchPhase::Move,
                             source: egui::MouseWheelSource::Unknown,

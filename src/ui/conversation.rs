@@ -24,7 +24,7 @@ use super::focus::{self, Stop, TabStop};
 use super::widgets;
 
 /// Group-message avatar size.
-const SENDER_AVATAR: f32 = 28.0;
+const SENDER_AVATAR: f32 = widgets::avatar_size::SM;
 const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
 /// Extra space above the first message of a run from one side. With the
 /// list's 3 points between rows, runs stand 8 points apart and a run's
@@ -550,21 +550,22 @@ const NAME_GLASS_SINGLE: f32 = 7.0;
 /// avatar, so the two lines sit a little closer around its middle.
 const NAME_GLASS_LINES: f32 = 32.0;
 /// How wide the round glass under each of a vibrant header's buttons is.
-const BUTTON_GLASS: f32 = 36.0;
+const BUTTON_GLASS: f32 = theme::button::ICON_MD;
 /// How wide `buttons` of the chat header are together.
 fn controls_width(buttons: f32, vibrant: bool) -> f32 {
+    const SIDE: f32 = theme::button::ICON_MD;
     if vibrant {
-        buttons * 36.0 + (buttons - 0.5) * BUTTON_GAP + (BUTTON_GLASS - 30.0)
+        buttons * (SIDE + 8.0) + (buttons - 0.5) * BUTTON_GAP + (BUTTON_GLASS - SIDE)
     } else {
         // Each button and the spacing beside it.
-        buttons * 44.0
+        buttons * (SIDE + 14.0)
     }
 }
 
 /// Whether a header `width` wide holds the avatar, a readable name and
 /// `buttons` and `extra` more on their right.
 fn header_fits(width: f32, buttons: f32, extra: f32, vibrant: bool) -> bool {
-    const AVATAR: f32 = 40.0 + 14.0;
+    const AVATAR: f32 = widgets::avatar_size::MD + 14.0;
     const NAME: f32 = 140.0;
     width >= AVATAR + NAME + controls_width(buttons, vibrant) + extra
 }
@@ -719,7 +720,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                     &palette,
                                     &title,
                                     &chat.id,
-                                    40.0,
+                                    widgets::avatar_size::MD,
                                     picture.as_deref(),
                                 );
                                 avatar = avatar_response.rect;
@@ -929,7 +930,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         ui.add_space(BUTTON_GAP / 2.0);
                     }
                     let more_glass = ui.painter().add(egui::Shape::Noop);
-                    let more = theme::icon_button(
+                    let more = theme::icon_button_sized(
                         ui,
                         // A plain header opens its menu from a chevron.
                         if palette.vibrant() {
@@ -937,7 +938,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         } else {
                             Icon::ChevronDown
                         },
-                        18.0,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         header_icon,
                         palette.text,
                         &crate::i18n::gettext(app.locale, "More"),
@@ -1135,10 +1137,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         ui.add_space(BUTTON_GAP);
                                     }
                                     let call_glass = ui.painter().add(egui::Shape::Noop);
-                                    let call_button = theme::icon_button(
+                                    let call_button = theme::icon_button_sized(
                                         ui,
                                         call_icon,
-                                        18.0,
+                                        theme::button::ICON_MD,
+                                        theme::button::GLYPH_LG,
                                         call_fill,
                                         palette.text,
                                         &call_tooltip,
@@ -1158,10 +1161,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                             ui.add_space(BUTTON_GAP);
                                         }
                                         let video_glass = ui.painter().add(egui::Shape::Noop);
-                                        let video = theme::icon_button(
+                                        let video = theme::icon_button_sized(
                                             ui,
                                             Icon::Video,
-                                            18.0,
+                                            theme::button::ICON_MD,
+                                            theme::button::GLYPH_LG,
                                             header_icon,
                                             palette.text,
                                             &tip,
@@ -1190,10 +1194,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         ui.add_space(BUTTON_GAP);
                                     }
                                     let search_glass = ui.painter().add(egui::Shape::Noop);
-                                    let search = theme::icon_button(
+                                    let search = theme::icon_button_sized(
                                         ui,
                                         Icon::Search,
-                                        18.0,
+                                        theme::button::ICON_MD,
+                                        theme::button::GLYPH_LG,
                                         if searching {
                                             palette.accent
                                         } else {
@@ -1222,10 +1227,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         let comm_tip =
                                             crate::i18n::gettext(app.locale, "Community: {name}")
                                                 .replace("{name}", &comm.name);
-                                        let comm_btn = theme::icon_button(
+                                        let comm_btn = theme::icon_button_sized(
                                             ui,
                                             Icon::Users,
-                                            18.0,
+                                            theme::button::ICON_MD,
+                                            theme::button::GLYPH_LG,
                                             header_icon,
                                             palette.text,
                                             &comm_tip,
@@ -1263,10 +1269,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         } else {
                             crate::i18n::gettext(app.locale, "Back to chats").into_owned()
                         };
-                        let back = theme::icon_button(
+                        let back = theme::icon_button_sized(
                             ui,
                             Icon::ArrowLeft,
-                            18.0,
+                            theme::button::ICON_MD,
+                            theme::button::GLYPH_LG,
                             header_icon,
                             palette.text,
                             &back_label,
@@ -1820,8 +1827,11 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                         .rect_filled(rect, SUGGESTION_ROW_RADIUS, palette.surface_hover);
                 }
                 let avatar = Rect::from_center_size(
-                    pos2(rect.left() + 19.0, rect.center().y),
-                    Vec2::splat(28.0),
+                    pos2(
+                        rect.left() + 6.0 + widgets::avatar_size::XS / 2.0,
+                        rect.center().y,
+                    ),
+                    Vec2::splat(widgets::avatar_size::XS),
                 );
                 let everyone = id == crate::mentions::ALL_ID;
                 if everyone {
@@ -1875,7 +1885,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 );
                 name.paint(
                     ui,
-                    pos2(rect.left() + 40.0, rect.center().y - name.size().y / 2.0),
+                    pos2(rect.left() + 38.0, rect.center().y - name.size().y / 2.0),
                     palette.text,
                 );
                 detail.paint(
@@ -2065,8 +2075,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                     );
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if theme::icon_button(
-                                        ui, Icon::X, 16.0, palette.secondary, palette.text,
+                                    if theme::icon_button_sized(
+                                        ui, Icon::X, theme::button::ICON_SM, theme::button::GLYPH_SM, palette.secondary, palette.text,
                                         crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
                                     ).clicked() {
                                         app.actions.push(Action::CancelReply);
@@ -2133,7 +2143,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             let mut send_click = review_send.unwrap_or(false);
             let line_height = ui
                 .painter()
-                .layout_no_wrap("x".to_owned(), theme::regular(BODY_SIZE), palette.text)
+                .layout_no_wrap("x".to_owned(), theme::regular(COMPOSER_TEXT_SIZE), palette.text)
                 .size()
                 .y;
             // Every control sits in a band as tall as a one-line field at the
@@ -2143,7 +2153,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             // the text line with padding, the send button as tall as that.
             let line = (line_height + COMPOSER_PADDING)
                 .round()
-                .max(COMPOSER_CONTROL);
+                .max(COMPOSER_LINE);
             let button_width = if review_send.is_some() { 0.0 } else { line };
             let view_once = app.editing.is_none()
                 && (app.pending_supports_view_once() || app.pending_view_once);
@@ -2153,7 +2163,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             // fraction above the galley's rounded line. Measured in those rows,
             // the scroll area shows its bar only past six lines.
             let min_text_height =
-                ui.fonts_mut(|fonts| fonts.row_height(&theme::regular(BODY_SIZE))).max(line_height);
+                ui.fonts_mut(|fonts| fonts.row_height(&theme::regular(COMPOSER_TEXT_SIZE))).max(line_height);
             // Measure this frame's draft at the text column's width, so the
             // field and the panel holding it grow on the keystroke that wraps
             // a line rather than a frame later, which made them jump.
@@ -2163,7 +2173,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 .data(|data| data.get_temp::<f32>(wrap_id))
                 .map(|wrap| {
                     let format =
-                        egui::TextFormat::simple(theme::regular(BODY_SIZE), palette.text);
+                        egui::TextFormat::simple(theme::regular(COMPOSER_TEXT_SIZE), palette.text);
                     crate::bidi::layout_editor(ui, &app.composer, &format, wrap, true)
                         .0
                         .size()
@@ -2185,8 +2195,12 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 |ui| {
                 // The plus sits in the field's rounded left end, centred as
                 // the send button is in the right one.
-                ui.add_space((line / 2.0 - PLUS_EDGE / 2.0).max(0.0));
+                ui.add_space((line / 2.0 + f32::from(COMPOSER_INSET) - PLUS_EDGE / 2.0).max(0.0));
                 if app.editing.is_none() {
+                    // A 40-point target round each 24-point icon.
+                    let padding = ui.spacing().button_padding;
+                    ui.spacing_mut().button_padding =
+                        Vec2::splat((COMPOSER_CONTROL - COMPOSER_ICON) / 2.0);
                     let composer_icon = if palette.showcase_dark() {
                         palette.deemphasized()
                     } else {
@@ -2195,7 +2209,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     let tools = last_line(ui, line, |ui| theme::icon_button(
                         ui,
                         Icon::Plus,
-                        22.0,
+                        COMPOSER_ICON,
                         if app.composer_tools_open {
                             palette.accent
                         } else {
@@ -2211,7 +2225,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     let smile = last_line(ui, line, |ui| theme::icon_button(
                         ui,
                         Icon::Smile,
-                        22.0,
+                        COMPOSER_ICON,
                         if app.picker.is_some() {
                             palette.accent
                         } else {
@@ -2230,6 +2244,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     // The text follows the pair as closely as the emoji
                     // follows the plus (the field's own left margin included).
                     ui.add_space(COMPOSER_TEXT_GAP - ui.spacing().item_spacing.x - 8.0);
+                    ui.spacing_mut().button_padding = padding;
                 }
                 // The send button closes the row, flush with the field's end.
                 let field_width =
@@ -2263,12 +2278,14 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         // lines cut off the Arabic fallback, which is enlarged
                         // to read as large as Latin text and draws beyond its
                         // line, so it reaches into the padding around the text
-                        // and the editor's margin keeps the lines in place.
+                        // and the editor's margin keeps the lines in place. The
+                        // margin is capped: the taller field's padding would
+                        // otherwise show a seventh line past the six.
                         let margin = Margin {
                             left: 0,
                             right: 0,
-                            top: whole_points(top),
-                            bottom: whole_points(bottom),
+                            top: whole_points(top.min(COMPOSER_OVERHANG)),
+                            bottom: whole_points(bottom.min(COMPOSER_OVERHANG)),
                         };
                         let overhang = f32::from(margin.top) + f32::from(margin.bottom);
                         ui.add_space(top - f32::from(margin.top));
@@ -2289,7 +2306,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                 // paint their color bitmaps over the transparent glyphs.
                                 let mut clusters: Vec<(usize, usize, String)> = Vec::new();
                                 let format = egui::TextFormat::simple(
-                                    theme::regular(BODY_SIZE),
+                                    theme::regular(COMPOSER_TEXT_SIZE),
                                     palette.text,
                                 );
                                 let composer_rtl = crate::bidi::base_rtl(&app.composer);
@@ -2323,9 +2340,9 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                                 .into_owned()
                                         })
                                         .color(palette.dim)
-                                        .font(theme::regular(BODY_SIZE)),
+                                        .font(theme::regular(COMPOSER_TEXT_SIZE)),
                                     )
-                                    .font(theme::regular(BODY_SIZE))
+                                    .font(theme::regular(COMPOSER_TEXT_SIZE))
                                     .text_color(palette.text)
                                     .desired_rows(1)
                                     .desired_width(f32::INFINITY)
@@ -2575,7 +2592,9 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 let (fill, hover, icon) = if ready {
                     (palette.accent, palette.accent_hover, palette.on_accent)
                 } else {
-                    (palette.surface, palette.surface_hover, palette.dim)
+                    // At rest the record button is a bare icon like the plus
+                    // and the emoji; its circle shows only under the pointer.
+                    (egui::Color32::TRANSPARENT, palette.surface_hover, palette.dim)
                 };
                 if review_send.is_none() {
                 last_line(ui, line, |ui| if !ready && app.editing.is_none() {
@@ -2619,10 +2638,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             },
                     );
                 });
-            // WhatsApp Web draws no ring around its always-focused composer.
-            if !palette.showcase_dark() {
-                theme::focus_outline(ui, id, pill.response.rect, f32::from(COMPOSER_RADIUS));
-            }
+            // WhatsApp Web draws no ring around its always-focused composer,
+            // in either theme: the caret shows where typing goes.
             ui.ctx()
                 .data_mut(|data| data.insert_temp(composer_pill_id(), pill.response.rect));
             if (send_key || send_click)
@@ -2649,52 +2666,6 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 // that message again.
                 app.actions.push(Action::SendRecording);
                 app.focus_composer = true;
-            }
-            if app.settings.show_shortcut_hints && review_send.is_none() {
-                let hint_text = if enter_sends {
-                    crate::i18n::gettext(app.locale, "Enter sends · Shift+Enter for a new line · *bold* _italic_ ~strike~ · Ctrl+V pastes a picture")
-                } else {
-                    crate::i18n::gettext(app.locale, "Ctrl+Enter sends · *bold* _italic_ ~strike~ · Ctrl+V pastes a picture")
-                };
-                let hint = super::keys::label(hint_text.as_ref());
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    if theme::icon_button(
-                        ui,
-                        Icon::X,
-                        13.0,
-                        palette.dim,
-                        palette.secondary,
-                        crate::i18n::gettext(app.locale, "Hide shortcut hints (bring them back from Keyboard shortcuts)").as_ref(),
-                    )
-                    .clicked()
-                    {
-                        app.actions.push(Action::SetShortcutHints(false));
-                    }
-                    // Open the shortcut list without consuming typed `?`.
-                    // The keyboard button is placed first so a narrow
-                    // conversation cuts the hint with "…" 8 px before it
-                    // instead of drawing the hint under it.
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if theme::icon_button(
-                            ui,
-                            Icon::Keyboard,
-                            13.0,
-                            palette.dim,
-                            palette.secondary,
-                            &crate::i18n::gettext(app.locale, "All shortcuts ({})")
-                                .replace("{}", &super::keys::label("Ctrl+/")),
-                        )
-                        .clicked()
-                        {
-                            app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
-                        }
-                        ui.add_space(8.0);
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            theme::text(ui, &hint, theme::regular(11.0), palette.dim);
-                        });
-                    });
-                });
             }
         });
     // A bottom panel is placed from last frame's height. When the composer
@@ -2723,20 +2694,30 @@ const COMPOSER_RADIUS: u8 = 24;
 const COMPOSER_PADDING: f32 = 14.0;
 /// Height of the plus and emoji buttons: a row is never shorter, or they
 /// would stretch it and pull the text off its centre.
-const COMPOSER_CONTROL: f32 = 36.0;
+const COMPOSER_CONTROL: f32 = 40.0;
+/// The one-line row's least height: with the field's inset, a 56-point
+/// field, roomy enough to aim at and read (the human, 2026-12-12).
+const COMPOSER_LINE: f32 = 52.0;
+/// The most of the field's padding the scrolling text may draw into, room for
+/// the enlarged Arabic fallback's ink above and below its line.
+const COMPOSER_OVERHANG: f32 = 12.0;
+/// The draft's text size, a step above the messages' for comfort.
+const COMPOSER_TEXT_SIZE: f32 = 15.0;
+/// The plus and emoji icons; their buttons pad them to `COMPOSER_CONTROL`.
+const COMPOSER_ICON: f32 = 24.0;
 /// Space between the composer's rounded field and the buttons at its ends.
 const COMPOSER_INSET: i8 = 2;
 /// Space between the plus and emoji buttons' hit areas. Each area pads its
-/// 22-point icon by six points a side, so this leaves eight between the
-/// icons, a pair.
-const COMPOSER_PAIR_GAP: f32 = -4.0;
+/// 24-point icon by eight points a side, so the 40-point targets meet edge to
+/// edge and sixteen points part the icons.
+const COMPOSER_PAIR_GAP: f32 = 0.0;
 /// From the emoji button's edge to the text. The plus's glyph leaves more of
 /// its box empty than the round emoji's, so this is wider than the pair's
 /// gap: at it, the text starts as far from the emoji's ink as the emoji
 /// starts from the plus's.
 pub(crate) const COMPOSER_TEXT_GAP: f32 = 6.0;
-/// Width of the plus button: its 22-point icon and `icon_button`'s padding.
-const PLUS_EDGE: f32 = 34.0;
+/// Width of the plus button: its icon padded to a 40-point target.
+const PLUS_EDGE: f32 = COMPOSER_CONTROL;
 
 /// The message field.
 pub(crate) fn composer_id() -> egui::Id {
@@ -2961,10 +2942,11 @@ fn unsent_voice_strip(app: &mut App, ui: &mut egui::Ui, samples: usize) {
             theme::icon(ui, Icon::Mic, 16.0, palette.danger);
             theme::text(ui, &label, theme::semibold(12.5), palette.danger);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = theme::icon_button(
+                let button = theme::icon_button_sized(
                     ui,
                     Icon::X,
-                    16.0,
+                    theme::button::ICON_SM,
+                    theme::button::GLYPH_SM,
                     palette.secondary,
                     palette.text,
                     discard.as_ref(),
@@ -3012,10 +2994,11 @@ fn upload_strips(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             ui.horizontal(|ui| {
                 theme::progress(ui, 16.0, fraction, palette.accent);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let button = theme::icon_button(
+                    let button = theme::icon_button_sized(
                         ui,
                         Icon::X,
-                        16.0,
+                        theme::button::ICON_SM,
+                        theme::button::GLYPH_SM,
                         palette.secondary,
                         palette.text,
                         &cancel,
@@ -3069,10 +3052,11 @@ fn edit_strip(app: &mut App, ui: &mut egui::Ui) {
                 palette.accent,
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::X,
-                    16.0,
+                    theme::button::ICON_SM,
+                    theme::button::GLYPH_SM,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "Stop editing (Esc)").as_ref(),
@@ -3112,10 +3096,11 @@ fn reply_strip(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
                 widgets::rich_text(ui, &summary, theme::regular(12.5), palette.secondary);
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::X,
-                    16.0,
+                    theme::button::ICON_SM,
+                    theme::button::GLYPH_SM,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
@@ -3185,10 +3170,11 @@ fn link_preview_strip(app: &mut App, ui: &mut egui::Ui) {
                             .max_rect(room)
                             .layout(Layout::right_to_left(Align::Center)),
                         |ui| {
-                            let button = theme::icon_button(
+                            let button = theme::icon_button_sized(
                                 ui,
                                 Icon::X,
-                                16.0,
+                                theme::button::ICON_SM,
+                                theme::button::GLYPH_SM,
                                 palette.secondary,
                                 palette.text,
                                 remove.as_ref(),
@@ -5213,10 +5199,11 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
             }
             .as_shape(button, CornerRadius::same(20)),
         );
-        if theme::circle_button(
+        if theme::circle_button_sized(
             &mut child,
             Icon::ArrowDown,
-            40.0,
+            theme::button::CIRCLE_MD,
+            theme::button::GLYPH_LG,
             palette.overlay,
             palette.surface_hover,
             palette.text,
@@ -8002,7 +7989,7 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
                                     &palette,
                                     &who,
                                     id,
-                                    28.0,
+                                    widgets::avatar_size::SM,
                                     view.avatars.get(id).and_then(|path| path.as_deref()),
                                 );
                                 if reaction.from_me {
@@ -13075,12 +13062,14 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
     // height while recording.
     let line_height = ui
         .painter()
-        .layout_no_wrap("x".to_owned(), theme::regular(BODY_SIZE), palette.text)
+        .layout_no_wrap(
+            "x".to_owned(),
+            theme::regular(COMPOSER_TEXT_SIZE),
+            palette.text,
+        )
         .size()
         .y;
-    let row_height = (line_height + COMPOSER_PADDING)
-        .round()
-        .max(COMPOSER_CONTROL);
+    let row_height = (line_height + COMPOSER_PADDING).round().max(COMPOSER_LINE);
     let button = row_height;
     // As in WhatsApp: discard at the start, the light and the time, the
     // waveform across the rest, and send at the end.
@@ -13190,10 +13179,11 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
     let palette = app.palette;
     let locale = app.locale;
     ui.horizontal(|ui| {
-        if theme::icon_button(
+        if theme::icon_button_sized(
             ui,
             Icon::X,
-            18.0,
+            theme::button::ICON_MD,
+            theme::button::GLYPH_LG,
             palette.secondary,
             palette.text,
             &crate::i18n::gettext(locale, "Cancel selection"),
@@ -13346,7 +13336,7 @@ mod tests {
         assert!(!super::header_fits(460.0, 4.0, 120.0, true));
     }
 
-    /// The plain header beside an info panel: four buttons take about 164
+    /// The plain header beside an info panel: four buttons take about 200
     /// points there, and counting less slid the name under Search.
     #[test]
     fn a_plain_header_folds_its_buttons_beside_the_info_panel() {

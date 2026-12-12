@@ -78,35 +78,42 @@ pub enum BubbleStyle {
 }
 
 impl Palette {
-    /// The showcase's dark theme: the neutral dark palette of WhatsApp's
-    /// own design tokens, measured, with their see-through states laid
-    /// over the list's colour so every field stays opaque.
+    /// The showcase's dark theme, in four levels of elevation: the window
+    /// behind everything, the cards on it (the list, the panes), the fields
+    /// and rows inside a card, and the menus and dialogs above all of them.
+    /// Each level is a step lighter, so depth reads without lines or
+    /// shadows (`decisoes/2026-12-12-paleta-escura-por-elevacao.md`).
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x16, 0x17, 0x17),
-            panel: Color32::from_rgb(0x16, 0x17, 0x17),
-            // White at 10% over the list.
-            surface: Color32::from_rgb(0x2e, 0x2f, 0x2f),
-            surface_hover: Color32::from_rgb(0x2e, 0x2f, 0x2f),
-            surface_active: Color32::from_rgb(0x42, 0x44, 0x45),
-            outline: Color32::from_rgb(0x2e, 0x2f, 0x2f),
-            text: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-            // White at 60% over the list.
-            secondary: Color32::from_rgb(0xa2, 0xa2, 0xa2),
-            dim: Color32::from_rgb(0xa2, 0xa2, 0xa2),
+            // Level 0: the window, around and between the cards.
+            window: Color32::from_rgb(0x12, 0x13, 0x14),
+            // Level 1: a card.
+            panel: Color32::from_rgb(0x1b, 0x1c, 0x1e),
+            // Level 2: a field, a chip or a row inside a card.
+            surface: Color32::from_rgb(0x26, 0x27, 0x2a),
+            surface_hover: Color32::from_rgb(0x23, 0x24, 0x27),
+            surface_active: Color32::from_rgb(0x2e, 0x2f, 0x33),
+            outline: Color32::from_rgb(0x2e, 0x2f, 0x33),
+            text: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+            // 8.5:1 on a card, 6.6:1 on a selected row.
+            secondary: Color32::from_rgb(0xb5, 0xb7, 0xba),
+            dim: Color32::from_rgb(0xb5, 0xb7, 0xba),
             // The neutral theme's accent is the text white; its green is
             // kept for badges and unread marks (`brand`).
-            accent: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-            // The accent at 80% over the panel, the reference's hover.
-            accent_hover: Color32::from_rgb(0xcc, 0xcc, 0xcc),
+            accent: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+            // The accent at 80% over a card, the reference's hover.
+            accent_hover: Color32::from_rgb(0xc6, 0xc7, 0xc9),
             on_accent: Color32::from_rgb(0x0a, 0x0a, 0x0a),
             danger: Color32::from_rgb(0xfb, 0x50, 0x61),
             warning: Color32::from_rgb(0xff, 0xd2, 0x79),
-            overlay: Color32::from_rgb(0x1d, 0x1f, 0x1f),
+            // Level 3: menus, popovers and dialogs.
+            overlay: Color32::from_rgb(0x38, 0x39, 0x3e),
             shadow: Color32::from_black_alpha(140),
-            chat: Color32::from_rgb(0x16, 0x17, 0x17),
-            bubble_in: Color32::from_rgb(0x24, 0x26, 0x26),
+            // The conversation's card, a shade under the list's so the
+            // bubbles stand out.
+            chat: Color32::from_rgb(0x17, 0x18, 0x1a),
+            bubble_in: Color32::from_rgb(0x26, 0x27, 0x2a),
             bubble_out: Color32::from_rgb(0x14, 0x4d, 0x37),
             link: Color32::from_rgb(0x21, 0xc0, 0x63),
             read: Color32::from_rgb(0x53, 0xbd, 0xeb),
@@ -286,20 +293,22 @@ impl Palette {
     }
 
     /// A menu row's hover and the line between menu groups: on the dark
-    /// showcase, white at 10 % over the menu's fill.
+    /// showcase, a step above the menu's own level.
     pub fn menu_hover(&self) -> Color32 {
         if self.showcase_dark() {
-            Color32::from_rgb(0x34, 0x36, 0x36)
+            Color32::from_rgb(0x44, 0x45, 0x4a)
         } else {
             self.surface_hover
         }
     }
 
-    /// A hovered or open row's card: on the dark showcase, white at 10 %
-    /// over whatever lies under it (WDS `surface-highlight`).
+    /// A hovered or open row's card: on the dark showcase, the picked
+    /// row's own level.
     pub fn highlight(&self) -> Color32 {
         if self.showcase_dark() {
-            Color32::from_white_alpha(26)
+            // Under the menus' level, so a menu over a picked row keeps
+            // its edges.
+            self.surface_active
         } else {
             self.surface_hover
         }
@@ -356,24 +365,20 @@ impl Palette {
         blend(self.sidebar(), self.surface, 0.5)
     }
 
-    /// Secondary text and icons: on the dark showcase, white at 60 % over
-    /// whatever lies under it (WDS `content-deemphasized`).
+    /// Secondary text and icons: on the dark showcase, white at 70 % over
+    /// whatever lies under it, the secondary text's own grey on a card.
     pub fn deemphasized(&self) -> Color32 {
         if self.showcase_dark() {
-            Color32::from_white_alpha(153)
+            Color32::from_white_alpha(178)
         } else {
             self.dim
         }
     }
 
     /// The hairline between the rail, the list and the conversation: on the
-    /// dark showcase, the same white at 10 % as the menu's lines.
+    /// dark showcase, the field level, as the cards already stand apart.
     pub fn pane_edge(&self) -> Color32 {
-        if self.showcase_dark() {
-            Color32::from_rgb(0x34, 0x36, 0x36)
-        } else {
-            self.outline
-        }
+        self.outline
     }
 
     /// The navigation rail's background: the chat list's, one shade darker,
@@ -384,7 +389,7 @@ impl Palette {
         // The showcase's rail is the navigation bar's own tone.
         if *self == Self::dark() || *self == Self::light() {
             return if self.dark {
-                Color32::from_rgb(0x1d, 0x1f, 0x1f)
+                self.window
             } else {
                 Color32::from_rgb(0xf7, 0xf5, 0xf3)
             };
@@ -877,7 +882,13 @@ pub fn apply(ctx: &egui::Context, palette: &Palette) {
     visuals.hyperlink_color = palette.link;
     visuals.selection.bg_fill = palette.accent.gamma_multiply(0.35);
     visuals.selection.stroke = Stroke::new(FOCUS_STROKE_WIDTH, palette.accent);
-    visuals.window_stroke = Stroke::new(1.0, palette.outline);
+    // Menus and dialogs on the dark showcase stand a level above what lies
+    // under them by their fill alone, as the reference draws them.
+    visuals.window_stroke = if palette.showcase_dark() {
+        Stroke::NONE
+    } else {
+        Stroke::new(1.0, palette.outline)
+    };
     visuals.window_corner_radius = CornerRadius::same(RADIUS + 2);
     visuals.menu_corner_radius = CornerRadius::same(RADIUS);
     visuals.window_shadow = palette.modal_shadow();
@@ -1239,6 +1250,96 @@ pub fn icon_button(
             .accessibility_label(tooltip),
     );
     reveal_focus(&response);
+    #[cfg(any(test, feature = "demo"))]
+    crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
+    if tooltip.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
+/// The button scale: every button's side and the glyph inside it, on the
+/// 4/8 grid, measured against WhatsApp Web (`01-design-system/botao-escala.md`).
+pub mod button {
+    /// A small icon button: closing a bar, clearing a field.
+    pub const ICON_SM: f32 = 32.0;
+    /// The icon button of headers and bars: its round hover is this wide.
+    pub const ICON_MD: f32 = 40.0;
+    /// The glyph in a small icon button.
+    pub const GLYPH_SM: f32 = 16.0;
+    /// The glyph beside the rail's plates.
+    pub const GLYPH_MD: f32 = 20.0;
+    /// The glyph in a header's buttons and in round buttons.
+    pub const GLYPH_LG: f32 = 24.0;
+    /// A round filled button: New chat, the newest message.
+    pub const CIRCLE_MD: f32 = 40.0;
+    /// A large round action: confirming a step.
+    pub const CIRCLE_LG: f32 = 48.0;
+    /// A small text button.
+    pub const TEXT_SM: f32 = 32.0;
+    /// A text button.
+    pub const TEXT_MD: f32 = 40.0;
+    /// The room each side of a text button's label.
+    pub const TEXT_PAD: f32 = 16.0;
+}
+
+/// Frameless icon button `side` wide and tall around a `glyph`-wide icon:
+/// [`icon_button`] on the [`button`] scale rather than its icon's size.
+pub fn icon_button_sized(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    side: f32,
+    glyph: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+) -> Response {
+    let style = fastframe_ui::button_styles::FramelessIcon { color, hover };
+    let response = ui.add(
+        fastframe_ui::Button::icon_only(icon.image(color, glyph))
+            .style(&style)
+            .icon_size(glyph)
+            .height(side)
+            .accessibility_label(tooltip),
+    );
+    reveal_focus(&response);
+    #[cfg(any(test, feature = "demo"))]
+    crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
+    if tooltip.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
+/// Round filled button `diameter` wide around a `glyph`-wide icon:
+/// [`circle_button`] with its glyph on the [`button`] scale.
+#[allow(clippy::too_many_arguments)]
+pub fn circle_button_sized(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    diameter: f32,
+    glyph: f32,
+    fill: Color32,
+    fill_hover: Color32,
+    icon_color: Color32,
+    tooltip: &str,
+) -> Response {
+    let response = ui.add(
+        fastframe_ui::Button::icon_only(icon.image(icon_color, glyph))
+            .height(diameter)
+            .icon_size(glyph)
+            .colors(fastframe_ui::ButtonColors {
+                background: fill,
+                foreground: icon_color,
+                hover_background: fill_hover,
+                hover_foreground: icon_color,
+            })
+            .accessibility_label(tooltip),
+    );
+    reveal_focus(&response);
+    focus_outline_on_fill(ui, response.id, response.rect, diameter / 2.0, fill);
     #[cfg(any(test, feature = "demo"))]
     crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
     if tooltip.is_empty() {
@@ -1752,15 +1853,15 @@ impl Palette {
     pub fn picker_colors(&self) -> PickerColors {
         if self.dark {
             PickerColors {
-                frame: Color32::from_rgb(0x1d, 0x1f, 0x1f),
-                search_focus_fill: Color32::from_rgb(0x16, 0x17, 0x17),
+                frame: Color32::from_rgb(0x38, 0x39, 0x3e),
+                search_focus_fill: Color32::from_rgb(0x1b, 0x1c, 0x1e),
                 search_focus_border: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-                search_idle_fill: Color32::from_rgb(0x34, 0x36, 0x36),
+                search_idle_fill: Color32::from_rgb(0x44, 0x45, 0x4a),
                 icon_idle: Color32::from_rgb(0xae, 0xba, 0xc1),
                 icon_active: Color32::from_rgb(0xfa, 0xfa, 0xfa),
                 indicator: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-                seg_line: Color32::from_rgb(0x34, 0x36, 0x36),
-                seg_active_fill: Color32::from_rgb(0x24, 0x26, 0x26),
+                seg_line: Color32::from_rgb(0x44, 0x45, 0x4a),
+                seg_active_fill: Color32::from_rgb(0x26, 0x27, 0x2a),
                 seg_idle_text: Color32::from_rgb(0xa5, 0xa5, 0xa5),
             }
         } else {
@@ -1783,6 +1884,41 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sized icon button is as wide and tall as its step on the scale,
+    /// whatever its glyph, and a sized round one as its diameter.
+    #[test]
+    fn sized_buttons_take_their_step_on_the_scale() {
+        let ctx = egui::Context::default();
+        crate::ui::look::install(&ctx, &Palette::dark());
+        let mut rects = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for (side, glyph) in [
+                (button::ICON_SM, button::GLYPH_SM),
+                (button::ICON_MD, button::GLYPH_MD),
+                (button::ICON_MD, button::GLYPH_LG),
+            ] {
+                let response =
+                    icon_button_sized(ui, Icon::X, side, glyph, Color32::WHITE, Color32::WHITE, "");
+                rects.push((side, response.rect));
+            }
+            let response = circle_button_sized(
+                ui,
+                Icon::Plus,
+                button::CIRCLE_LG,
+                button::GLYPH_LG,
+                Color32::BLACK,
+                Color32::BLACK,
+                Color32::WHITE,
+                "",
+            );
+            rects.push((button::CIRCLE_LG, response.rect));
+        });
+        output.textures_delta.clear();
+        for (side, rect) in rects {
+            assert_eq!(rect.size(), egui::Vec2::splat(side), "{side}");
+        }
+    }
 
     /// Timers count in Inter's tabular figures whatever face draws the
     /// rest, and fall back like the interface text of their weight.
