@@ -38,18 +38,19 @@ const DESCRIPTION_CLOSED: f32 = 33.0;
 const MIN_TARGET: f32 = 28.0;
 /// Height of a letter heading in the member search.
 const LETTER_ROW: f32 = widgets::section::LETTER_ROW;
-/// Distance from a member row's left edge to its avatar's vertical axis.
-const MEMBER_AXIS: f32 = widgets::section::AXIS - PAD;
-/// Distance from the left edge of a padded block to the text column.
-const MEMBER_TEXT: f32 = widgets::section::TEXT_COLUMN - PAD;
-/// Where the icons of a contact's list rows centre. A contact has no list of
-/// avatars, so its icons sit 22 before the text column, as in WhatsApp Web
-/// (icon ink to text: 22 at its scale), instead of on the members' axis.
-const CONTACT_AXIS: f32 = 56.0;
-/// Where the panel keeps the icon axis of the view being drawn.
-fn axis_id() -> egui::Id {
-    egui::Id::unique("zapfast-info-axis")
-}
+/// Distance from a padded block's left edge to the axis of a member's avatar:
+/// the 48 px avatar starts on the margin, like the dividers and thumbnails.
+const MEMBER_AXIS: f32 = 24.0;
+/// Distance from the left edge of a padded block to a member's name: the
+/// avatar's edge plus 16.
+const MEMBER_TEXT: f32 = 64.0;
+/// The same two distances for the 24 px avatars of the shared groups: the
+/// avatar starts on the margin and the name on the list rows' text column.
+const SMALL_AXIS: f32 = 12.0;
+const SMALL_TEXT: f32 = 40.0;
+/// Where the text of a list row starts, from the panel's edge: margin (24),
+/// icon (24) and 16 between them. The icon itself starts on the margin.
+const LIST_TEXT: f32 = 64.0;
 /// Height of the pinned footer of the media view.
 const MEDIA_FOOTER: f32 = 64.0;
 /// The list rows after the media row, in reading order.
@@ -413,16 +414,7 @@ fn overview(app: &mut App, ui: &mut egui::Ui, id: &str, overlay: bool) {
             // themselves with `padded`.
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.add_space(16.0);
-            // One axis for the whole panel: a group's rows share the members'
-            // avatar axis, a contact's follow its own icons.
-            let axis = if shown.group {
-                widgets::section::AXIS
-            } else {
-                CONTACT_AXIS
-            };
-            ui.data_mut(|data| data.insert_temp(axis_id(), axis));
             identity(app, ui, &shown, overlay);
-            ui.data_mut(|data| data.remove_temp::<f32>(axis_id()));
             ui.add_space(8.0);
         });
 }
@@ -496,11 +488,8 @@ fn list_row_with(
 ) -> (Rect, egui::Response) {
     // A subtitle that wraps to two lines needs more than the standard row.
     let height = subtitle.map_or(LIST_ROW, |text| {
-        let width = (ui.available_width()
-            - widgets::section::TEXT_COLUMN
-            - PAD
-            - trailing.map_or(0.0, |_| 80.0))
-        .max(20.0);
+        let width =
+            (ui.available_width() - LIST_TEXT - PAD - trailing.map_or(0.0, |_| 80.0)).max(20.0);
         let second = widgets::line(ui, text, theme::regular(13.0), palette.secondary, width, 2);
         LIST_ROW.max(second.size().y + 19.0 + 2.0 + 16.0)
     });
@@ -559,11 +548,9 @@ fn paint_row(
         (Tone::Danger, true) => (palette.danger, palette.danger),
         (Tone::Normal, true) => (palette.text, palette.secondary),
     };
-    let axis = ui
-        .data(|data| data.get_temp::<f32>(axis_id()))
-        .unwrap_or(widgets::section::AXIS);
-    let column = Rect::from_center_size(
-        pos2(rect.left() + axis, rect.center().y),
+    // The icon starts on the margin, like the dividers and the thumbnails.
+    let column = Rect::from_min_size(
+        pos2(rect.left() + PAD, rect.center().y - LIST_ICON / 2.0),
         Vec2::splat(LIST_ICON),
     );
     theme::paint_icon(ui, icon, column, LIST_ICON, icon_ink);
@@ -589,7 +576,7 @@ fn paint_row(
         ui.painter().galley(at, galley.clone(), palette.secondary);
         right = at.x - 8.0;
     }
-    let left = rect.left() + widgets::section::TEXT_COLUMN;
+    let left = rect.left() + LIST_TEXT;
     let line = widgets::line(
         ui,
         label,
@@ -1363,7 +1350,7 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         );
         let top = rect.center().y - (label.size().y + 4.0 + number.size().y) / 2.0;
         // A block without an icon follows the text column, not the margin.
-        let left = rect.left() + widgets::section::TEXT_COLUMN;
+        let left = rect.left() + LIST_TEXT;
         ui.painter()
             .galley(pos2(left, top), label.clone(), palette.secondary);
         ui.painter()
@@ -2158,7 +2145,7 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
                         }
                         let picture = app.avatar(group);
                         let avatar = egui::Rect::from_center_size(
-                            egui::pos2(rect.left() + MEMBER_AXIS, rect.center().y),
+                            egui::pos2(rect.left() + SMALL_AXIS, rect.center().y),
                             egui::Vec2::splat(24.0),
                         );
                         widgets::paint_avatar(
@@ -2174,13 +2161,13 @@ fn common_groups(app: &mut App, ui: &mut egui::Ui, person: &str, groups: &[(Stri
                             name,
                             theme::regular(13.0),
                             palette.text,
-                            (rect.width() - MEMBER_TEXT - 4.0).max(20.0),
+                            (rect.width() - SMALL_TEXT - 4.0).max(20.0),
                             1,
                         );
                         line.paint(
                             ui,
                             egui::pos2(
-                                rect.left() + MEMBER_TEXT,
+                                rect.left() + SMALL_TEXT,
                                 rect.center().y - line.size().y / 2.0,
                             ),
                             palette.text,
