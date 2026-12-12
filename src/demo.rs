@@ -3009,6 +3009,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     .into_iter()
                     .find(|category| format!("{category:?}").eq_ignore_ascii_case(name));
             }
+            "settings-app-lock" => {
+                use crate::ui::settings_list::Category;
+                app.page = Page::Settings;
+                app.settings_category = Some(Category::Privacy);
+                app.app_lock.form =
+                    Some(crate::app_lock::Form::new(crate::app_lock::FormMode::Set));
+                app.settings_search = "App lock".to_owned();
+            }
             choice if choice.starts_with("settings-search=") => {
                 app.page = Page::Settings;
                 app.settings_search = choice["settings-search=".len()..].to_owned();
