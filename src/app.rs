@@ -685,6 +685,9 @@ pub struct App {
     /// Demo/test: keep this group member's menu open in the info panel.
     #[cfg(any(test, feature = "demo"))]
     pub open_member_menu: Option<ChatId>,
+    /// Demo/test: open the group member search with this text typed.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_member_search: Option<String>,
     /// Demo/test: keep the info panel's disappearing-timer menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_timer_menu: Option<ChatId>,
@@ -1774,6 +1777,8 @@ impl App {
             open_list_header_menu: false,
             #[cfg(any(test, feature = "demo"))]
             open_member_menu: None,
+            #[cfg(any(test, feature = "demo"))]
+            open_member_search: None,
             #[cfg(any(test, feature = "demo"))]
             open_timer_menu: None,
             #[cfg(any(test, feature = "demo"))]
