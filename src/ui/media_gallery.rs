@@ -34,8 +34,8 @@ const GROUP_H: f32 = 64.0;
 const BAR_H: f32 = 64.0;
 const GRID_GAP: f32 = 2.0;
 const TILE: f32 = 40.0;
-const AVATAR: f32 = 32.0;
-const BUTTON: f32 = 32.0;
+const AVATAR: f32 = widgets::avatar_size::SM;
+const BUTTON: f32 = theme::button::ICON_SM;
 /// Width of the two row buttons and the space between them.
 const ACTIONS_W: f32 = 2.0 * BUTTON + 8.0;
 const COLUMN_GAP: f32 = 16.0;
