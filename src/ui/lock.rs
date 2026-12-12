@@ -1,7 +1,7 @@
 //! The lock screen: everything the app lock hides is left undrawn, and the
 //! window shows only this card.
 
-use egui::{Align, Key, Layout, Modifiers};
+use egui::{Key, Modifiers};
 
 use crate::app::App;
 use crate::app_lock::Forgetting;
@@ -134,15 +134,28 @@ fn confirm_unlink(app: &mut App, ui: &mut egui::Ui) {
         palette.text,
     );
     ui.add_space(10.0);
+    // Centred in the card like its other buttons, by the row's width from the
+    // frame before.
+    let width_id = ui.scope_id().with("confirm-unlink-width");
+    let known = ui
+        .ctx()
+        .data(|data| data.get_temp::<f32>(width_id))
+        .unwrap_or(0.0);
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if super::dialogs::danger_button(ui, app, &gettext(locale, "Unlink")).clicked() {
-                app.actions.push(Action::UnlinkLockedApp);
-            }
-            if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
-                app.actions.push(Action::ForgotAppPassword(false));
-            }
-        });
+        ui.add_space(((ui.available_width() - known) / 2.0).max(0.0));
+        let start = ui.cursor().min.x;
+        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+            app.actions.push(Action::ForgotAppPassword(false));
+        }
+        let unlink = super::dialogs::danger_button(ui, app, &gettext(locale, "Unlink"));
+        if unlink.clicked() {
+            app.actions.push(Action::UnlinkLockedApp);
+        }
+        let width = unlink.rect.right() - start;
+        if (width - known).abs() > 0.5 {
+            ui.ctx().data_mut(|data| data.insert_temp(width_id, width));
+            ui.ctx().request_repaint();
+        }
     });
 }
 
