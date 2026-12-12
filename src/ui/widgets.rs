@@ -513,28 +513,6 @@ pub fn paint_presence_dot(ui: &Ui, palette: &Palette, avatar: Rect, online: bool
     );
 }
 
-/// A soft fall-off under a bar, from `color` at `edge` to clear `reach`
-/// below it: rows whose alpha eases out (a smoothstep from opaque to
-/// clear), so content dissolves into the bar with no band, edge or line.
-pub fn paint_fade_below(ui: &Ui, color: Color32, left: f32, right: f32, edge: f32, reach: f32) {
-    const ROWS: u32 = 8;
-    let mut mesh = egui::Mesh::default();
-    for row in 0..=ROWS {
-        let t = row as f32 / ROWS as f32;
-        let alpha = 1.0 - t * t * (3.0 - 2.0 * t);
-        let y = edge + reach * t;
-        let tone = color.gamma_multiply(alpha);
-        mesh.colored_vertex(pos2(left, y), tone);
-        mesh.colored_vertex(pos2(right, y), tone);
-        if row > 0 {
-            let top = (row - 1) * 2;
-            mesh.add_triangle(top, top + 1, top + 3);
-            mesh.add_triangle(top, top + 3, top + 2);
-        }
-    }
-    ui.painter().add(egui::Shape::mesh(mesh));
-}
-
 /// Outgoing-message status ticks.
 pub fn ticks(ui: &Ui, palette: &Palette, rect: Rect, status: Delivery) {
     ticks_in(ui, palette, rect, status, palette.secondary);

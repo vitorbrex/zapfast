@@ -111,27 +111,21 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     pin_banner(app, ui, &chat);
     let review = attachment_review(app, ui, &chat);
     composer(app, ui, &chat, review);
-    // Where the messages start: right under the header, unless a banner or
-    // the pinned line sits between them.
-    let list_top = ui.available_rect_before_wrap().top();
     if review.is_some() {
         super::attachment_preview::show(app, ui);
     } else {
         messages(app, ui, &chat, 0.0);
     }
-    // The header has no line under it: it is the conversation's own colour.
-    // Once messages have scrolled out under it, they fade into its tone.
-    if review.is_none()
-        && (list_top - header.bottom()).abs() < 0.5
-        && scrolled_under_header(ui.ctx(), &chat.id)
-    {
-        widgets::paint_fade_below(
+    // A plain header has no line, fade or shadow under it: it is the
+    // conversation's own colour, and messages scroll out under it at that
+    // colour. A vibrant one keeps its shadow over the messages.
+    if app.palette.vibrant() {
+        widgets::paint_shadow_below(
             ui,
-            header_fill(app),
+            &app.palette,
             header.left(),
             header.right(),
             header.bottom(),
-            HEADER_FADE,
         );
     }
     // The chat list, or its rail of avatars, stands at the header's level
@@ -1336,16 +1330,6 @@ fn presence_dot(app: &App, chat: &Chat) -> Option<bool> {
         return None;
     }
     app.presence.get(&chat.id).map(|presence| presence.online)
-}
-
-/// How far below the header scrolled messages dissolve into its colour.
-const HEADER_FADE: f32 = 10.0;
-
-/// Whether the messages of `chat` have scrolled out under its header, as
-/// the message list last measured them.
-fn scrolled_under_header(ctx: &egui::Context, chat: &ChatId) -> bool {
-    ctx.data(|data| data.get_temp::<(f32, f32)>(scroll_metrics_id(chat)))
-        .is_some_and(|(offset, _)| offset > 0.5)
 }
 
 /// The fill of a plain chat header: the conversation's background, so the
