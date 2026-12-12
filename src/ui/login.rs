@@ -19,100 +19,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         showcase(app, ui, &code);
         return;
     }
-    if app.palette.showcase() {
-        let label = match app.link {
-            LinkStatus::Starting | LinkStatus::Connecting => Some("Connecting to WhatsApp…"),
-            LinkStatus::Connected | LinkStatus::Disconnected { .. } => {
-                Some("Linked. Waiting for your chats…")
-            }
-            _ => None,
-        };
-        if let Some(label) = label {
-            let label = crate::i18n::gettext(app.locale, label);
-            loading(app, ui, &label);
-            return;
-        }
-    }
     show_card(app, ui);
-}
-
-/// Logo side on the loading screen.
-const LOADING_LOGO: f32 = 64.0;
-/// Loading bar: width, height, and its gap under the logo.
-const LOADING_BAR: Vec2 = Vec2::new(320.0, 4.0);
-const LOADING_BAR_GAP: f32 = 40.0;
-/// Gap from the bar to the name, and from the name to the status.
-const LOADING_TITLE_GAP: f32 = 24.0;
-const LOADING_LINE_GAP: f32 = 8.0;
-/// Seconds for the bar's segment to cross the track once.
-const LOADING_PERIOD: f64 = 1.6;
-
-/// The showcase's loading screen while the session starts or waits for
-/// its chats: the brand symbol, a bar on the window's own greys, the name
-/// and what it is doing, centred with nothing around them.
-fn loading(app: &mut App, ui: &mut egui::Ui, label: &str) {
-    let palette = app.palette;
-    egui::CentralPanel::default()
-        .frame(Frame::new().fill(palette.window))
-        .show(ui, |ui| {
-            let area = ui.max_rect();
-            let painter = ui.painter();
-            let title =
-                painter.layout_no_wrap("ZapFast".into(), theme::regular(17.0), palette.text);
-            let status = painter.layout(
-                label.to_owned(),
-                theme::regular(14.0),
-                palette.secondary,
-                (area.width() - 48.0).max(0.0),
-            );
-            let bar_width = LOADING_BAR.x.min(area.width() - 48.0).max(0.0);
-            let height = LOADING_LOGO
-                + LOADING_BAR_GAP
-                + LOADING_BAR.y
-                + LOADING_TITLE_GAP
-                + title.size().y
-                + LOADING_LINE_GAP
-                + status.size().y;
-            let mut y = area.center().y - height / 2.0;
-            let x = area.center().x;
-            let logo =
-                Rect::from_center_size(pos2(x, y + LOADING_LOGO / 2.0), Vec2::splat(LOADING_LOGO));
-            let source = if palette.dark {
-                egui::include_image!("../../assets/brand/logo-simbolo-escuro.svg")
-            } else {
-                egui::include_image!("../../assets/brand/logo-simbolo-claro.svg")
-            };
-            egui::Image::new(source)
-                .fit_to_exact_size(Vec2::splat(LOADING_LOGO))
-                .paint_at(ui, logo);
-            y += LOADING_LOGO + LOADING_BAR_GAP;
-            let track = Rect::from_min_size(
-                pos2(x - bar_width / 2.0, y),
-                Vec2::new(bar_width, LOADING_BAR.y),
-            );
-            let radius = LOADING_BAR.y / 2.0;
-            let painter = ui.painter();
-            painter.rect_filled(track, radius, palette.outline);
-            // An indeterminate segment, a third of the track, sliding across
-            // and clipped to it.
-            let phase = (ui.input(|input| input.time) / LOADING_PERIOD).fract() as f32;
-            let segment = bar_width / 3.0;
-            let left = track.left() - segment + phase * (bar_width + segment);
-            let fill = Rect::from_min_max(
-                pos2(left.max(track.left()), track.top()),
-                pos2((left + segment).min(track.right()), track.bottom()),
-            );
-            if fill.width() > 0.0 {
-                painter.rect_filled(fill, radius, palette.brand());
-            }
-            y += LOADING_BAR.y + LOADING_TITLE_GAP;
-            let title_size = title.size();
-            painter.galley(pos2(x - title_size.x / 2.0, y), title, palette.text);
-            y += title_size.y + LOADING_LINE_GAP;
-            let status_size = status.size();
-            painter.galley(pos2(x - status_size.x / 2.0, y), status, palette.secondary);
-            ui.ctx().request_repaint();
-        });
 }
 
 /// The compact centred card, for every state but the dark showcase's code.
@@ -140,8 +47,6 @@ pub(super) fn card(
         .frame(Frame::new().fill(palette.window))
         .show(ui, |ui| {
             let rect = ui.max_rect();
-            let top = theme::blend(palette.window, palette.accent, 0.10);
-            super::widgets::paint_vertical_gradient(ui, rect, top, palette.window);
             let card_width = (460.0_f32.min(rect.width() - 24.0)).max(0.0);
             // Center the card using its previous height. Its content determines
             // the next frame's height.
@@ -159,22 +64,16 @@ pub(super) fn card(
                     .layout(Layout::top_down(Align::Center)),
             );
             let shown = Frame::new()
-                .fill(palette.panel)
+                .fill(palette.overlay)
                 .stroke(Stroke::new(1.0, palette.outline))
-                .corner_radius(CornerRadius::same(theme::RADIUS + 8))
+                .corner_radius(CornerRadius::same(theme::RADIUS))
                 .inner_margin(Margin::same(32))
-                .shadow(egui::epaint::Shadow {
-                    offset: [0, 16],
-                    blur: 48,
-                    spread: 0,
-                    color: palette.shadow,
-                })
                 .show(&mut card_ui, |ui| {
                     ui.set_width((card_width - 64.0).max(0.0));
                     ui.spacing_mut().item_spacing.y = 8.0;
-                    theme::wordmark(ui, &palette, 40.0);
+                    theme::wordmark(ui, &palette, 32.0);
                     ui.add_space(8.0);
-                    theme::text(ui, tagline, theme::regular(14.5), palette.secondary);
+                    theme::text(ui, tagline, theme::regular(14.0), palette.secondary);
                     ui.add_space(16.0);
                     body(app, ui);
                 });
@@ -229,7 +128,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(message)
-                        .font(theme::regular(13.5))
+                        .font(theme::regular(14.0))
                         .color(palette.danger),
                 )
                 .wrap(),
@@ -283,14 +182,14 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     super::accounts::login_choices(app, ui);
-    ui.add_space(18.0);
+    ui.add_space(16.0);
     theme::paragraph(
         ui,
         crate::i18n::gettext(
             locale,
             "Unofficial client. Using it may be against WhatsApp's terms of service.",
         ),
-        theme::regular(11.5),
+        theme::regular(12.0),
         palette.dim,
     );
 }
@@ -598,7 +497,7 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
     theme::text(
         ui,
         crate::i18n::gettext(locale, "Link this computer"),
-        theme::semibold(16.0),
+        theme::medium(20.0),
         palette.text,
     );
     let side = 260.0;
@@ -621,17 +520,17 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
             theme::text(
                 ui,
                 format!("{}.", index + 1),
-                theme::semibold(13.0),
+                theme::medium(14.0),
                 palette.accent,
             );
-            theme::text(ui, step.as_ref(), theme::regular(13.0), palette.secondary);
+            theme::text(ui, step.as_ref(), theme::regular(14.0), palette.secondary);
         });
     }
-    ui.add_space(10.0);
+    ui.add_space(8.0);
     if theme::link(
         ui,
         crate::i18n::gettext(locale, "Link with phone number instead"),
-        theme::medium(13.0),
+        theme::medium(14.0),
         palette.link,
     )
     .clicked()
@@ -646,12 +545,12 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
     theme::text(
         ui,
         crate::i18n::gettext(locale, "Enter this code on your phone"),
-        theme::semibold(16.0),
+        theme::medium(20.0),
         palette.text,
     );
     if let Some(phone) = phone {
         let for_phone = crate::i18n::gettext(locale, "for +{phone}").replace("{phone}", phone);
-        theme::text(ui, for_phone, theme::regular(13.0), palette.secondary);
+        theme::text(ui, for_phone, theme::regular(14.0), palette.secondary);
     }
     ui.add_space(8.0);
     let shown = if code.len() == 8 && !code.contains('-') {
@@ -662,7 +561,7 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
     Frame::new()
         .fill(palette.surface)
         .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(22, 12))
+        .inner_margin(Margin::symmetric(24, 12))
         .show(ui, |ui| {
             theme::text(ui, &shown, theme::bold(30.0), palette.text);
         });
@@ -680,13 +579,13 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
             theme::text(
                 ui,
                 format!("{}.", index + 1),
-                theme::semibold(13.0),
+                theme::medium(14.0),
                 palette.accent,
             );
-            theme::text(ui, step.as_ref(), theme::regular(13.0), palette.secondary);
+            theme::text(ui, step.as_ref(), theme::regular(14.0), palette.secondary);
         });
     }
-    ui.add_space(10.0);
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.add_space((ui.available_width() - 200.0).max(0.0) / 2.0);
         if theme::soft_button(

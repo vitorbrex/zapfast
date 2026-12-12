@@ -16481,22 +16481,19 @@ mod tests {
                 let mut shapes = Vec::new();
                 // Past the entrance, so the column has stopped rising.
                 for _ in 0..40 {
-                    shapes = ctx
-                        .run_ui(
-                            egui::RawInput {
-                                screen_rect: Some(egui::Rect::from_min_size(
-                                    egui::Pos2::ZERO,
-                                    size,
-                                )),
-                                ..Default::default()
-                            },
-                            |ui| {
-                                let ctx = ui.ctx().clone();
-                                app.background_frame(&ctx);
-                                app.frame_ui(ui);
-                            },
-                        )
-                        .shapes;
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                            ..Default::default()
+                        },
+                        |ui| {
+                            let ctx = ui.ctx().clone();
+                            app.background_frame(&ctx);
+                            app.frame_ui(ui);
+                        },
+                    );
+                    output.textures_delta.clear();
+                    shapes = output.shapes;
                 }
                 let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
                 let status = text_rect(&shapes, line);

@@ -26,9 +26,11 @@ const SEGMENT: f32 = 0.4;
 const STEP: f64 = 0.24;
 
 /// Whether the window shows the loading screen: nothing to list yet while
-/// the link starts, connects or brings the history in.
+/// the link starts, connects or brings the history in. An account being
+/// added keeps the linking card, which can cancel it.
 pub fn visible(app: &App) -> bool {
-    app.chats.is_empty()
+    !app.adding_account
+        && app.chats.is_empty()
         && match app.link {
             LinkStatus::Starting | LinkStatus::Connecting => true,
             LinkStatus::Connected => app.syncing,
@@ -59,7 +61,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             let rect = ui.max_rect();
             let now = ui.input(|input| input.time);
-            let id = ui.id().with("loading");
+            let id = egui::Id::unique("loading-screen");
             let started = ui
                 .ctx()
                 .data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
@@ -199,5 +201,19 @@ mod tests {
             assert!((ease(1.0) - 1.0).abs() < f32::EPSILON);
         }
         assert!((ease_in_out(0.5) - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn an_account_being_added_keeps_the_linking_card() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, _events) = App::headless(
+            crate::paths::AppDirs::under(root.path()),
+            crate::settings::Settings::default(),
+        );
+        app.chats.clear();
+        app.link = LinkStatus::Starting;
+        assert!(visible(&app));
+        app.adding_account = true;
+        assert!(!visible(&app));
     }
 }
