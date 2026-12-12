@@ -1883,7 +1883,7 @@ const THEMES_GUIDE: &str = "https://zapfast.rocks/themes/";
 /// Colours of the storage kinds, in the bar and beside the legend: tokens
 /// of the palette that stand apart from the card in both themes.
 fn storage_colors(palette: &Palette) -> [Color32; 4] {
-    [palette.brand(), palette.read, palette.text, palette.dim]
+    [palette.link, palette.read, palette.text, palette.dim]
 }
 
 /// Height of the storage bar.
