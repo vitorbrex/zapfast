@@ -2051,11 +2051,15 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             {
                 unsent_voice_strip(app, ui, samples);
             }
+            // A reply is one component with the field: its card sits inside
+            // the pill, above the row of controls (drawn below).
+            let mut reply_card_for: Option<Message> = None;
             if app.editing.is_some() {
                 edit_strip(app, ui);
             } else if let Some(reply_id) = app.reply_to.clone() {
                 let quoted = app.reply_preview(&reply_id, &chat.id).cloned();
                 match quoted {
+                    Some(quoted) if app.recording.is_none() => reply_card_for = Some(quoted),
                     Some(quoted) => reply_strip(app, ui, &quoted),
                     None if reply_id.chat.is_some() => {
                         // Losing the source page must never silently turn a
@@ -2154,7 +2158,13 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             let line = (line_height + COMPOSER_PADDING)
                 .round()
                 .max(COMPOSER_LINE);
-            let button_width = if review_send.is_some() { 0.0 } else { line };
+            // The send and record button is a design-system circle, and the
+            // gap after it equals the plus button's gap before it.
+            let button_width = if review_send.is_some() {
+                0.0
+            } else {
+                theme::button::CIRCLE_MD + COMPOSER_EDGE_GAP - f32::from(COMPOSER_INSET)
+            };
             let view_once = app.editing.is_none()
                 && (app.pending_supports_view_once() || app.pending_view_once);
             let view_once_width = if view_once { COMPOSER_CONTROL + ui.spacing().item_spacing.x } else { 0.0 };
@@ -2189,13 +2199,16 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 .clamp(min_text_height, min_text_height * 6.0);
             let row_height = (text_height + 2.0 * field_margin).max(line);
             let pill = widgets::raised(ui, &palette, composer_pill(&palette), |ui| {
+            if let Some(quoted) = &reply_card_for {
+                reply_card(app, ui, quoted);
+            }
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), row_height),
                 Layout::left_to_right(Align::Max),
                 |ui| {
                 // The plus sits in the field's rounded left end, centred as
                 // the send button is in the right one.
-                ui.add_space((line / 2.0 + f32::from(COMPOSER_INSET) - PLUS_EDGE / 2.0).max(0.0));
+                ui.add_space(COMPOSER_EDGE_GAP);
                 if app.editing.is_none() {
                     // A 40-point target round each 24-point icon.
                     let padding = ui.spacing().button_padding;
@@ -2597,12 +2610,16 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     (egui::Color32::TRANSPARENT, palette.surface_hover, palette.dim)
                 };
                 if review_send.is_none() {
+                // Nothing follows the button but the space that closes the row,
+                // equal to the plus's before it.
+                ui.spacing_mut().item_spacing.x = 0.0;
                 last_line(ui, line, |ui| if !ready && app.editing.is_none() {
                     // An empty composer changes the send button to record.
-                    if theme::circle_button(
+                    if theme::circle_button_sized(
                         ui,
                         Icon::Mic,
-                        button_width,
+                        theme::button::CIRCLE_MD,
+                        theme::button::GLYPH_LG,
                         fill,
                         hover,
                         if palette.showcase_dark() { palette.text } else { palette.secondary },
@@ -2619,10 +2636,11 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                     } else {
                         Icon::Send
                     };
-                    if theme::circle_button(
+                    if theme::circle_button_sized(
                         ui,
                         icon_kind,
-                        button_width,
+                        theme::button::CIRCLE_MD,
+                        theme::button::GLYPH_LG,
                         fill,
                         hover,
                         icon,
@@ -2634,6 +2652,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         send_click = true;
                     }
                 });
+                ui.add_space(COMPOSER_EDGE_GAP - f32::from(COMPOSER_INSET));
                 }
             },
                     );
@@ -2716,8 +2735,15 @@ const COMPOSER_PAIR_GAP: f32 = 0.0;
 /// gap: at it, the text starts as far from the emoji's ink as the emoji
 /// starts from the plus's.
 pub(crate) const COMPOSER_TEXT_GAP: f32 = 6.0;
-/// Width of the plus button: its icon padded to a 40-point target.
-const PLUS_EDGE: f32 = COMPOSER_CONTROL;
+/// Space from the pill's inner edge to the plus button. The send and record
+/// button is this far from the pill's outer edge, as far as from its bottom,
+/// so their centres sit as far from the ends.
+const COMPOSER_EDGE_GAP: f32 = 8.0;
+/// Space from the pill's edge to the reply card on every side. The card's
+/// corner is concentric: the pill's radius less this space.
+const REPLY_CARD_GAP: f32 = 8.0;
+/// Width of the reply card's bar.
+const REPLY_CARD_BAR: f32 = 4.0;
 
 /// The message field.
 pub(crate) fn composer_id() -> egui::Id {
@@ -3069,6 +3095,97 @@ fn edit_strip(app: &mut App, ui: &mut egui::Ui) {
         });
     });
     strip_gap(ui);
+}
+
+/// The reply, inside the composer's pill and above its row of controls: a
+/// card a shade off the pill's fill with a corner concentric to the pill's,
+/// the quoted sender's colour on a thin bar and name, the quote in grey, and
+/// the cancel button at the right, centred on the card.
+fn reply_card(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
+    let palette = app.palette;
+    let who = if quoted.from_me {
+        crate::i18n::gettext(app.locale, "You").into_owned()
+    } else {
+        app.display_name_or(&quoted.sender, quoted.sender_name.as_deref())
+    };
+    let summary = markup::plain(&quoted.summary_in(app.locale), &app.mention_list(quoted));
+    let pill_fill = if palette.vibrant() {
+        palette.glass()
+    } else {
+        palette.bubble_in
+    };
+    let tint = theme::readable_on(
+        pill_fill,
+        if quoted.from_me {
+            palette.accent
+        } else {
+            palette.sender(crate::util::hue(&quoted.sender))
+        },
+        palette.text,
+        3.0,
+    );
+    let outer = REPLY_CARD_GAP - f32::from(COMPOSER_INSET);
+    let radius = (f32::from(COMPOSER_RADIUS) - REPLY_CARD_GAP).max(0.0) as u8;
+    let gap = REPLY_CARD_GAP as i8;
+    let card = Frame::new()
+        .fill(palette.text.gamma_multiply(0.06))
+        .corner_radius(CornerRadius::same(radius))
+        .inner_margin(Margin {
+            left: gap,
+            right: gap,
+            top: gap,
+            bottom: gap,
+        })
+        .outer_margin(Margin {
+            left: outer as i8,
+            right: outer as i8,
+            top: outer as i8,
+            bottom: 0,
+        })
+        .show(ui, |ui| {
+            ui.set_width((ui.available_width()).max(0.0));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let text_height = 2.0 * 17.0;
+                let (bar, _) =
+                    ui.allocate_exact_size(vec2(REPLY_CARD_BAR, text_height), Sense::hover());
+                ui.painter().rect_filled(bar, 2.0, tint);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.set_max_width(
+                        (ui.available_width()
+                            - theme::button::ICON_SM
+                            - ui.spacing().item_spacing.x)
+                            .max(0.0),
+                    );
+                    widgets::rich_text(ui, &who, theme::semibold(13.5), tint);
+                    widgets::rich_text(ui, &summary, theme::regular(13.5), palette.secondary);
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.set_height(text_height);
+                    if theme::icon_button_sized(
+                        ui,
+                        Icon::X,
+                        theme::button::ICON_SM,
+                        theme::button::GLYPH_SM,
+                        palette.secondary,
+                        palette.text,
+                        crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
+                    )
+                    .clicked()
+                    {
+                        app.actions.push(Action::CancelReply);
+                    }
+                });
+            });
+        });
+    // The frame's rect carries its outer margin; the card is what it holds.
+    let shown = Rect::from_min_max(
+        card.response.rect.min + vec2(outer, outer),
+        card.response.rect.max - vec2(outer, 0.0),
+    );
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(reply_strip_id(), shown));
 }
 
 fn reply_strip(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
@@ -6252,6 +6369,7 @@ fn speed_pill(
     speed: f32,
     active: bool,
     preparing: bool,
+    resting: bool,
 ) -> egui::Response {
     let palette = view.palette;
     let label = crate::audio::speed_label(speed);
@@ -6266,6 +6384,12 @@ fn speed_pill(
     });
     theme::reveal_focus(&response);
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
+    if resting && !response.hovered() && !response.has_focus() {
+        // A voice note at rest wears the microphone badge; the chip shows
+        // itself under the pointer or the keyboard focus.
+        widgets::paint_voice_badge(ui, &palette, rect, theme::button::ICON_SM);
+        return response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
     if ui.is_rect_visible(rect) {
         let hovered = response.hovered();
         // The resting fill uses the hover step because incoming bubbles
@@ -6338,6 +6462,7 @@ fn speed_menu_row(
                     option,
                     selected,
                     preparing && selected,
+                    false,
                 );
                 ui.ctx().data_mut(|data| {
                     data.insert_temp(
@@ -12728,7 +12853,7 @@ fn voice_player(
     let palette = view.palette;
     let status = view.player.status(&message.id);
     let button = theme::button::CIRCLE_MD;
-    let bar_height = 28.0;
+    let bar_height = theme::voice::BAR_HEIGHT;
     let chip = 44.0;
     let voice_note = matches!(
         message.content,
@@ -12807,10 +12932,11 @@ fn voice_player(
                         };
                         // Bare glyph at rest, as in WhatsApp Web: the round
                         // wash appears only under the pointer.
-                        let response = theme::circle_button(
+                        let response = theme::circle_button_sized(
                             ui,
                             icon,
                             button,
+                            theme::button::GLYPH_LG,
                             Color32::TRANSPARENT,
                             hover,
                             palette.secondary,
@@ -12834,12 +12960,10 @@ fn voice_player(
                 // past its settled card width, out to the right, and the whole
                 // transcript with it.
                 ui.set_width(wave_width.max(0.0));
-                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().item_spacing.y = 4.0;
                 let (rect, response) =
                     ui.allocate_exact_size(vec2(wave_width, bar_height), Sense::click());
                 wave_middle = Some(rect.center().y);
-                let pitch = 3.0;
-                let count = (rect.width() / pitch).floor() as usize;
                 let fraction = if status.total > Duration::ZERO {
                     status.position.as_secs_f32() / status.total.as_secs_f32()
                 } else {
@@ -12865,32 +12989,28 @@ fn voice_player(
                             palette.accent,
                         );
                     }
-                } else if count > 0 {
-                    for index in 0..count {
-                        let level = f32::from(bars[index * bars.len() / count]) / 100.0;
-                        let height = (2.0 + level * (bar_height - 4.0)).max(2.0);
-                        let x = rect.left() + index as f32 * pitch + 1.0;
-                        let colour = if status.state != State::Idle && x <= played_until {
-                            palette.accent
-                        } else {
-                            quiet
-                        };
-                        ui.painter().rect_filled(
-                            Rect::from_center_size(
-                                egui::pos2(x, rect.center().y),
-                                vec2(2.0, height),
-                            ),
-                            1.0,
-                            colour,
-                        );
-                    }
+                } else {
+                    // Played bars follow the position; the knob rides it
+                    // while the clip plays and under the pointer.
+                    let started = status.state != State::Idle;
+                    let knob = (response.hovered()
+                        || matches!(status.state, State::Playing | State::Paused))
+                    .then(|| response.hovered());
+                    widgets::voice_waveform(
+                        ui,
+                        &palette,
+                        rect,
+                        &bars,
+                        started.then_some(fraction),
+                        knob,
+                    );
                 }
-                if (!voice_note
-                    || response.hovered()
-                    || matches!(status.state, State::Playing | State::Paused))
-                    && rect.width() >= 12.0
-                {
-                    let radius = if response.hovered() { 7.0 } else { 6.0 };
+                if !voice_note && rect.width() >= 12.0 {
+                    let radius = if response.hovered() {
+                        theme::voice::KNOB_RADIUS + 1.0
+                    } else {
+                        theme::voice::KNOB_RADIUS
+                    };
                     let knob = played_until.clamp(rect.left() + radius, rect.right() - radius);
                     ui.painter().circle_filled(
                         egui::pos2(knob, rect.center().y),
@@ -12970,7 +13090,12 @@ fn voice_player(
                 // 36 so it can follow the waveform inside the 40 slot.
                 let badge = 36.0;
                 let at = Rect::from_center_size(
-                    pos2(slot.center().x, wave_middle.unwrap_or(slot.center().y)),
+                    pos2(
+                        slot.center().x,
+                        wave_middle
+                            .unwrap_or(slot.center().y)
+                            .clamp(slot.top() + badge / 2.0, slot.bottom() - badge / 2.0),
+                    ),
                     Vec2::splat(badge),
                 );
                 ui.painter().circle_filled(at.center(), badge / 2.0, fill);
@@ -12994,13 +13119,22 @@ fn voice_player(
                 // with the middle of the waveform rather than the whole row.
                 let size = vec2(chip, 20.0);
                 let (slot, _) = ui.allocate_exact_size(size, Sense::hover());
+                // A voice note at rest wears the round microphone badge;
+                // the speed chip takes its place once the clip plays.
+                let resting = voice_note && status.state == State::Idle;
+                // The 32-point badge ends with the 28-point waveform band, so
+                // the time and ticks below it never touch it.
+                let lift = if resting { 2.0 } else { 0.0 };
                 let at = Rect::from_center_size(
-                    egui::pos2(slot.center().x, wave_middle.unwrap_or(slot.center().y)),
+                    egui::pos2(
+                        slot.center().x,
+                        wave_middle.unwrap_or(slot.center().y) - lift,
+                    ),
                     size,
                 );
                 let response = ui
                     .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
-                        speed_pill(ui, view, size, speed, speed > 1.0, preparing)
+                        speed_pill(ui, view, size, speed, speed > 1.0, preparing, resting)
                     })
                     .inner;
                 ui.ctx().data_mut(|data| {
@@ -13059,7 +13193,8 @@ fn voice_player(
         })
 }
 
-/// Voice-recording controls and live waveform.
+/// Voice-recording controls and live waveform: the [`widgets::recording_bar`]
+/// fed by the recorder.
 fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let (elapsed, levels, listening, paused) = match app.recording.as_ref() {
@@ -13083,130 +13218,35 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
         .size()
         .y;
     let row_height = (line_height + COMPOSER_PADDING).round().max(COMPOSER_LINE);
-    let button = theme::button::CIRCLE_MD;
-    // As in WhatsApp: discard at the start, the light and the time, the
-    // waveform across the rest, and send at the end.
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width().max(0.0), row_height),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
-            if theme::circle_button(
-                ui,
-                Icon::Trash,
-                button,
-                Color32::TRANSPARENT,
-                palette.surface_hover,
-                palette.secondary,
-                crate::i18n::gettext(app.locale, "Discard").as_ref(),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CancelRecording);
-            }
-            // The light pulses red once sound arrives; while the microphone
-            // wakes it stays dim, and the time at zero.
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-            let light = if paused {
-                palette.secondary.gamma_multiply(0.5)
-            } else if listening {
-                let pulse = 0.55 + 0.45 * (elapsed.as_secs_f32() * 3.0).sin().abs();
-                // The showcase takes WhatsApp Web's ptt-draft-button-stop.
-                let red = if palette.showcase_dark() {
-                    Color32::from_rgb(0xff, 0x3b, 0x30)
-                } else {
-                    palette.danger
-                };
-                red.gamma_multiply(pulse)
-            } else {
-                palette.secondary.gamma_multiply(0.5)
-            };
-            ui.painter().circle_filled(dot.center(), 5.0, light);
-            theme::text(
-                ui,
-                crate::util::duration(elapsed.as_secs() as u32),
-                theme::tabular(fastframe_fonts::Weight::Medium, 14.0),
-                palette.text,
-            );
-            // Recent audio levels, newest on the right against send.
-            let spacing = ui.spacing().item_spacing.x;
-            let wave_width = (ui.available_width() - 2.0 * (button + spacing)).max(0.0);
-            let (rect, _) = ui.allocate_exact_size(vec2(wave_width, 28.0), Sense::hover());
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(recording_wave_id(), rect));
-            let pitch = 3.0;
-            let count = (rect.width() / pitch).floor() as usize;
-            let shown = &levels[levels.len().saturating_sub(count)..];
-            // Ahead of the first bar, a dotted line stands for the room the
-            // recording has not filled yet, as in WhatsApp Web.
-            let dots_end = rect.right() - shown.len() as f32 * pitch;
-            let mut x = rect.left() + 1.0;
-            while x < dots_end - 1.0 {
-                ui.painter().circle_filled(
-                    egui::pos2(x, rect.center().y),
-                    0.75,
-                    palette.secondary.gamma_multiply(0.6),
-                );
-                x += pitch;
-            }
-            // The showcase takes ptt-waveform-preview-played (white at 60%).
-            let wave = if palette.showcase_dark() {
-                palette.deemphasized()
-            } else {
-                palette.accent
-            };
-            for (index, level) in shown.iter().enumerate() {
-                let height = 2.0_f32 + (level * 4.0).min(1.0) * 24.0;
-                let x = rect.right() - (shown.len() - index) as f32 * pitch + 1.0;
-                ui.painter().rect_filled(
-                    Rect::from_center_size(egui::pos2(x, rect.center().y), vec2(2.0, height)),
-                    1.0,
-                    wave,
-                );
-            }
-            let (pause_icon, pause_label) = if paused {
-                (
-                    Icon::Mic,
-                    crate::i18n::gettext(app.locale, "Resume recording"),
-                )
-            } else {
-                (
-                    Icon::Pause,
-                    crate::i18n::gettext(app.locale, "Pause recording"),
-                )
-            };
-            if theme::circle_button(
-                ui,
-                pause_icon,
-                button,
-                Color32::TRANSPARENT,
-                palette.surface_hover,
-                if paused {
-                    palette.danger
-                } else {
-                    palette.secondary
-                },
-                pause_label.as_ref(),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::TogglePauseRecording);
-            }
-            if theme::circle_button(
-                ui,
-                Icon::Send,
-                button,
-                palette.accent,
-                palette.accent_hover,
-                palette.on_accent,
-                crate::i18n::gettext(app.locale, "Send").as_ref(),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::SendRecording);
-            }
+    let discard = crate::i18n::gettext(app.locale, "Discard");
+    let pause = crate::i18n::gettext(app.locale, "Pause recording");
+    let resume = crate::i18n::gettext(app.locale, "Resume recording");
+    let send = crate::i18n::gettext(app.locale, "Send");
+    let response = widgets::recording_bar(
+        ui,
+        &palette,
+        &widgets::RecordingBar {
+            elapsed,
+            levels: &levels,
+            listening,
+            paused,
+            row_height,
+            discard_label: discard.as_ref(),
+            pause_label: pause.as_ref(),
+            resume_label: resume.as_ref(),
+            send_label: send.as_ref(),
         },
     );
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(recording_wave_id(), response.wave));
+    match response.action {
+        Some(widgets::RecordingBarAction::Discard) => app.actions.push(Action::CancelRecording),
+        Some(widgets::RecordingBarAction::TogglePause) => {
+            app.actions.push(Action::TogglePauseRecording)
+        }
+        Some(widgets::RecordingBarAction::Send) => app.actions.push(Action::SendRecording),
+        None => {}
+    }
 }
 
 /// Where the recorder's waveform was drawn, for layout tests.
