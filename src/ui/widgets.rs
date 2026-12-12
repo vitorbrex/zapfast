@@ -352,6 +352,25 @@ pub fn scaled_image(ui: &Ui, path: &Path, size: Vec2) -> egui::Image<'static> {
     egui::Image::new(uri)
 }
 
+/// The avatar scale. Every avatar takes one of these sides; a size off the
+/// scale needs a recorded decision.
+pub mod avatar_size {
+    /// A mention suggestion's row.
+    pub const XS: f32 = 24.0;
+    /// Our account, a group message's sender, a reaction's author.
+    pub const SM: f32 = 32.0;
+    /// A conversation's header, the rail's collapsed list.
+    pub const MD: f32 = 40.0;
+    /// A chat list row, a search result.
+    pub const LG: f32 = 48.0;
+    /// A profile on a settings page.
+    pub const XL: f32 = 64.0;
+    /// A profile on its own page.
+    pub const XXL: f32 = 96.0;
+    /// A large profile photo.
+    pub const XXXL: f32 = 200.0;
+}
+
 /// Round profile picture, or id-colored initials when no picture is available.
 pub fn avatar(
     ui: &mut Ui,

@@ -25,7 +25,7 @@ const PLATE: f32 = 40.0;
 /// A destination's icon.
 const ICON: f32 = 20.0;
 /// Our avatar at the foot of the rail.
-const AVATAR: f32 = 32.0;
+const AVATAR: f32 = widgets::avatar_size::SM;
 /// The step between one plate and the next, the same all down the rail.
 const GAP: f32 = 8.0;
 /// Room above the first plate and below the avatar: as much as beside each

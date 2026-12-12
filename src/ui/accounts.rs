@@ -16,7 +16,7 @@ const MENU_WIDTH: f32 = 280.0;
 /// Height of one account row in it.
 const ROW: f32 = 48.0;
 /// Avatar size in an account row.
-const ROW_AVATAR: f32 = 32.0;
+const ROW_AVATAR: f32 = widgets::avatar_size::SM;
 /// Side of the notifications button at the end of an account row.
 const BELL: f32 = 28.0;
 
@@ -425,6 +425,6 @@ pub fn corner(app: &mut App, ctx: &egui::Context) {
         .anchor(Align2::LEFT_TOP, vec2(14.0 + inset, 12.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            avatar_button(app, ui, 34.0);
+            avatar_button(app, ui, widgets::avatar_size::SM);
         });
 }

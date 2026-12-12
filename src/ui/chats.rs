@@ -1725,8 +1725,10 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
         if response.hovered() {
             widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
         }
-        let avatar_rect =
-            Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
+        let avatar_rect = Rect::from_center_size(
+            pos2(rect.left() + 38.0, rect.center().y),
+            Vec2::splat(widgets::avatar_size::LG),
+        );
         let picture = app.avatar(&hit.chat);
         widgets::paint_avatar(
             ui,
@@ -1844,8 +1846,10 @@ pub(super) fn action_row(app: &App, ui: &mut egui::Ui, icon: Icon, label: &str) 
         if response.hovered() || response.has_focus() {
             widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
         }
-        let circle =
-            Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
+        let circle = Rect::from_center_size(
+            pos2(rect.left() + 38.0, rect.center().y),
+            Vec2::splat(widgets::avatar_size::LG),
+        );
         ui.painter()
             .circle_filled(circle.center(), circle.width() / 2.0, palette.accent);
         theme::paint_icon(ui, icon, circle, 22.0, palette.on_accent);
@@ -1910,8 +1914,10 @@ fn person_row(
         } else if response.hovered() {
             widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
         }
-        let avatar_rect =
-            Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
+        let avatar_rect = Rect::from_center_size(
+            pos2(rect.left() + 38.0, rect.center().y),
+            Vec2::splat(widgets::avatar_size::LG),
+        );
         let picture = app.avatar(id);
         widgets::paint_avatar(ui, &palette, avatar_rect, name, id, picture.as_deref());
         let left = rect.left() + 76.0;
@@ -2354,7 +2360,7 @@ const MENU_MIN_WIDTH: f32 = 190.0;
 /// avatars and lines sit where the chats' do.
 pub(crate) mod row_layout {
     /// The avatar's side, and its centre's distance from the row's left.
-    pub const AVATAR: f32 = 48.0;
+    pub const AVATAR: f32 = super::widgets::avatar_size::LG;
     pub const AVATAR_CENTER: f32 = 47.0;
     /// Where the name and the line under it start.
     pub const TEXT_LEFT: f32 = 86.0;
@@ -2421,10 +2427,11 @@ fn full_preview_tooltip(
         });
 }
 
-/// Height of one avatar cell in the collapsed list.
-const COMPACT_CELL: f32 = 52.0;
+/// Height of one avatar cell in the collapsed list: the avatar with 8
+/// above and below, room for its unread badge.
+const COMPACT_CELL: f32 = 56.0;
 /// Avatar size inside a collapsed cell.
-const COMPACT_AVATAR: f32 = 36.0;
+const COMPACT_AVATAR: f32 = widgets::avatar_size::MD;
 /// Height of the fade over the rail's avatars where they scroll on.
 const COMPACT_FADE: f32 = 16.0;
 

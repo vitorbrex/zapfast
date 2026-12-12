@@ -24,7 +24,7 @@ use super::focus::{self, Stop, TabStop};
 use super::widgets;
 
 /// Group-message avatar size.
-const SENDER_AVATAR: f32 = 28.0;
+const SENDER_AVATAR: f32 = widgets::avatar_size::SM;
 const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
 /// Extra space above the first message of a run from one side. With the
 /// list's 3 points between rows, runs stand 8 points apart and a run's
@@ -564,7 +564,7 @@ fn controls_width(buttons: f32, vibrant: bool) -> f32 {
 /// Whether a header `width` wide holds the avatar, a readable name and
 /// `buttons` and `extra` more on their right.
 fn header_fits(width: f32, buttons: f32, extra: f32, vibrant: bool) -> bool {
-    const AVATAR: f32 = 40.0 + 14.0;
+    const AVATAR: f32 = widgets::avatar_size::MD + 14.0;
     const NAME: f32 = 140.0;
     width >= AVATAR + NAME + controls_width(buttons, vibrant) + extra
 }
@@ -719,7 +719,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                     &palette,
                                     &title,
                                     &chat.id,
-                                    40.0,
+                                    widgets::avatar_size::MD,
                                     picture.as_deref(),
                                 );
                                 avatar = avatar_response.rect;
@@ -1820,8 +1820,11 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                         .rect_filled(rect, SUGGESTION_ROW_RADIUS, palette.surface_hover);
                 }
                 let avatar = Rect::from_center_size(
-                    pos2(rect.left() + 19.0, rect.center().y),
-                    Vec2::splat(28.0),
+                    pos2(
+                        rect.left() + 6.0 + widgets::avatar_size::XS / 2.0,
+                        rect.center().y,
+                    ),
+                    Vec2::splat(widgets::avatar_size::XS),
                 );
                 let everyone = id == crate::mentions::ALL_ID;
                 if everyone {
@@ -1875,7 +1878,7 @@ fn mention_picker(app: &mut App, ui: &mut egui::Ui, chat: &Chat, field: egui::Id
                 );
                 name.paint(
                     ui,
-                    pos2(rect.left() + 40.0, rect.center().y - name.size().y / 2.0),
+                    pos2(rect.left() + 38.0, rect.center().y - name.size().y / 2.0),
                     palette.text,
                 );
                 detail.paint(
@@ -7973,7 +7976,7 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
                                     &palette,
                                     &who,
                                     id,
-                                    28.0,
+                                    widgets::avatar_size::SM,
                                     view.avatars.get(id).and_then(|path| path.as_deref()),
                                 );
                                 if reaction.from_me {
