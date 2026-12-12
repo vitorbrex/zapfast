@@ -1453,32 +1453,12 @@ pub fn wordmark(ui: &mut egui::Ui, palette: &Palette, height: f32) -> Response {
     ui.add(egui::Image::new(source).fit_to_exact_size(size))
 }
 
-/// A pill-shaped text button: filled for the primary action, outlined
-/// otherwise. fastframe-ui's button, which the look draws as a pill.
+/// A pill-shaped text button: the design system's [`text_pill`], brand
+/// green for the primary action and the text variant otherwise.
+///
+/// [`text_pill`]: crate::ui::widgets::text_pill
 pub fn pill_button(ui: &mut egui::Ui, palette: &Palette, label: &str, primary: bool) -> Response {
-    let role = if primary {
-        fastframe_ui::ButtonRole::Primary
-    } else {
-        fastframe_ui::ButtonRole::Normal
-    };
-    let response = ui.add(
-        fastframe_ui::Button::new(label)
-            .role(role)
-            .size(fastframe_ui::Size::Large),
-    );
-    reveal_focus(&response);
-    focus_outline_on_fill(
-        ui,
-        response.id,
-        response.rect,
-        response.rect.height() / 2.0,
-        if primary {
-            palette.accent
-        } else {
-            Color32::TRANSPARENT
-        },
-    );
-    response
+    crate::ui::widgets::text_pill(ui, palette, label, primary)
 }
 
 /// Subtle button with an optional icon and label: fastframe-ui's ghost

@@ -48,23 +48,26 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // The showcase's shortcuts and destructive confirmations: a plain card,
     // no outline and no shadow, 24 px inside, as WhatsApp Web draws them.
     let showcase_plain = palette.showcase() && plain_in_showcase(&dialog);
+    // Every other dialog of the design system wears the same card: no
+    // outline, no shadow, 24 px inside, the 16 px corner.
+    let showcase_card = palette.showcase() && !showcase_poll && !showcase_results;
     let frame = Frame::new()
         .fill(if showcase_poll || showcase_results {
             palette.panel
         } else {
             palette.overlay
         })
-        .stroke(if showcase_poll || showcase_results || showcase_plain {
+        .stroke(if showcase_poll || showcase_results || showcase_card {
             Stroke::NONE
         } else {
             Stroke::new(1.0, palette.outline)
         })
-        .corner_radius(CornerRadius::same(if showcase_plain {
+        .corner_radius(CornerRadius::same(if showcase_card {
             SHOWCASE_DIALOG_RADIUS
         } else {
             theme::RADIUS + 4
         }))
-        .inner_margin(if showcase_plain {
+        .inner_margin(if showcase_card {
             Margin::same(SHOWCASE_DIALOG_MARGIN as i8)
         } else if showcase_poll {
             let side = super::polls::SHOWCASE_CREATE_MARGIN as i8;
@@ -88,7 +91,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 22
             })
         })
-        .shadow(if showcase_poll || showcase_results || showcase_plain {
+        .shadow(if showcase_poll || showcase_results || showcase_card {
             egui::epaint::Shadow::NONE
         } else {
             palette.modal_shadow()
@@ -145,8 +148,11 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::StickerMaker => 400.0,
                 Dialog::Forward { .. } => {
                     let width = ui.ctx().content_rect().width();
+                    // The design system's card stops at 560: a wider one
+                    // leaves the count and the button far apart.
+                    let widest = if showcase_card { 560.0 } else { 760.0 };
                     (width * 0.6)
-                        .clamp(420.0, 760.0)
+                        .clamp(420.0, widest)
                         .min((width - 48.0).max(1.0))
                 }
                 Dialog::CreatePoll(_) if showcase_poll => {
@@ -1446,37 +1452,10 @@ fn showcase_button(
     danger: bool,
 ) -> egui::Response {
     if danger {
-        return widgets::danger_pill(ui, palette, label);
+        widgets::danger_pill(ui, palette, label)
+    } else {
+        widgets::text_pill(ui, palette, label, false)
     }
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        theme::semibold(14.0),
-        // Painted in the ink chosen below.
-        egui::Color32::PLACEHOLDER,
-    );
-    let size = vec2(
-        (galley.size().x + 2.0 * 20.0).max(88.0).ceil(),
-        widgets::PILL_HEIGHT,
-    );
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let pressed = response.is_pointer_button_down_on();
-        let fill = if pressed {
-            palette.surface_active
-        } else if response.hovered() {
-            palette.surface
-        } else {
-            egui::Color32::TRANSPARENT
-        };
-        let ink = palette.text;
-        ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
-        ui.painter()
-            .galley(rect.center() - galley.size() / 2.0, galley, ink);
-    }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// One piece of a shortcut's keys: a key in its own pill, or the word
@@ -1968,28 +1947,19 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
             );
         });
     }
-    Frame::new()
-        .fill(palette.surface)
-        .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut draft.emojis)
-                    .id(egui::Id::unique("sticker-maker-emojis"))
-                    .hint_text(
-                        egui::RichText::new(crate::i18n::gettext(
-                            locale,
-                            "Emojis that describe it, like 😂 or ❤️",
-                        ))
-                        .color(palette.dim)
-                        .font(theme::regular(13.0)),
-                    )
-                    .font(theme::regular(13.0))
-                    .text_color(palette.text)
-                    .frame(Frame::NONE)
-                    .desired_width(f32::INFINITY),
-            );
-        });
+    let emojis_label = crate::i18n::gettext(locale, "Emojis that describe it, like 😂 or ❤️");
+    let empty = draft.emojis.is_empty();
+    let field = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: emojis_label.as_ref(),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut draft.emojis).id(egui::Id::unique("sticker-maker-emojis")),
+        None,
+    );
+    widgets::form_field_empty(ui, &field, empty);
     app.sticker_draft = Some(draft);
     ui.add_space(10.0);
     let can_send = app.open_chat.is_some();
@@ -2388,21 +2358,24 @@ fn confirm_buttons(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action
 fn confirm_buttons_as(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action, danger: bool) {
     let palette = app.palette;
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let confirm = if danger {
-                danger_button(ui, app, label)
-            } else {
-                widgets::text_pill(ui, &palette, label, true)
-            };
-            if confirm.clicked() {
-                app.actions.push(action);
-            }
-            if widgets::text_pill(ui, &palette, cancel.as_ref(), false).clicked() {
-                app.actions.push(Action::CloseDialog);
-            }
-        });
-    });
+    let kind = if danger {
+        widgets::FooterAction::Danger
+    } else {
+        widgets::FooterAction::Primary
+    };
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(cancel.as_ref()),
+        Some((label, kind)),
+        true,
+    );
+    if press.confirm {
+        app.actions.push(action);
+    }
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
 }
 
 fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
@@ -2580,38 +2553,23 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
     let id = egui::Id::unique("pair-phone");
     let submit = ui.memory(|memory| memory.has_focus(id))
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    let field = Frame::new()
-        .fill(palette.surface)
-        .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                // Set the row height from the field instead of the shorter label.
-                ui.set_min_height(
-                    ui.ctx()
-                        .fonts_mut(|fonts| fonts.row_height(&theme::regular(16.0)))
-                        + 4.0,
-                );
-                theme::text(ui, "+", theme::semibold(16.0), palette.secondary);
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut app.pair_phone)
-                        .id(id)
-                        .hint_text(
-                            egui::RichText::new("15551234567")
-                                .color(palette.dim)
-                                .font(theme::regular(16.0)),
-                        )
-                        .font(theme::regular(16.0))
-                        .text_color(palette.text)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(f32::INFINITY),
-                );
-                if !response.has_focus() && app.pair_phone.is_empty() {
-                    response.request_focus();
-                }
-            });
-        });
-    theme::focus_outline(ui, id, field.response.rect, f32::from(theme::RADIUS));
+    let phone_label = crate::i18n::gettext(app.locale, "Phone");
+    let empty = app.pair_phone.is_empty();
+    let field = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: phone_label.as_ref(),
+            icon: Some(Icon::Phone),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut app.pair_phone).id(id),
+        None,
+    );
+    widgets::form_field_empty(ui, &field, empty);
+    if !field.has_focus() && empty {
+        field.request_focus();
+    }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

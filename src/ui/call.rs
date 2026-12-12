@@ -351,18 +351,8 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                         app.actions.push(Action::HangupCall);
                     }
                     let back = gettext(locale, "Return to the call").into_owned();
-                    let response = ui.add(
-                        egui::Button::new(
-                            egui::RichText::new(&back)
-                                .font(theme::semibold(13.0))
-                                .color(palette.on_accent),
-                        )
-                        .frame(false),
-                    );
-                    if response
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .clicked()
-                    {
+                    // DS text link: on_accent ink on the green bar.
+                    if theme::link(ui, back, theme::semibold(13.0), palette.on_accent).clicked() {
                         app.actions.push(Action::ReturnToCall);
                     }
                 });

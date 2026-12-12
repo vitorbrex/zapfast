@@ -58,14 +58,21 @@ fn password(app: &mut App, ui: &mut egui::Ui) {
     let mut submit = ui.memory(|memory| memory.has_focus(id))
         && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter));
     let checking = app.app_lock.checking();
-    let field = ui.add_enabled(
-        !checking,
-        egui::TextEdit::singleline(&mut app.app_lock.entry)
-            .id(id)
-            .password(true)
-            .hint_text(gettext(locale, "Password"))
-            .desired_width(f32::INFINITY),
-    );
+    let password = gettext(locale, "Password");
+    let field = ui
+        .add_enabled_ui(!checking, |ui| {
+            super::widgets::ds_password_field(
+                ui,
+                &palette,
+                locale,
+                id,
+                &mut app.app_lock.entry,
+                &password,
+                None,
+                None,
+            )
+        })
+        .inner;
     if ui.memory(|memory| memory.focused().is_none()) && !checking {
         field.request_focus();
     }
