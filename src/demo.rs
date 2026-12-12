@@ -3829,6 +3829,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
             }
+            // The interface in a language with longer labels, to check that
+            // rows wrap rather than run under their controls.
+            "portuguese" => app.locale = crate::i18n::Locale::PortugueseBrazil,
+            "german" => app.locale = crate::i18n::Locale::German,
             "messages" => {
                 app.settings.theme = ThemeChoice::Messages;
             }

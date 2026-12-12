@@ -2532,20 +2532,14 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
         (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus())
             && ui.input(|input| input.key_pressed(egui::Key::Enter));
     ui.add_space(super::widgets::FIELD_GAP);
-    ui.horizontal(|ui| {
-        ui.add_space(indent);
-        theme::text(
-            ui,
-            crate::i18n::gettext(app.locale, "Also save to your phone's contacts"),
-            theme::regular(16.0),
-            palette.text,
-        );
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add_enabled_ui(named, |ui| {
-                super::widgets::switch(ui, &mut app.new_contact_to_phone)
-            });
-        });
-    });
+    super::widgets::form_switch_row(
+        ui,
+        &palette,
+        indent,
+        &crate::i18n::gettext(app.locale, "Also save to your phone's contacts"),
+        named,
+        &mut app.new_contact_to_phone,
+    );
     let to_phone = Some(app.new_contact_to_phone);
     ui.add_space(24.0);
     let hint = if app.new_contact_pending {

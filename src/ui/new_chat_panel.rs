@@ -220,10 +220,11 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
     let field = search(app, ui);
     let needle = crate::util::search_key(app.new_chat_search.trim());
     let contacts = super::dialogs::contact_choices(app, &needle);
-    if field.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-        if let Some(contact) = contacts.first() {
-            start_chat(app, contact);
-        }
+    if field.has_focus()
+        && ui.input(|input| input.key_pressed(egui::Key::Enter))
+        && let Some(contact) = contacts.first()
+    {
+        start_chat(app, contact);
     }
     egui::ScrollArea::vertical()
         .id_salt("new-chat-panel-list")
@@ -522,7 +523,7 @@ fn members(app: &mut App, ui: &mut egui::Ui) {
     }
     if ready {
         let next = crate::i18n::gettext(app.locale, "Next");
-        if footer(ui, |ui| widgets::send_disc(ui, &palette, &next)).clicked() {
+        if footer(ui, |ui| widgets::next_disc(ui, &palette, &next)).clicked() {
             app.actions.push(Action::NewGroupNext);
         }
     }

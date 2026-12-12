@@ -1848,8 +1848,8 @@ pub fn highlight_card(ui: &Ui, palette: &Palette, card: Rect, color: Color32) {
 }
 
 /// A round check box for a picking list, as WhatsApp draws one: an outlined
-/// circle in the secondary text colour, the accent with a white check once
-/// picked. It takes no room in the layout, so it can sit on top of its row.
+/// circle in a soft secondary colour, the brand's green with a white check
+/// once picked. It takes no room in the layout, so it can sit on top of its row.
 /// Returns whether it was clicked (never while disabled).
 pub fn round_check(
     ui: &Ui,
@@ -1874,14 +1874,19 @@ pub fn round_check(
     if ui.is_rect_visible(rect) {
         let radius = rect.width() / 2.0 - 1.0;
         if checked {
+            // The brand's green with a white check, on every theme: the
+            // showcase's accent is neutral, which left a plain white disc.
             ui.painter()
-                .circle_filled(rect.center(), radius, palette.accent);
-            theme::paint_icon(ui, Icon::Check, rect, rect.width() * 0.7, Color32::WHITE);
+                .circle_filled(rect.center(), radius, palette.brand());
+            // On the 4 px grid: 16 in a 24 circle, 12 in a 20 one.
+            let mark = ((rect.width() * 0.6) / 4.0).round() * 4.0;
+            theme::paint_icon(ui, Icon::CheckMark, rect, mark, Color32::WHITE);
         } else {
+            // A soft outline at rest, the text colour under the pointer.
             let color = if enabled && response.hovered() {
                 palette.text
             } else {
-                palette.secondary
+                palette.secondary.gamma_multiply(0.7)
             };
             ui.painter()
                 .circle_stroke(rect.center(), radius - 0.75, egui::Stroke::new(1.5, color));
@@ -3800,6 +3805,76 @@ pub fn switch_row(ui: &mut Ui, palette: &Palette, label: &str, on: &mut bool) ->
     response
 }
 
+/// A form's list row: the label from `indent` (lined up with the fields'
+/// text), wrapping before a [`switch`] held to the fields' right edge, at
+/// least 48 px tall with 12 px above and below a wrapped label. Clicking
+/// the label flips the switch too.
+pub fn form_switch_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    indent: f32,
+    label: &str,
+    enabled: bool,
+    on: &mut bool,
+) -> egui::Response {
+    const MIN_HEIGHT: f32 = 48.0;
+    const PAD: f32 = 12.0;
+    const GAP: f32 = 16.0;
+    let width = ui.available_width();
+    let left = ui.cursor().left();
+    let top = ui.cursor().top();
+    // The switch's width comes from fastframe's style; it is measured
+    // where it is placed and remembered for the next pass's wrap.
+    let width_id = ui.scope_id().with("form-switch-width");
+    let switch_width = ui
+        .ctx()
+        .data(|data| data.get_temp::<f32>(width_id))
+        .unwrap_or(40.0);
+    let text_width = (width - indent - GAP - switch_width).max(40.0);
+    let ink = if enabled {
+        palette.text
+    } else {
+        palette.secondary
+    };
+    let galley = line(ui, label, theme::regular(16.0), ink, text_width, 4);
+    let height = (galley.size().y + 2.0 * PAD).max(MIN_HEIGHT);
+    let rect = Rect::from_min_size(pos2(left, top), vec2(width, height));
+    let row = ui.allocate_rect(
+        rect,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    let mut response = child.add_enabled_ui(enabled, |ui| switch(ui, on)).inner;
+    let measured = response.rect.width();
+    if (measured - switch_width).abs() > 0.5 {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(width_id, measured));
+        ui.ctx().request_repaint();
+    }
+    if enabled && row.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    galley.paint(
+        ui,
+        pos2(
+            rect.left() + indent,
+            rect.center().y - galley.size().y / 2.0,
+        ),
+        ink,
+    );
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *on, label));
+    response
+}
+
 /// Small vote-count pill of the WDS poll details (`enquete-wds.md` §3):
 /// a dark plate, 12 px bold text at 80 %, 4 px corners, and a star after
 /// the count on the leading answer. Paints right-aligned so it ends at
@@ -3870,6 +3945,38 @@ pub const SEND_DISC_SIZE: f32 = 48.0;
 /// right (WDS poll footer, `enquete-wds.md` §2). The arrow is drawn here, a
 /// notched arrowhead, not taken from any icon set.
 pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
+    arrow_disc(
+        ui,
+        palette,
+        tooltip,
+        palette.text,
+        Color32::from_rgb(0x0A, 0x0A, 0x0A),
+    )
+}
+
+/// Ink on the brand's green: near black on the dark themes, white on the
+/// light ones, as WhatsApp Web draws its round action buttons.
+pub fn brand_ink(palette: &Palette) -> Color32 {
+    if palette.dark {
+        Color32::from_rgb(0x0A, 0x0A, 0x0A)
+    } else {
+        Color32::WHITE
+    }
+}
+
+/// The panel's round "next" action: [`send_disc`]'s 48 px disc and arrow
+/// in the brand's green, as in WhatsApp Web's picker footers.
+pub fn next_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
+    arrow_disc(ui, palette, tooltip, palette.brand(), brand_ink(palette))
+}
+
+fn arrow_disc(
+    ui: &mut Ui,
+    palette: &Palette,
+    tooltip: &str,
+    base: Color32,
+    ink: Color32,
+) -> egui::Response {
     let radius = SEND_DISC_SIZE / 2.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(SEND_DISC_SIZE), Sense::click());
     theme::reveal_focus(&response);
@@ -3878,11 +3985,11 @@ pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Respons
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tooltip));
     let enabled = ui.is_enabled();
     let fill = if !enabled {
-        palette.text.gamma_multiply(0.5)
+        base.gamma_multiply(0.5)
     } else if response.hovered() {
-        palette.text.lerp_to_gamma(palette.panel, 0.12)
+        base.lerp_to_gamma(palette.panel, 0.12)
     } else {
-        palette.text
+        base
     };
     let painter = ui.painter();
     painter.circle_filled(rect.center(), radius, fill);
@@ -3890,7 +3997,6 @@ pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Respons
     // nudged 1 px right: its mass sits left of the tip, so the box centre
     // looks left of the disc's.
     let c = rect.center() + vec2(1.0, 0.0);
-    let ink = Color32::from_rgb(0x0A, 0x0A, 0x0A);
     let back_top = c + vec2(-7.0, -7.0);
     let back_bottom = c + vec2(-7.0, 7.0);
     let tip = c + vec2(8.0, 0.0);
@@ -3950,17 +4056,18 @@ pub fn secondary_pill(
     response
 }
 
-/// The reference's round confirm button: a 48 px disc in the text colour
-/// with a check in the panel's, no shadow.
+/// The round confirm button of a form's or picker's corner: a 48 px disc
+/// in the brand's green with a check in [`brand_ink`], no shadow, the same
+/// action button as [`next_disc`].
 pub fn confirm_button(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
     theme::circle_button_sized(
         ui,
-        Icon::Check,
+        Icon::CheckMark,
         theme::button::CIRCLE_LG,
         theme::button::GLYPH_LG,
-        palette.text,
-        palette.text.lerp_to_gamma(palette.panel, 0.15),
-        palette.panel,
+        palette.brand(),
+        palette.brand().lerp_to_gamma(palette.panel, 0.12),
+        brand_ink(palette),
         tooltip,
     )
 }
