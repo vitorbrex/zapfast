@@ -663,9 +663,47 @@ struct Live {
     /// anything said before then is not recorded, so the take's time and its
     /// light wait for them.
     began: std::sync::OnceLock<Instant>,
+    /// When the take was paused, while it is: sound arriving meanwhile is
+    /// dropped and the clock stands still.
+    paused_since: Mutex<Option<Instant>>,
+    /// The time spent paused before now.
+    paused_total: Mutex<Duration>,
 }
 
 impl Live {
+    fn is_paused(&self) -> bool {
+        self.paused_since
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_some()
+    }
+
+    fn set_paused(&self, paused: bool) {
+        let mut since = self.paused_since.lock().unwrap_or_else(|p| p.into_inner());
+        match (paused, *since) {
+            (true, None) => *since = Some(Instant::now()),
+            (false, Some(at)) => {
+                *self.paused_total.lock().unwrap_or_else(|p| p.into_inner()) += at.elapsed();
+                *since = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// The recorded time: since the first sound, less the time paused.
+    fn elapsed(&self) -> Duration {
+        let Some(began) = self.began.get() else {
+            return Duration::ZERO;
+        };
+        let now = self
+            .paused_since
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(Instant::now);
+        let idle = *self.paused_total.lock().unwrap_or_else(|p| p.into_inner());
+        now.saturating_duration_since(*began).saturating_sub(idle)
+    }
+
     fn push(&self, level: f32) {
         self.levels
             .lock()
@@ -754,6 +792,7 @@ impl Recorder {
                 .checked_sub(Duration::from_millis(4_500))
                 .map(std::sync::OnceLock::from)
                 .unwrap_or_default(),
+            ..Default::default()
         };
         Self {
             stop: Arc::new(AtomicBool::new(true)),
@@ -775,10 +814,17 @@ impl Recorder {
     /// How long the take has recorded sound: zero while the microphone
     /// wakes.
     pub fn elapsed(&self) -> Duration {
-        self.live
-            .began
-            .get()
-            .map_or(Duration::ZERO, Instant::elapsed)
+        self.live.elapsed()
+    }
+
+    /// Whether the take is paused.
+    pub fn paused(&self) -> bool {
+        self.live.is_paused()
+    }
+
+    /// Pauses the take, or resumes it: what is said while paused is left out.
+    pub fn toggle_pause(&self) {
+        self.live.set_paused(!self.live.is_paused());
     }
 
     /// Whether sound has started to arrive, so what is said now is recorded.
@@ -845,6 +891,10 @@ fn rehearse(stop: &AtomicBool, live: &Live, wake: &dyn Fn()) -> Result<Vec<f32>,
     let segment = voice::RATE as usize / 20;
     let mut samples = Vec::new();
     while !stop.load(Ordering::Relaxed) {
+        if live.is_paused() {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
         let start = samples.len();
         samples.extend((start..start + segment).map(|index| {
             let t = index as f32 / voice::RATE as f32;
@@ -986,6 +1036,10 @@ fn capture(
     let mut pending = 0;
     let mut take = |heard: &mut Vec<f32>, block: Vec<f32>| {
         live.begin();
+        if live.is_paused() {
+            pending = 0;
+            return;
+        }
         pending += block.len();
         heard.extend(block);
         let mut measured = false;

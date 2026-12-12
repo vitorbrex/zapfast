@@ -3216,6 +3216,8 @@ pub enum Action {
     /// Starts, cancels, or sends a voice recording.
     StartRecording,
     CancelRecording,
+    /// Pauses the voice recording, or resumes it.
+    TogglePauseRecording,
     SendRecording,
     /// Drops a voice message the worker refused to send.
     DiscardUnsentVoice,

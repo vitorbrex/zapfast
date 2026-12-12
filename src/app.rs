@@ -9638,6 +9638,11 @@ impl App {
                     self.recording = Some(recorder);
                 }
             }
+            Action::TogglePauseRecording => {
+                if let Some(recorder) = &self.recording {
+                    recorder.toggle_pause();
+                }
+            }
             Action::CancelRecording => {
                 self.recording = None;
                 self.refocus_composer(ctx);
