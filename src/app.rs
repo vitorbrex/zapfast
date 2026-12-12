@@ -831,6 +831,9 @@ pub struct App {
     pub group_description_edit: Option<String>,
     /// The new-contact dialog's "Save to phone" box.
     pub new_contact_to_phone: bool,
+    /// The new-contact form was opened from the new-chat panel, so it
+    /// draws inside that panel and Back returns to it.
+    pub new_contact_from_list: bool,
     pub sidebar_visible: bool,
     /// Demo/test: keep this starred row's context menu open.
     #[cfg(any(test, feature = "demo"))]
@@ -1824,6 +1827,7 @@ impl App {
             group_name_edit: None,
             group_description_edit: None,
             new_contact_to_phone: true,
+            new_contact_from_list: false,
             sidebar_visible: true,
             #[cfg(any(test, feature = "demo"))]
             open_list_menu: None,
@@ -10121,6 +10125,9 @@ impl App {
                 }
             }
             Action::ShowDialog(dialog) => {
+                if dialog != Dialog::NewContact {
+                    self.new_contact_from_list = false;
+                }
                 self.cancel_contact_dialog_request();
                 self.clear_chat_lock_entry();
                 if dialog == Dialog::BlockedContacts {
@@ -10177,6 +10184,7 @@ impl App {
                 self.dialog = Some(dialog);
             }
             Action::CloseDialog => {
+                self.new_contact_from_list = false;
                 if matches!(self.dialog, Some(Dialog::ExportChat { .. }))
                     && self.chat_export.is_some()
                 {

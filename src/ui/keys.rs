@@ -296,7 +296,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         if app.show_update {
             actions.push(Action::CloseUpdate);
         } else if app.dialog.is_some() {
-            actions.push(Action::CloseDialog);
+            actions.push(if super::new_chat_panel::drawn_lately(ctx) {
+                super::new_chat_panel::back(app)
+            } else {
+                Action::CloseDialog
+            });
         } else if app.recording.is_some() {
             actions.push(Action::CancelRecording);
         } else if app.picker.is_some() || app.reaction_target.is_some() {

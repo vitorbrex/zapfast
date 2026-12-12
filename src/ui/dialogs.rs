@@ -22,6 +22,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     };
     let palette = app.palette;
+    // The new-chat flow draws in the list pane instead of a modal.
+    if super::new_chat_panel::active(app) && super::new_chat_panel::drawn(ctx) {
+        return;
+    }
     // WDS: a poll's votes go to the side panel instead (`enquete-wds.md` §3).
     if palette.showcase_dark() && matches!(dialog, Dialog::PollResults { .. }) {
         app.dialog = None;
@@ -621,6 +625,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
             }
             let add_contact = crate::i18n::gettext(app.locale, "Add contact");
             if super::chats::action_row(app, ui, Icon::Plus, &add_contact).clicked() {
+                app.new_contact_from_list = true;
                 app.actions.push(Action::ShowDialog(Dialog::NewContact));
             }
             if offer_self {
@@ -2046,11 +2051,13 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
 /// The showcase's "New contact": underlined fields with leading icons, a
 /// switch row and a round confirm, as the reference's contact editor.
 /// Ids, checks and actions are the plain form's.
-fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui) {
+pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: bool) {
     use super::widgets::{Field, form_field, form_field_empty};
     let palette = app.palette;
-    title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
-    ui.add_space(16.0);
+    if !in_panel {
+        title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
+        ui.add_space(16.0);
+    }
     let phone_label = crate::i18n::gettext(app.locale, "Phone");
     let phone_help =
         crate::i18n::gettext(app.locale, "Enter a phone number with its country code.");
@@ -2198,16 +2205,18 @@ fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui) {
                     .clicked()
                 })
                 .inner;
-            ui.add_space(8.0);
-            if theme::pill_button(
-                ui,
-                &palette,
-                &crate::i18n::gettext(app.locale, "Cancel"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CloseDialog);
+            if !in_panel {
+                ui.add_space(8.0);
+                if theme::pill_button(
+                    ui,
+                    &palette,
+                    &crate::i18n::gettext(app.locale, "Cancel"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::CloseDialog);
+                }
             }
         });
     });
@@ -2231,7 +2240,7 @@ fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui) {
 fn new_contact(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     if app.palette.showcase() {
-        return new_contact_showcase(app, ui);
+        return new_contact_showcase(app, ui, false);
     }
     title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
     theme::paragraph(

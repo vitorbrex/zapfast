@@ -3696,10 +3696,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     });
                 }
             }
-            "new-contact" => app.dialog = Some(Dialog::NewContact),
+            "new-contact" => {
+                app.dialog = Some(Dialog::NewContact);
+                app.new_contact_from_list = true;
+            }
             // A formatted number with no name: the dialog offers Message.
             "new-contact-number" => {
                 app.dialog = Some(Dialog::NewContact);
+                app.new_contact_from_list = true;
                 app.new_contact_phone = "+1 (555) 010-4477".to_owned();
             }
             // The switcher under our avatar open with the one account.
