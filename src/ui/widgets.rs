@@ -513,20 +513,6 @@ pub fn paint_presence_dot(ui: &Ui, palette: &Palette, avatar: Rect, online: bool
     );
 }
 
-/// A band under a bar from `color` at `edge` to clear `reach` below it: the
-/// soft change of tone where content scrolls out under a bar of its colour.
-pub fn paint_fade_below(ui: &Ui, color: Color32, left: f32, right: f32, edge: f32, reach: f32) {
-    let rect = Rect::from_min_max(pos2(left, edge), pos2(right, edge + reach));
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(rect.left_top(), color);
-    mesh.colored_vertex(rect.right_top(), color);
-    mesh.colored_vertex(rect.right_bottom(), Color32::TRANSPARENT);
-    mesh.colored_vertex(rect.left_bottom(), Color32::TRANSPARENT);
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    ui.painter().add(egui::Shape::mesh(mesh));
-}
-
 /// Outgoing-message status ticks.
 pub fn ticks(ui: &Ui, palette: &Palette, rect: Rect, status: Delivery) {
     ticks_in(ui, palette, rect, status, palette.secondary);
