@@ -12,7 +12,7 @@ use crate::ui::widgets;
 
 const HEIGHT: f32 = 44.0;
 const INSET: f32 = 12.0;
-const BUTTON: f32 = 28.0;
+const BUTTON: f32 = theme::button::ICON_SM;
 /// The line along the bottom that fills as the clip plays.
 const PROGRESS: f32 = 2.0;
 /// The gap between a bar pushed down and the caption buttons above it.
@@ -113,7 +113,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         pos2(clock_left, bar.center().y - clock.size().y / 2.0),
         palette.secondary,
     );
-    let text_left = bar.left() + INSET + BUTTON + 10.0;
+    let text_left = bar.left() + INSET + BUTTON + 12.0;
     let label = widgets::line(
         ui,
         &crate::markup::plain(&title, &[]),

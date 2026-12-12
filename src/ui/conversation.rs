@@ -12727,7 +12727,7 @@ fn voice_player(
     use crate::audio::State;
     let palette = view.palette;
     let status = view.player.status(&message.id);
-    let button = 36.0;
+    let button = theme::button::CIRCLE_MD;
     let bar_height = 28.0;
     let chip = 44.0;
     let voice_note = matches!(
@@ -12742,9 +12742,9 @@ fn voice_player(
     let shows_chip = media.path.is_some();
     let wave_width = (width
         - button
-        - 10.0
-        - if shows_chip { chip + 10.0 } else { 0.0 }
-        - if voice_note { 0.0 } else { button + 10.0 })
+        - 12.0
+        - if shows_chip { chip + 12.0 } else { 0.0 }
+        - if voice_note { 0.0 } else { button + 12.0 })
     .max(0.0);
     let bars: Vec<u8> = if !waveform.is_empty() {
         waveform.to_vec()
@@ -12774,7 +12774,7 @@ fn voice_player(
         vec2(width.max(0.0), button),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = 12.0;
             match (&media.path, &media.state) {
                 (None, MediaState::Downloading) => waiting(ui, download_fraction(view, message)),
                 (None, _) => {
@@ -12966,11 +12966,14 @@ fn voice_player(
             });
             if !voice_note {
                 let (slot, response) = ui.allocate_exact_size(Vec2::splat(button), Sense::hover());
+                // The music badge is a marker, not a button: it stays at
+                // 36 so it can follow the waveform inside the 40 slot.
+                let badge = 36.0;
                 let at = Rect::from_center_size(
                     pos2(slot.center().x, wave_middle.unwrap_or(slot.center().y)),
-                    Vec2::splat(button),
+                    Vec2::splat(badge),
                 );
-                ui.painter().circle_filled(at.center(), button / 2.0, fill);
+                ui.painter().circle_filled(at.center(), badge / 2.0, fill);
                 theme::paint_icon(ui, Icon::Music, at, 20.0, palette.accent);
                 let label = crate::i18n::gettext(view.locale, "Audio");
                 response.widget_info(|| {
@@ -13080,14 +13083,14 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
         .size()
         .y;
     let row_height = (line_height + COMPOSER_PADDING).round().max(COMPOSER_LINE);
-    let button = row_height;
+    let button = theme::button::CIRCLE_MD;
     // As in WhatsApp: discard at the start, the light and the time, the
     // waveform across the rest, and send at the end.
     ui.allocate_ui_with_layout(
         vec2(ui.available_width().max(0.0), row_height),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = 12.0;
             if theme::circle_button(
                 ui,
                 Icon::Trash,

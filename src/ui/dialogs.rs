@@ -45,10 +45,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // WDS poll details: the panel colour, its rows run edge to edge
     // (`enquete-wds.md` §3).
     let showcase_results = palette.showcase_dark() && matches!(dialog, Dialog::PollResults { .. });
-    // The showcase's clear-chat and shortcuts dialogs: a plain card, no
-    // outline and no shadow, 24 px inside, as WhatsApp Web draws them.
-    let showcase_plain =
-        palette.showcase() && matches!(dialog, Dialog::Shortcuts | Dialog::ConfirmClearChat(_));
+    // The showcase's shortcuts and destructive confirmations: a plain card,
+    // no outline and no shadow, 24 px inside, as WhatsApp Web draws them.
+    let showcase_plain = palette.showcase() && plain_in_showcase(&dialog);
     let frame = Frame::new()
         .fill(if showcase_poll || showcase_results {
             palette.panel
@@ -111,6 +110,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             ui.set_width(match dialog {
                 Dialog::MediaGallery => 0.0,
                 Dialog::Shortcuts => shortcuts_width(ui.ctx().content_rect().width()),
+                _ if showcase_plain => SHOWCASE_CLEAR_WIDTH.min(
+                    (ui.ctx().content_rect().width() - 48.0 - 2.0 * SHOWCASE_DIALOG_MARGIN)
+                        .max(180.0),
+                ),
                 Dialog::About => 380.0,
                 Dialog::ConfirmUnlink => 380.0,
                 Dialog::ConfirmRemoveAccount(_) => 380.0,
@@ -126,10 +129,6 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::ConfirmDeleteChat(_) | Dialog::JoinGroup | Dialog::ConfirmStartOver => {
                     380.0
                 }
-                Dialog::ConfirmClearChat(_) if showcase_plain => SHOWCASE_CLEAR_WIDTH.min(
-                    (ui.ctx().content_rect().width() - 48.0 - 2.0 * SHOWCASE_DIALOG_MARGIN)
-                        .max(180.0),
-                ),
                 Dialog::ConfirmClearChat(_) => 380.0,
                 Dialog::ExportChat { .. } => {
                     380.0_f32.min((ui.ctx().content_rect().width() - 48.0).max(180.0))
@@ -1341,6 +1340,62 @@ const SHOWCASE_DIALOG_RADIUS: u8 = 16;
 const SHOWCASE_DIALOG_MARGIN: f32 = 24.0;
 const SHOWCASE_CLEAR_WIDTH: f32 = 432.0;
 
+/// The dialogs the showcase draws as a plain card: the shortcuts and every
+/// destructive confirmation.
+fn plain_in_showcase(dialog: &Dialog) -> bool {
+    matches!(
+        dialog,
+        Dialog::Shortcuts
+            | Dialog::ConfirmClearChat(_)
+            | Dialog::ConfirmDeleteChat(_)
+            | Dialog::ConfirmBlock { .. }
+            | Dialog::ConfirmUnlink
+            | Dialog::ConfirmRemoveAccount(_)
+            | Dialog::ConfirmClearMediaCache(_)
+            | Dialog::ConfirmLeaveGroup(_)
+            | Dialog::ConfirmDeleteMessage { .. }
+            | Dialog::ConfirmDeleteSelection { .. }
+            | Dialog::ConfirmRemoveStickerPack { .. }
+            | Dialog::ConfirmStartOver
+            | Dialog::ConfirmResetInviteLink(_)
+            | Dialog::ConfirmRemoveMember { .. }
+    )
+}
+
+/// The showcase's heading and quiet paragraphs over a confirmation's
+/// buttons, as WhatsApp Web asks before something it cannot undo.
+fn showcase_question(ui: &mut egui::Ui, palette: &theme::Palette, heading: &str, body: &[&str]) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    theme::paragraph(ui, heading, theme::medium(20.0), palette.text);
+    ui.add_space(16.0);
+    for (index, paragraph) in body.iter().enumerate() {
+        if index > 0 {
+            ui.add_space(8.0);
+        }
+        theme::paragraph(ui, *paragraph, theme::regular(14.0), palette.secondary);
+    }
+    ui.add_space(32.0);
+}
+
+/// The showcase's foot: Cancel and the red button at the right edge. True
+/// when the red one is clicked; Cancel closes the dialog itself.
+fn showcase_confirm_row(app: &mut App, ui: &mut egui::Ui, button: &str, enabled: bool) -> bool {
+    let palette = app.palette;
+    let cancel = crate::i18n::gettext(app.locale, "Cancel");
+    let mut confirmed = false;
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        confirmed = ui
+            .add_enabled_ui(enabled, |ui| showcase_button(ui, &palette, button, true))
+            .inner
+            .clicked();
+        if showcase_button(ui, &palette, &cancel, false).clicked() {
+            app.actions.push(Action::CloseDialog);
+        }
+    });
+    confirmed
+}
+
 /// The showcase's clear-chat confirmation, as WhatsApp Web asks it: the
 /// person or group in the title, one quiet paragraph, and the two buttons
 /// at the foot's right edge.
@@ -1350,31 +1405,16 @@ fn confirm_clear_chat_showcase(app: &mut App, ui: &mut egui::Ui, id: &str) {
     let name = clear_chat_subject(app, id)
         .unwrap_or_else(|| crate::i18n::gettext(locale, "this chat").into_owned());
     let heading = crate::i18n::gettext(locale, "Clear chat with {name}?").replace("{name}", &name);
-    ui.spacing_mut().item_spacing.y = 0.0;
-    theme::paragraph(ui, heading, theme::medium(20.0), palette.text);
-    ui.add_space(16.0);
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "Every message, including downloaded media, is removed from this computer and your phone. The chat itself stays. This cannot be undone.",
-        ),
-        theme::regular(14.0),
-        palette.secondary,
+    let body = crate::i18n::gettext(
+        locale,
+        "Every message, including downloaded media, is removed from this computer and your phone. The chat itself stays. This cannot be undone.",
     );
-    ui.add_space(32.0);
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let clear = crate::i18n::gettext(locale, "Clear chat");
-        if showcase_button(ui, &palette, &clear, true).clicked() {
-            app.actions.push(Action::ClearChat(id.to_owned()));
-            app.actions.push(Action::CloseDialog);
-        }
-        let cancel = crate::i18n::gettext(locale, "Cancel");
-        if showcase_button(ui, &palette, &cancel, false).clicked() {
-            app.actions.push(Action::CloseDialog);
-        }
-    });
+    showcase_question(ui, &palette, &heading, &[&body]);
+    let clear = crate::i18n::gettext(locale, "Clear chat");
+    if showcase_confirm_row(app, ui, &clear, true) {
+        app.actions.push(Action::ClearChat(id.to_owned()));
+        app.actions.push(Action::CloseDialog);
+    }
 }
 
 /// A showcase dialog button: a 40 px pill. `danger` fills it red; the quiet
@@ -2156,6 +2196,16 @@ pub(super) fn confirm_destructive(
     actions: impl IntoIterator<Item = Action>,
 ) {
     let palette = app.palette;
+    let enabled = !matches!(app.dialog, Some(Dialog::ConfirmBlock { .. }))
+        || (app.is_connected() && app.blocklist.editable());
+    if palette.showcase() {
+        showcase_question(ui, &palette, heading, body);
+        if showcase_confirm_row(app, ui, button, enabled) {
+            app.actions.extend(actions);
+            app.actions.push(Action::CloseDialog);
+        }
+        return;
+    }
     title(ui, app, heading);
     for (index, paragraph) in body.iter().enumerate() {
         let (font, colour) = if index == 0 {
@@ -2169,8 +2219,6 @@ pub(super) fn confirm_destructive(
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let enabled = !matches!(app.dialog, Some(Dialog::ConfirmBlock { .. }))
-                || (app.is_connected() && app.blocklist.editable());
             if ui
                 .add_enabled_ui(enabled, |ui| danger_button(ui, app, button))
                 .inner
@@ -2191,6 +2239,19 @@ pub(super) fn confirm_destructive(
 fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
+    if palette.showcase() {
+        let heading = crate::i18n::gettext(locale, "Reset the invite link?");
+        let body = crate::i18n::gettext(
+            locale,
+            "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
+        );
+        showcase_question(ui, &palette, &heading, &[&body]);
+        let reset = crate::i18n::gettext(locale, "Reset link");
+        if showcase_confirm_row(app, ui, &reset, true) {
+            app.actions.push(Action::ResetInviteLink(chat.to_owned()));
+        }
+        return;
+    }
     title(
         ui,
         app,
@@ -2254,6 +2315,25 @@ fn confirm_remove_member(app: &mut App, ui: &mut egui::Ui, chat: &str, member: &
         .chat(chat)
         .map(|chat| app.chat_title(chat))
         .unwrap_or_default();
+    if palette.showcase() {
+        let heading = crate::i18n::gettext(locale, "Remove from the group?");
+        let body = crate::i18n::gettext(
+            locale,
+            "{name} will no longer receive messages from {group}. You can add them again later.",
+        )
+        .replace("{name}", &name)
+        .replace("{group}", &group);
+        showcase_question(ui, &palette, &heading, &[&body]);
+        let remove = crate::i18n::gettext(locale, "Remove");
+        if showcase_confirm_row(app, ui, &remove, true) {
+            app.actions.push(Action::ChangeGroupMember {
+                chat: chat.to_owned(),
+                member: member.to_owned(),
+                change: crate::group_admin::MemberChange::Remove,
+            });
+        }
+        return;
+    }
     title(
         ui,
         app,
@@ -2310,6 +2390,10 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
     } else {
         crate::i18n::gettext(locale, "Leave this group?")
     };
+    if palette.showcase() {
+        leave_group_showcase(app, ui, id, question.as_ref(), archived, channel);
+        return;
+    }
     title(ui, app, question.as_ref());
     theme::paragraph(
         ui,
@@ -2361,6 +2445,85 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
             }
         });
     });
+}
+
+/// The showcase's leave confirmation: the plain card's heading and
+/// paragraph, then Cancel and the red Leave at the foot's right edge. Leave
+/// and archive, a quiet third choice, takes the foot's left edge when the
+/// three fit on one line, and its own line above them when they do not.
+fn leave_group_showcase(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    id: &str,
+    question: &str,
+    archived: bool,
+    channel: bool,
+) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let body = crate::i18n::gettext(
+        locale,
+        "You will not receive new messages. The local history stays on this computer.",
+    );
+    showcase_question(ui, &palette, question, &[&body]);
+    let leave = if channel {
+        crate::i18n::gettext(locale, "Leave channel")
+    } else {
+        crate::i18n::gettext(locale, "Leave group")
+    };
+    let archive = (!archived).then(|| {
+        if channel {
+            crate::i18n::gettext(locale, "Leave channel and archive")
+        } else {
+            crate::i18n::gettext(locale, "Leave group and archive")
+        }
+    });
+    let cancel = crate::i18n::gettext(locale, "Cancel");
+    let width = |label: &str| {
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.text)
+            .size()
+            .x
+            + 48.0
+    };
+    let gap = 8.0;
+    let one_line = archive.as_ref().is_none_or(|archive| {
+        width(archive) + width(&leave) + width(&cancel) + 2.0 * gap + 16.0 <= ui.available_width()
+    });
+    let mut archive_clicked = false;
+    if let Some(archive) = archive.as_ref().filter(|_| !one_line) {
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), theme::button::TEXT_MD),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
+            },
+        );
+        ui.add_space(gap);
+    }
+    let leave_clicked = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            if let Some(archive) = archive.as_ref().filter(|_| one_line) {
+                archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let leave_clicked = showcase_button(ui, &palette, &leave, true).clicked();
+                if showcase_button(ui, &palette, &cancel, false).clicked() {
+                    app.actions.push(Action::CloseDialog);
+                }
+                leave_clicked
+            })
+            .inner
+        })
+        .inner;
+    if leave_clicked || archive_clicked {
+        app.actions.push(Action::LeaveGroup {
+            chat: id.to_owned(),
+            archive: archive_clicked,
+        });
+    }
 }
 
 fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {

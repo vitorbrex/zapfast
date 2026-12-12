@@ -161,10 +161,11 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                             });
                     },
                 );
-                send = theme::circle_button(
+                send = theme::circle_button_sized(
                     ui,
                     Icon::Send,
-                    44.0,
+                    theme::button::CIRCLE_LG,
+                    theme::button::GLYPH_LG,
                     palette.accent,
                     palette.accent_hover,
                     palette.on_accent,
