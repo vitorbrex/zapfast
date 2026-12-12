@@ -3758,6 +3758,9 @@ pub enum Action {
     /// Unlinks this computer from the lock screen. The lock lifts, and its
     /// password is forgotten, once WhatsApp has unlinked it.
     UnlinkLockedApp,
+    /// Opens (`true`) or closes the App lock page of Settings. Opening it
+    /// without a password opens the form that sets one.
+    AppLockPage(bool),
     /// Opens a password form in Settings, or closes it with `None`.
     AppLockForm(Option<crate::app_lock::FormMode>),
     /// Submits the Settings password form.

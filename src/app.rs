@@ -8317,6 +8317,7 @@ impl App {
                 // Typed passwords do not wait in a form nobody sees.
                 if page != Page::Settings && !self.app_lock.checking() {
                     self.app_lock.form = None;
+                    self.app_lock.page = false;
                 }
                 if matches!(self.dialog, Some(Dialog::NewContact)) {
                     self.cancel_contact_dialog_request();
@@ -11154,6 +11155,14 @@ impl App {
                     for account in &self.accounts {
                         account.backend.send(Command::Unlink);
                     }
+                }
+            }
+            Action::AppLockPage(open) => {
+                use crate::app_lock::{Form, FormMode};
+                if !self.app_lock.checking() {
+                    self.app_lock.page = open;
+                    self.app_lock.form = (open && self.settings.app_lock_hash.is_none())
+                        .then(|| Form::new(FormMode::Set));
                 }
             }
             Action::AppLockForm(mode) => {
@@ -30272,6 +30281,33 @@ mod app_lock_tests {
         app.apply(Action::SubmitAppLockForm, &ctx);
         finish(&mut app, &ctx);
         assert_eq!(app.settings.app_lock_hash, None);
+        assert_eq!(app.app_lock.form, None);
+    }
+
+    #[test]
+    fn the_app_lock_page_opens_with_the_form_only_without_a_password() {
+        let ctx = egui::Context::default();
+        let mut app = app_with(settings(None));
+        app.page = Page::Settings;
+        app.apply(Action::AppLockPage(true), &ctx);
+        assert!(app.app_lock.page);
+        assert_eq!(
+            app.app_lock.form.as_ref().map(|form| form.mode),
+            Some(FormMode::Set)
+        );
+        app.apply(Action::AppLockPage(false), &ctx);
+        assert!(!app.app_lock.page);
+        assert_eq!(app.app_lock.form, None);
+        // Leaving Settings closes the page.
+        app.apply(Action::AppLockPage(true), &ctx);
+        app.apply(Action::Open(Page::Chats), &ctx);
+        assert!(!app.app_lock.page);
+        assert_eq!(app.app_lock.form, None);
+
+        let mut app = unlocked_app();
+        app.page = Page::Settings;
+        app.apply(Action::AppLockPage(true), &ctx);
+        assert!(app.app_lock.page);
         assert_eq!(app.app_lock.form, None);
     }
 

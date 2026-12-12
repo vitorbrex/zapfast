@@ -302,6 +302,10 @@ fn category_row(app: &mut App, ui: &mut egui::Ui, category: Category) {
             app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
         } else {
             app.settings_category = Some(category);
+            if !app.app_lock.checking() {
+                app.app_lock.page = false;
+                app.app_lock.form = None;
+            }
         }
     }
 }
