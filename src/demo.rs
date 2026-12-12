@@ -26102,7 +26102,8 @@ mod tests {
             "plus centre is {left} from the left, send's {right} from the right"
         );
         let apart = emoji.center().x - plus.center().x;
-        assert!(apart <= 32.0, "plus and emoji are {apart} apart");
+        // Their 40-point targets meet edge to edge, neither overlapping.
+        assert!(apart <= 40.5, "plus and emoji are {apart} apart");
     }
 
     /// The recorder runs discard, time, waveform and send from left to right,

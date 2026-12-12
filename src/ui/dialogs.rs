@@ -1640,31 +1640,6 @@ fn shortcuts_showcase(app: &mut App, ui: &mut egui::Ui) {
                 });
             }
         });
-    ui.add_space(16.0);
-    let mut hints = app.settings.show_shortcut_hints;
-    let changed = ui
-        .scope(|ui| {
-            let widgets = &mut ui.visuals_mut().widgets;
-            for state in [
-                &mut widgets.inactive,
-                &mut widgets.hovered,
-                &mut widgets.active,
-            ] {
-                state.bg_fill = egui::Color32::TRANSPARENT;
-                state.bg_stroke = Stroke::new(1.5, palette.secondary);
-                state.fg_stroke = Stroke::new(2.0, palette.text);
-            }
-            widgets.hovered.bg_stroke = Stroke::new(1.5, palette.text);
-            ui.checkbox(
-                &mut hints,
-                crate::i18n::gettext(locale, "Show shortcut hints under the message box"),
-            )
-            .changed()
-        })
-        .inner;
-    if changed {
-        app.actions.push(Action::SetShortcutHints(hints));
-    }
 }
 
 fn join_group(app: &mut App, ui: &mut egui::Ui) {
