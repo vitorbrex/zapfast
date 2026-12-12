@@ -1623,6 +1623,9 @@ pub fn paint_shadow_below(ui: &Ui, palette: &Palette, left: f32, right: f32, edg
 /// bottom is. A stroke centred on the edge would lose the half the content
 /// beside it paints over, and all but vanish at some display scales.
 pub fn paint_edge_beside(ui: &Ui, palette: &Palette, panel: Rect) {
+    if cards(palette) {
+        return;
+    }
     ui.painter().rect_filled(
         Rect::from_min_max(
             pos2(panel.right() - 1.0, panel.top()),
@@ -1630,6 +1633,51 @@ pub fn paint_edge_beside(ui: &Ui, palette: &Palette, panel: Rect) {
         ),
         0.0,
         palette.pane_edge(),
+    );
+}
+
+/// The gap around each card on the dark showcase, on the window's level.
+pub const CARD_GUTTER: i8 = 8;
+/// A card's corner: the search field's pill (radius 20) sits 12 in from
+/// the card's edge, so the card's corner follows it, a step wider.
+pub const CARD_RADIUS: u8 = 16;
+
+/// Whether the panes draw as cards on the window, as the dark showcase does:
+/// the list and the conversation stand apart by their own level, with no
+/// line between them.
+pub fn cards(palette: &Palette) -> bool {
+    palette.showcase_dark()
+}
+
+/// The frame of a pane drawn as a card: the window's level all around, the
+/// gutter on the sides `left` and `right` choose, and the top and bottom.
+pub fn card_frame(palette: &Palette, left: bool, right: bool) -> egui::Frame {
+    let side = |on: bool| if on { CARD_GUTTER } else { 0 };
+    egui::Frame::new()
+        .fill(palette.rail())
+        .inner_margin(egui::Margin {
+            left: side(left),
+            right: side(right),
+            top: CARD_GUTTER,
+            bottom: CARD_GUTTER,
+        })
+}
+
+/// Fills a card's body under its content.
+pub fn paint_card(ui: &Ui, fill: Color32) -> Rect {
+    let rect = ui.max_rect();
+    ui.painter().rect_filled(rect, CARD_RADIUS, fill);
+    rect
+}
+
+/// Rounds a card's corners over whatever its content drew there, a list
+/// row or a wallpaper, with the window's own colour.
+pub fn paint_card_corners(ui: &Ui, palette: &Palette, rect: Rect) {
+    ui.painter().rect_stroke(
+        rect,
+        CARD_RADIUS,
+        egui::Stroke::new(f32::from(CARD_RADIUS), palette.rail()),
+        egui::StrokeKind::Outside,
     );
 }
 
@@ -2020,7 +2068,7 @@ fn dotted_chip(
 /// The open filter chip's fill: WhatsApp's de-emphasised accent.
 fn chip_selected(palette: &Palette) -> Color32 {
     if palette.dark {
-        Color32::from_rgb(0x24, 0x26, 0x26)
+        palette.surface_active
     } else {
         Color32::from_rgb(0xf1, 0xee, 0xeb)
     }

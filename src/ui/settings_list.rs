@@ -110,12 +110,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .resizable(false)
         .exact_size(super::chats::list_width(ui.ctx()))
         .show_separator_line(false)
-        .frame(
+        .frame(if super::widgets::cards(&palette) {
+            super::widgets::card_frame(&palette, false, true)
+        } else {
             Frame::new()
                 .fill(palette.sidebar())
-                .inner_margin(Margin::ZERO),
-        )
+                .inner_margin(Margin::ZERO)
+        })
         .show(ui, |ui| {
+            let card = super::widgets::cards(&palette)
+                .then(|| super::widgets::paint_card(ui, palette.sidebar()));
             let top = ui.max_rect();
             super::caption_drag(
                 ui,
@@ -160,6 +164,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         });
                 },
             );
+            if let Some(card) = card {
+                widgets::paint_card_corners(ui, &palette, card);
+            }
         });
     widgets::paint_edge_beside(ui, &palette, response.response.rect);
 }
@@ -168,6 +175,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 fn divider(app: &App, ui: &mut egui::Ui, before: f32) {
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), before + 11.0), Sense::hover());
+    // Dark: the space alone parts the groups, with no line.
+    if widgets::cards(&app.palette) {
+        return;
+    }
     let y = (rect.top() + before).round() + 0.5;
     ui.painter().hline(
         (rect.left() + DIVIDER_LEFT)..=(rect.right() - DIVIDER_RIGHT),
@@ -373,12 +384,17 @@ fn tip(app: &mut App, ui: &mut egui::Ui) {
         pos2(slot.left() + MARGIN, slot.top()),
         pos2(slot.right() - TIP_RIGHT, slot.top() + TIP_HEIGHT),
     );
-    ui.painter().rect_stroke(
-        card,
-        16.0,
-        Stroke::new(1.0, palette.outline),
-        egui::StrokeKind::Inside,
-    );
+    // Dark: a raised fill, no line, as the reference's nested cards.
+    if widgets::cards(&palette) {
+        ui.painter().rect_filled(card, 16.0, palette.surface);
+    } else {
+        ui.painter().rect_stroke(
+            card,
+            16.0,
+            Stroke::new(1.0, palette.outline),
+            egui::StrokeKind::Inside,
+        );
+    }
     theme::paint_icon(
         ui,
         Icon::Lightbulb,

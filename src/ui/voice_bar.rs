@@ -15,6 +15,8 @@ const INSET: f32 = 12.0;
 const BUTTON: f32 = 28.0;
 /// The line along the bottom that fills as the clip plays.
 const PROGRESS: f32 = 2.0;
+/// The gap between a bar pushed down and the caption buttons above it.
+const CAPTION_CLEARANCE: f32 = 2.0;
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let Some((chat, message)) = app.voice_elsewhere() else {
@@ -30,7 +32,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.available_rect_before_wrap(),
         ui.available_width(),
     );
-    ui.add_space(room.top);
+    // GNOME's round buttons reach a point past the footprint's height: a
+    // bar pushed under them keeps clear of that point too.
+    ui.add_space(if room.top > 0.0 {
+        room.top + CAPTION_CLEARANCE
+    } else {
+        0.0
+    });
     let (bar, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);

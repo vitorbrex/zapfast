@@ -443,7 +443,7 @@ fn destination_button(
         if palette.showcase() && (lit || hovered) {
             // The reference: a round plate, a step off the rail.
             let fill = if palette.dark {
-                egui::Color32::from_rgb(0x34, 0x36, 0x36)
+                palette.surface
             } else {
                 egui::Color32::from_rgb(0xef, 0xec, 0xea)
             };

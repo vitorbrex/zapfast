@@ -78,35 +78,42 @@ pub enum BubbleStyle {
 }
 
 impl Palette {
-    /// The showcase's dark theme: the neutral dark palette of WhatsApp's
-    /// own design tokens, measured, with their see-through states laid
-    /// over the list's colour so every field stays opaque.
+    /// The showcase's dark theme, in four levels of elevation: the window
+    /// behind everything, the cards on it (the list, the panes), the fields
+    /// and rows inside a card, and the menus and dialogs above all of them.
+    /// Each level is a step lighter, so depth reads without lines or
+    /// shadows (`decisoes/2026-12-12-paleta-escura-por-elevacao.md`).
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x16, 0x17, 0x17),
-            panel: Color32::from_rgb(0x16, 0x17, 0x17),
-            // White at 10% over the list.
-            surface: Color32::from_rgb(0x2e, 0x2f, 0x2f),
-            surface_hover: Color32::from_rgb(0x2e, 0x2f, 0x2f),
-            surface_active: Color32::from_rgb(0x42, 0x44, 0x45),
-            outline: Color32::from_rgb(0x2e, 0x2f, 0x2f),
-            text: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-            // White at 60% over the list.
-            secondary: Color32::from_rgb(0xa2, 0xa2, 0xa2),
-            dim: Color32::from_rgb(0xa2, 0xa2, 0xa2),
+            // Level 0: the window, around and between the cards.
+            window: Color32::from_rgb(0x12, 0x13, 0x14),
+            // Level 1: a card.
+            panel: Color32::from_rgb(0x1b, 0x1c, 0x1e),
+            // Level 2: a field, a chip or a row inside a card.
+            surface: Color32::from_rgb(0x26, 0x27, 0x2a),
+            surface_hover: Color32::from_rgb(0x23, 0x24, 0x27),
+            surface_active: Color32::from_rgb(0x2e, 0x2f, 0x33),
+            outline: Color32::from_rgb(0x2e, 0x2f, 0x33),
+            text: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+            // 8.5:1 on a card, 6.6:1 on a selected row.
+            secondary: Color32::from_rgb(0xb5, 0xb7, 0xba),
+            dim: Color32::from_rgb(0xb5, 0xb7, 0xba),
             // The neutral theme's accent is the text white; its green is
             // kept for badges and unread marks (`brand`).
-            accent: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-            // The accent at 80% over the panel, the reference's hover.
-            accent_hover: Color32::from_rgb(0xcc, 0xcc, 0xcc),
+            accent: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+            // The accent at 80% over a card, the reference's hover.
+            accent_hover: Color32::from_rgb(0xc6, 0xc7, 0xc9),
             on_accent: Color32::from_rgb(0x0a, 0x0a, 0x0a),
             danger: Color32::from_rgb(0xfb, 0x50, 0x61),
             warning: Color32::from_rgb(0xff, 0xd2, 0x79),
-            overlay: Color32::from_rgb(0x1d, 0x1f, 0x1f),
+            // Level 3: menus, popovers and dialogs.
+            overlay: Color32::from_rgb(0x38, 0x39, 0x3e),
             shadow: Color32::from_black_alpha(140),
-            chat: Color32::from_rgb(0x16, 0x17, 0x17),
-            bubble_in: Color32::from_rgb(0x24, 0x26, 0x26),
+            // The conversation's card, a shade under the list's so the
+            // bubbles stand out.
+            chat: Color32::from_rgb(0x17, 0x18, 0x1a),
+            bubble_in: Color32::from_rgb(0x26, 0x27, 0x2a),
             bubble_out: Color32::from_rgb(0x14, 0x4d, 0x37),
             link: Color32::from_rgb(0x21, 0xc0, 0x63),
             read: Color32::from_rgb(0x53, 0xbd, 0xeb),
@@ -286,20 +293,22 @@ impl Palette {
     }
 
     /// A menu row's hover and the line between menu groups: on the dark
-    /// showcase, white at 10 % over the menu's fill.
+    /// showcase, a step above the menu's own level.
     pub fn menu_hover(&self) -> Color32 {
         if self.showcase_dark() {
-            Color32::from_rgb(0x34, 0x36, 0x36)
+            Color32::from_rgb(0x44, 0x45, 0x4a)
         } else {
             self.surface_hover
         }
     }
 
-    /// A hovered or open row's card: on the dark showcase, white at 10 %
-    /// over whatever lies under it (WDS `surface-highlight`).
+    /// A hovered or open row's card: on the dark showcase, the picked
+    /// row's own level.
     pub fn highlight(&self) -> Color32 {
         if self.showcase_dark() {
-            Color32::from_white_alpha(26)
+            // Under the menus' level, so a menu over a picked row keeps
+            // its edges.
+            self.surface_active
         } else {
             self.surface_hover
         }
@@ -315,24 +324,20 @@ impl Palette {
         }
     }
 
-    /// Secondary text and icons: on the dark showcase, white at 60 % over
-    /// whatever lies under it (WDS `content-deemphasized`).
+    /// Secondary text and icons: on the dark showcase, white at 70 % over
+    /// whatever lies under it, the secondary text's own grey on a card.
     pub fn deemphasized(&self) -> Color32 {
         if self.showcase_dark() {
-            Color32::from_white_alpha(153)
+            Color32::from_white_alpha(178)
         } else {
             self.dim
         }
     }
 
     /// The hairline between the rail, the list and the conversation: on the
-    /// dark showcase, the same white at 10 % as the menu's lines.
+    /// dark showcase, the field level, as the cards already stand apart.
     pub fn pane_edge(&self) -> Color32 {
-        if self.showcase_dark() {
-            Color32::from_rgb(0x34, 0x36, 0x36)
-        } else {
-            self.outline
-        }
+        self.outline
     }
 
     /// The navigation rail's background: the chat list's, one shade darker,
@@ -343,7 +348,7 @@ impl Palette {
         // The showcase's rail is the navigation bar's own tone.
         if *self == Self::dark() || *self == Self::light() {
             return if self.dark {
-                Color32::from_rgb(0x1d, 0x1f, 0x1f)
+                self.window
             } else {
                 Color32::from_rgb(0xf7, 0xf5, 0xf3)
             };
@@ -820,7 +825,13 @@ pub fn apply(ctx: &egui::Context, palette: &Palette) {
     visuals.hyperlink_color = palette.link;
     visuals.selection.bg_fill = palette.accent.gamma_multiply(0.35);
     visuals.selection.stroke = Stroke::new(FOCUS_STROKE_WIDTH, palette.accent);
-    visuals.window_stroke = Stroke::new(1.0, palette.outline);
+    // Menus and dialogs on the dark showcase stand a level above what lies
+    // under them by their fill alone, as the reference draws them.
+    visuals.window_stroke = if palette.showcase_dark() {
+        Stroke::NONE
+    } else {
+        Stroke::new(1.0, palette.outline)
+    };
     visuals.window_corner_radius = CornerRadius::same(RADIUS + 2);
     visuals.menu_corner_radius = CornerRadius::same(RADIUS);
     visuals.window_shadow = palette.modal_shadow();
@@ -1695,15 +1706,15 @@ impl Palette {
     pub fn picker_colors(&self) -> PickerColors {
         if self.dark {
             PickerColors {
-                frame: Color32::from_rgb(0x1d, 0x1f, 0x1f),
-                search_focus_fill: Color32::from_rgb(0x16, 0x17, 0x17),
+                frame: Color32::from_rgb(0x38, 0x39, 0x3e),
+                search_focus_fill: Color32::from_rgb(0x1b, 0x1c, 0x1e),
                 search_focus_border: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-                search_idle_fill: Color32::from_rgb(0x34, 0x36, 0x36),
+                search_idle_fill: Color32::from_rgb(0x44, 0x45, 0x4a),
                 icon_idle: Color32::from_rgb(0xae, 0xba, 0xc1),
                 icon_active: Color32::from_rgb(0xfa, 0xfa, 0xfa),
                 indicator: Color32::from_rgb(0xfa, 0xfa, 0xfa),
-                seg_line: Color32::from_rgb(0x34, 0x36, 0x36),
-                seg_active_fill: Color32::from_rgb(0x24, 0x26, 0x26),
+                seg_line: Color32::from_rgb(0x44, 0x45, 0x4a),
+                seg_active_fill: Color32::from_rgb(0x26, 0x27, 0x2a),
                 seg_idle_text: Color32::from_rgb(0xa5, 0xa5, 0xa5),
             }
         } else {

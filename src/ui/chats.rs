@@ -14,22 +14,30 @@ use super::widgets;
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     search_keyboard(app, ui);
     let palette = app.palette;
+    let cards = widgets::cards(&palette);
+    let frame = if cards {
+        widgets::card_frame(&palette, false, true)
+    } else {
+        Frame::new()
+            .fill(palette.sidebar())
+            .inner_margin(Margin::ZERO)
+    };
     let panel = egui::Panel::left("chats")
         .resizable(false)
         .exact_size(list_width(ui.ctx()))
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.sidebar())
-                .inner_margin(Margin::ZERO),
-        );
+        .frame(frame);
     let response = panel.show(ui, |ui| {
+        let card = cards.then(|| widgets::paint_card(ui, palette.sidebar()));
         // With no search under it, the Updates header meets its rows.
         if app.page == Page::Updates {
             ui.spacing_mut().item_spacing.y = 0.0;
         }
         header(app, ui);
         body(app, ui);
+        if let Some(card) = card {
+            widgets::paint_card_corners(ui, &palette, card);
+        }
     });
     // Separate the panel from the conversation, as the header's line does.
     widgets::paint_edge_beside(ui, &palette, response.response.rect);
