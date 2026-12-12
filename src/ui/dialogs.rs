@@ -21,8 +21,13 @@ pub(crate) fn modal_id() -> egui::Id {
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(dialog) = app.dialog.clone() else {
+        super::media_gallery::release(app, ctx);
         return;
     };
+    if dialog == Dialog::MediaGallery {
+        super::media_gallery::show(app, ctx);
+        return;
+    }
     let palette = app.palette;
     // The new-chat flow draws in the list pane instead of a modal.
     if super::new_chat_panel::active(app) && super::new_chat_panel::drawn(ctx) {
@@ -104,6 +109,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .backdrop_color(palette.shadow)
         .show(ctx, |ui| {
             ui.set_width(match dialog {
+                Dialog::MediaGallery => 0.0,
                 Dialog::Shortcuts => shortcuts_width(ui.ctx().content_rect().width()),
                 Dialog::About => 380.0,
                 Dialog::ConfirmUnlink => 380.0,
@@ -178,6 +184,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 } => interactive_list(app, ui, &chat, &message, button),
                 Dialog::Labels => super::labels::manager(app, ui, &palette),
                 Dialog::Shortcuts if showcase_plain => shortcuts_showcase(app, ui),
+                Dialog::MediaGallery => {}
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
                 Dialog::ConfirmUnlink => confirm_unlink(app, ui),

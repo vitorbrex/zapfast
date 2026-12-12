@@ -1,5 +1,6 @@
 //! Offline sample data for screenshots, recorded tours, and headless UI tests.
 
+mod gallery;
 pub mod stock;
 pub mod tour;
 
@@ -3391,6 +3392,37 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.location_draft = "-23.5505, -46.6333".into();
             }
             "shortcuts" => app.dialog = Some(Dialog::Shortcuts),
+            // The Media window, on its three tabs, with the filter menu
+            // open, and in selection mode.
+            "media-gallery"
+            | "media-gallery-docs"
+            | "media-gallery-links"
+            | "media-gallery-filter"
+            | "media-gallery-select" => {
+                use crate::ui::media_gallery::{Tab, open_with};
+                let tab = match part {
+                    "media-gallery-docs" => Tab::Docs,
+                    "media-gallery-links" | "media-gallery-select" => Tab::Links,
+                    _ => Tab::Media,
+                };
+                open_with(app, gallery::entries(), tab);
+                app.media_gallery.filter_open = part == "media-gallery-filter";
+                if part == "media-gallery-select" {
+                    app.media_gallery.selecting = true;
+                    let links: Vec<usize> = app
+                        .media_gallery
+                        .entries
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, e)| {
+                            matches!(e.kind, crate::ui::media_gallery::Kind::Link { .. })
+                        })
+                        .map(|(i, _)| i)
+                        .take(2)
+                        .collect();
+                    app.media_gallery.selected.extend(links);
+                }
+            }
             "about" => app.dialog = Some(Dialog::About),
             "failed" => {
                 // The newest outgoing message in the open chat failed to send.
@@ -10721,6 +10753,11 @@ mod tests {
             "theme=Rose Pine Dawn.json",
             "theme=Tokyo Night.json",
             "shortcuts",
+            "media-gallery",
+            "media-gallery-docs",
+            "media-gallery-links",
+            "media-gallery-filter",
+            "media-gallery-select",
             "about",
             "failed",
             "info",

@@ -597,6 +597,8 @@ pub struct App {
     pub(crate) info_textures: HashSet<String>,
     /// The texture name of each listed picture, in the listing's order.
     pub(crate) info_uris: Vec<String>,
+    /// What the Media window shows while it is open.
+    pub(crate) media_gallery: crate::ui::media_gallery::State,
     /// Texture names a new listing or another chat's left out, freed on
     /// the panel's next frame though the panel stays open.
     pub(crate) info_released: Vec<String>,
@@ -1829,6 +1831,7 @@ impl App {
             scroll_route: ScrollRoute::default(),
             page: Page::Chats,
             dialog: None,
+            media_gallery: Default::default(),
             nav_history: History::default(),
             forward_search: String::new(),
             forward_recipients: Vec::new(),

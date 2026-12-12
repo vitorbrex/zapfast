@@ -23,6 +23,7 @@ pub mod locations;
 pub mod lock;
 pub mod login;
 pub mod look;
+pub mod media_gallery;
 pub mod menu;
 pub mod message_info;
 pub mod new_chat_panel;
