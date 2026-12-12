@@ -2268,7 +2268,9 @@ fn paint_row_head(
             pos2(badge_right - 10.0, line_y + 8.0),
             head.count,
             head.marked_unread,
-            muted,
+            // A muted chat keeps the green badge, as on WhatsApp; the bell
+            // beside it says it is muted.
+            false,
         );
         badge_right -= width + 6.0;
     }
@@ -2676,15 +2678,15 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> e
         }
         if chat.looks_unread() {
             // Top right, clear of the disappearing-messages timer in the
-            // bottom right corner. A muted chat's badge is dimmed, as in the
-            // full row.
+            // bottom right corner. A muted chat's badge stays green, as in
+            // the full row.
             widgets::unread_indicator(
                 ui,
                 &palette,
                 compact_badge_center(avatar_rect),
                 chat.unread,
                 chat.marked_unread,
-                chat.muted(crate::util::now()),
+                false,
             );
         }
     }
