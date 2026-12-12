@@ -2957,6 +2957,24 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     call.outcome = Some(crate::calls::CallOutcome::Failed);
                 }
             }
+            // The chat beside a live call, voice and video: the call goes on
+            // under the panel, which closes without ending it.
+            "call-chat" | "call-video-chat" => {
+                call_sample(app, false, part == "call-video-chat");
+                app.call_chat_open = true;
+            }
+            // The microphone off, on a video call so the corner badge shows too.
+            "call-muted" => {
+                call_sample(app, false, true);
+                if let Some(call) = app.call.as_mut() {
+                    call.muted = true;
+                }
+            }
+            // The menu of more options, open over the bar.
+            "call-more" => {
+                call_sample(app, false, false);
+                app.call_more_open = true;
+            }
             "call-devices" => {
                 call_sample(app, false, false);
                 app.call_devices = crate::calls::DeviceList {
@@ -10660,6 +10678,10 @@ mod tests {
             "call-bubbles,light",
             "call",
             "call-active",
+            "call-chat",
+            "call-video-chat",
+            "call-muted",
+            "call-more",
             "call-outgoing",
             "call-connecting",
             "call-failed",
