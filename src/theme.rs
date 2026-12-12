@@ -1202,6 +1202,96 @@ pub fn icon_button(
     }
 }
 
+/// The button scale: every button's side and the glyph inside it, on the
+/// 4/8 grid, measured against WhatsApp Web (`01-design-system/botao-escala.md`).
+pub mod button {
+    /// A small icon button: closing a bar, clearing a field.
+    pub const ICON_SM: f32 = 32.0;
+    /// The icon button of headers and bars: its round hover is this wide.
+    pub const ICON_MD: f32 = 40.0;
+    /// The glyph in a small icon button.
+    pub const GLYPH_SM: f32 = 16.0;
+    /// The glyph beside the rail's plates.
+    pub const GLYPH_MD: f32 = 20.0;
+    /// The glyph in a header's buttons and in round buttons.
+    pub const GLYPH_LG: f32 = 24.0;
+    /// A round filled button: New chat, the newest message.
+    pub const CIRCLE_MD: f32 = 40.0;
+    /// A large round action: confirming a step.
+    pub const CIRCLE_LG: f32 = 48.0;
+    /// A small text button.
+    pub const TEXT_SM: f32 = 32.0;
+    /// A text button.
+    pub const TEXT_MD: f32 = 40.0;
+    /// The room each side of a text button's label.
+    pub const TEXT_PAD: f32 = 16.0;
+}
+
+/// Frameless icon button `side` wide and tall around a `glyph`-wide icon:
+/// [`icon_button`] on the [`button`] scale rather than its icon's size.
+pub fn icon_button_sized(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    side: f32,
+    glyph: f32,
+    color: Color32,
+    hover: Color32,
+    tooltip: &str,
+) -> Response {
+    let style = fastframe_ui::button_styles::FramelessIcon { color, hover };
+    let response = ui.add(
+        fastframe_ui::Button::icon_only(icon.image(color, glyph))
+            .style(&style)
+            .icon_size(glyph)
+            .height(side)
+            .accessibility_label(tooltip),
+    );
+    reveal_focus(&response);
+    #[cfg(any(test, feature = "demo"))]
+    crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
+    if tooltip.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
+/// Round filled button `diameter` wide around a `glyph`-wide icon:
+/// [`circle_button`] with its glyph on the [`button`] scale.
+#[allow(clippy::too_many_arguments)]
+pub fn circle_button_sized(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    diameter: f32,
+    glyph: f32,
+    fill: Color32,
+    fill_hover: Color32,
+    icon_color: Color32,
+    tooltip: &str,
+) -> Response {
+    let response = ui.add(
+        fastframe_ui::Button::icon_only(icon.image(icon_color, glyph))
+            .height(diameter)
+            .icon_size(glyph)
+            .colors(fastframe_ui::ButtonColors {
+                background: fill,
+                foreground: icon_color,
+                hover_background: fill_hover,
+                hover_foreground: icon_color,
+            })
+            .accessibility_label(tooltip),
+    );
+    reveal_focus(&response);
+    focus_outline_on_fill(ui, response.id, response.rect, diameter / 2.0, fill);
+    #[cfg(any(test, feature = "demo"))]
+    crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
+    if tooltip.is_empty() {
+        response
+    } else {
+        response.on_hover_text(tooltip)
+    }
+}
+
 /// Round filled icon button: fastframe-ui's button in its own colours,
 /// as round as it is tall, named for screen readers by its tooltip.
 pub fn circle_button(
@@ -1737,6 +1827,41 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sized icon button is as wide and tall as its step on the scale,
+    /// whatever its glyph, and a sized round one as its diameter.
+    #[test]
+    fn sized_buttons_take_their_step_on_the_scale() {
+        let ctx = egui::Context::default();
+        crate::ui::look::install(&ctx, &Palette::dark());
+        let mut rects = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for (side, glyph) in [
+                (button::ICON_SM, button::GLYPH_SM),
+                (button::ICON_MD, button::GLYPH_MD),
+                (button::ICON_MD, button::GLYPH_LG),
+            ] {
+                let response =
+                    icon_button_sized(ui, Icon::X, side, glyph, Color32::WHITE, Color32::WHITE, "");
+                rects.push((side, response.rect));
+            }
+            let response = circle_button_sized(
+                ui,
+                Icon::Plus,
+                button::CIRCLE_LG,
+                button::GLYPH_LG,
+                Color32::BLACK,
+                Color32::BLACK,
+                Color32::WHITE,
+                "",
+            );
+            rects.push((button::CIRCLE_LG, response.rect));
+        });
+        output.textures_delta.clear();
+        for (side, rect) in rects {
+            assert_eq!(rect.size(), egui::Vec2::splat(side), "{side}");
+        }
+    }
 
     /// Timers count in Inter's tabular figures whatever face draws the
     /// rest, and fall back like the interface text of their weight.

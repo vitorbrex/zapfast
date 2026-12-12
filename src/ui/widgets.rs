@@ -1338,18 +1338,19 @@ pub fn search_field(
         // The button's own size: a smaller box let it overflow downwards,
         // which put the cross below the field's middle.
         let clear_rect = Rect::from_center_size(
-            pos2(rect.right() - 17.0, rect.center().y),
-            Vec2::splat(15.0 + theme::ICON_BUTTON_PAD),
+            pos2(rect.right() - 20.0, rect.center().y),
+            Vec2::splat(theme::button::ICON_SM),
         );
         let mut clear = ui.new_child(
             UiBuilder::new()
                 .max_rect(clear_rect)
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
-        if theme::icon_button(
+        if theme::icon_button_sized(
             &mut clear,
             Icon::X,
-            15.0,
+            theme::button::ICON_SM,
+            theme::button::GLYPH_SM,
             palette.secondary,
             palette.text,
             crate::i18n::gettext(locale, "Clear").as_ref(),
@@ -3590,13 +3591,14 @@ pub fn secondary_pill(
     response
 }
 
-/// The reference's round confirm button: a 46 px disc in the text colour
+/// The reference's round confirm button: a 48 px disc in the text colour
 /// with a check in the panel's, no shadow.
 pub fn confirm_button(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
-    theme::circle_button(
+    theme::circle_button_sized(
         ui,
         Icon::Check,
-        46.0,
+        theme::button::CIRCLE_LG,
+        theme::button::GLYPH_LG,
         palette.text,
         palette.text.lerp_to_gamma(palette.panel, 0.15),
         palette.panel,

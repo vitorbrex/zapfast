@@ -550,14 +550,15 @@ const NAME_GLASS_SINGLE: f32 = 7.0;
 /// avatar, so the two lines sit a little closer around its middle.
 const NAME_GLASS_LINES: f32 = 32.0;
 /// How wide the round glass under each of a vibrant header's buttons is.
-const BUTTON_GLASS: f32 = 36.0;
+const BUTTON_GLASS: f32 = theme::button::ICON_MD;
 /// How wide `buttons` of the chat header are together.
 fn controls_width(buttons: f32, vibrant: bool) -> f32 {
+    const SIDE: f32 = theme::button::ICON_MD;
     if vibrant {
-        buttons * 36.0 + (buttons - 0.5) * BUTTON_GAP + (BUTTON_GLASS - 30.0)
+        buttons * (SIDE + 8.0) + (buttons - 0.5) * BUTTON_GAP + (BUTTON_GLASS - SIDE)
     } else {
         // Each button and the spacing beside it.
-        buttons * 44.0
+        buttons * (SIDE + 14.0)
     }
 }
 
@@ -929,7 +930,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         ui.add_space(BUTTON_GAP / 2.0);
                     }
                     let more_glass = ui.painter().add(egui::Shape::Noop);
-                    let more = theme::icon_button(
+                    let more = theme::icon_button_sized(
                         ui,
                         // A plain header opens its menu from a chevron.
                         if palette.vibrant() {
@@ -937,7 +938,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         } else {
                             Icon::ChevronDown
                         },
-                        18.0,
+                        theme::button::ICON_MD,
+                        theme::button::GLYPH_LG,
                         header_icon,
                         palette.text,
                         &crate::i18n::gettext(app.locale, "More"),
@@ -1135,10 +1137,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         ui.add_space(BUTTON_GAP);
                                     }
                                     let call_glass = ui.painter().add(egui::Shape::Noop);
-                                    let call_button = theme::icon_button(
+                                    let call_button = theme::icon_button_sized(
                                         ui,
                                         call_icon,
-                                        18.0,
+                                        theme::button::ICON_MD,
+                                        theme::button::GLYPH_LG,
                                         call_fill,
                                         palette.text,
                                         &call_tooltip,
@@ -1158,10 +1161,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                             ui.add_space(BUTTON_GAP);
                                         }
                                         let video_glass = ui.painter().add(egui::Shape::Noop);
-                                        let video = theme::icon_button(
+                                        let video = theme::icon_button_sized(
                                             ui,
                                             Icon::Video,
-                                            18.0,
+                                            theme::button::ICON_MD,
+                                            theme::button::GLYPH_LG,
                                             header_icon,
                                             palette.text,
                                             &tip,
@@ -1190,10 +1194,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         ui.add_space(BUTTON_GAP);
                                     }
                                     let search_glass = ui.painter().add(egui::Shape::Noop);
-                                    let search = theme::icon_button(
+                                    let search = theme::icon_button_sized(
                                         ui,
                                         Icon::Search,
-                                        18.0,
+                                        theme::button::ICON_MD,
+                                        theme::button::GLYPH_LG,
                                         if searching {
                                             palette.accent
                                         } else {
@@ -1222,10 +1227,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         let comm_tip =
                                             crate::i18n::gettext(app.locale, "Community: {name}")
                                                 .replace("{name}", &comm.name);
-                                        let comm_btn = theme::icon_button(
+                                        let comm_btn = theme::icon_button_sized(
                                             ui,
                                             Icon::Users,
-                                            18.0,
+                                            theme::button::ICON_MD,
+                                            theme::button::GLYPH_LG,
                                             header_icon,
                                             palette.text,
                                             &comm_tip,
@@ -1263,10 +1269,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                         } else {
                             crate::i18n::gettext(app.locale, "Back to chats").into_owned()
                         };
-                        let back = theme::icon_button(
+                        let back = theme::icon_button_sized(
                             ui,
                             Icon::ArrowLeft,
-                            18.0,
+                            theme::button::ICON_MD,
+                            theme::button::GLYPH_LG,
                             header_icon,
                             palette.text,
                             &back_label,
@@ -2068,8 +2075,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                     );
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if theme::icon_button(
-                                        ui, Icon::X, 16.0, palette.secondary, palette.text,
+                                    if theme::icon_button_sized(
+                                        ui, Icon::X, theme::button::ICON_SM, theme::button::GLYPH_SM, palette.secondary, palette.text,
                                         crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
                                     ).clicked() {
                                         app.actions.push(Action::CancelReply);
@@ -2935,10 +2942,11 @@ fn unsent_voice_strip(app: &mut App, ui: &mut egui::Ui, samples: usize) {
             theme::icon(ui, Icon::Mic, 16.0, palette.danger);
             theme::text(ui, &label, theme::semibold(12.5), palette.danger);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = theme::icon_button(
+                let button = theme::icon_button_sized(
                     ui,
                     Icon::X,
-                    16.0,
+                    theme::button::ICON_SM,
+                    theme::button::GLYPH_SM,
                     palette.secondary,
                     palette.text,
                     discard.as_ref(),
@@ -2986,10 +2994,11 @@ fn upload_strips(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             ui.horizontal(|ui| {
                 theme::progress(ui, 16.0, fraction, palette.accent);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let button = theme::icon_button(
+                    let button = theme::icon_button_sized(
                         ui,
                         Icon::X,
-                        16.0,
+                        theme::button::ICON_SM,
+                        theme::button::GLYPH_SM,
                         palette.secondary,
                         palette.text,
                         &cancel,
@@ -3043,10 +3052,11 @@ fn edit_strip(app: &mut App, ui: &mut egui::Ui) {
                 palette.accent,
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::X,
-                    16.0,
+                    theme::button::ICON_SM,
+                    theme::button::GLYPH_SM,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "Stop editing (Esc)").as_ref(),
@@ -3086,10 +3096,11 @@ fn reply_strip(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
                 widgets::rich_text(ui, &summary, theme::regular(12.5), palette.secondary);
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button(
+                if theme::icon_button_sized(
                     ui,
                     Icon::X,
-                    16.0,
+                    theme::button::ICON_SM,
+                    theme::button::GLYPH_SM,
                     palette.secondary,
                     palette.text,
                     crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
@@ -3159,10 +3170,11 @@ fn link_preview_strip(app: &mut App, ui: &mut egui::Ui) {
                             .max_rect(room)
                             .layout(Layout::right_to_left(Align::Center)),
                         |ui| {
-                            let button = theme::icon_button(
+                            let button = theme::icon_button_sized(
                                 ui,
                                 Icon::X,
-                                16.0,
+                                theme::button::ICON_SM,
+                                theme::button::GLYPH_SM,
                                 palette.secondary,
                                 palette.text,
                                 remove.as_ref(),
@@ -5187,10 +5199,11 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
             }
             .as_shape(button, CornerRadius::same(20)),
         );
-        if theme::circle_button(
+        if theme::circle_button_sized(
             &mut child,
             Icon::ArrowDown,
-            40.0,
+            theme::button::CIRCLE_MD,
+            theme::button::GLYPH_LG,
             palette.overlay,
             palette.surface_hover,
             palette.text,
@@ -13166,10 +13179,11 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
     let palette = app.palette;
     let locale = app.locale;
     ui.horizontal(|ui| {
-        if theme::icon_button(
+        if theme::icon_button_sized(
             ui,
             Icon::X,
-            18.0,
+            theme::button::ICON_MD,
+            theme::button::GLYPH_LG,
             palette.secondary,
             palette.text,
             &crate::i18n::gettext(locale, "Cancel selection"),
@@ -13322,7 +13336,7 @@ mod tests {
         assert!(!super::header_fits(460.0, 4.0, 120.0, true));
     }
 
-    /// The plain header beside an info panel: four buttons take about 164
+    /// The plain header beside an info panel: four buttons take about 200
     /// points there, and counting less slid the name under Search.
     #[test]
     fn a_plain_header_folds_its_buttons_beside_the_info_panel() {

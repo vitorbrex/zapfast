@@ -311,10 +311,11 @@ fn show_list_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         vec2(ui.available_width(), CELL),
         egui::Layout::centered_and_justified(egui::Direction::TopDown),
         |ui| {
-            if theme::icon_button(
+            if theme::icon_button_sized(
                 ui,
                 Icon::PanelLeft,
-                18.0,
+                theme::button::ICON_MD,
+                theme::button::GLYPH_MD,
                 palette.secondary,
                 palette.text,
                 &super::keys::label(&crate::i18n::gettext(
