@@ -25,7 +25,7 @@ const CELL_W: f32 = 46.0;
 const CELL_H: f32 = 36.0;
 const CARD_SIDE: f32 = 4.0;
 const HEADER_HEIGHT: f32 = 32.0;
-const WEEKDAY_HEIGHT: f32 = 28.0;
+const WEEKDAY_HEIGHT: f32 = 32.0;
 const MIN_WIDTH: f32 = 300.0;
 const MAX_WIDTH: f32 = 520.0;
 /// The narrowest conversation a docked pane leaves beside it. Below this the
@@ -485,7 +485,10 @@ fn calendar_popup(app: &mut App, ui: &egui::Ui, palette: &Palette, button: Rect)
         .show(ui.ctx(), |ui| {
             widgets::menu_frame(palette)
                 .corner_radius(CornerRadius::same(12))
-                .stroke(Stroke::new(1.0, palette.surface_active))
+                .stroke(Stroke::new(
+                    if palette.dark { 0.0 } else { 1.0 },
+                    palette.surface_active,
+                ))
                 .inner_margin(Margin::symmetric(CARD_SIDE as i8, 8))
                 .show(ui, |ui| {
                     ui.set_width(CELL_W * 7.0);
@@ -562,8 +565,13 @@ fn month_header(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
 fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let month = app.chat_search_month;
     let today = util::today();
+    let first = month.first_of_month();
+    let lead = usize::try_from(first.weekday().to_monday_zero_offset()).unwrap_or(0);
+    let days = usize::try_from(first.days_in_month()).unwrap_or(31);
+    // As many weeks as the month spans: five or six, never an empty row.
+    let rows = (lead + days).div_ceil(7);
     let block = CELL_W * 7.0;
-    let height = WEEKDAY_HEIGHT + CELL_H * 6.0;
+    let height = WEEKDAY_HEIGHT + CELL_H * rows as f32;
     let (rect, _) = ui.allocate_exact_size(vec2(block, height), Sense::hover());
     let left = rect.left();
     let top = rect.top() + WEEKDAY_HEIGHT;
@@ -571,7 +579,7 @@ fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         ui.painter().text(
             pos2(
                 left + CELL_W * offset as f32 + CELL_W / 2.0,
-                rect.top() + (WEEKDAY_HEIGHT - 4.0) / 2.0,
+                rect.top() + WEEKDAY_HEIGHT / 2.0 - 2.0,
             ),
             Align2::CENTER_CENTER,
             name,
@@ -581,18 +589,12 @@ fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     }
     ui.painter().hline(
         rect.x_range(),
-        top - 2.0,
+        top - 4.0,
         Stroke::new(1.0, palette.surface_active),
     );
-    let first = month.first_of_month();
-    let lead = usize::try_from(first.weekday().to_monday_zero_offset()).unwrap_or(0);
     // The disc is as tall as a row leaves room for, with a gap between rows.
     let radius = CELL_H / 2.0 - 2.0;
-    for day in 1..=first.days_in_month() {
-        let Ok(date) = Date::new(month.year(), month.month(), day) else {
-            continue;
-        };
-        let index = lead + usize::try_from(day - 1).unwrap_or(0);
+    for index in 0..rows * 7 {
         let cell = Rect::from_center_size(
             pos2(
                 left + CELL_W * (index % 7) as f32 + CELL_W / 2.0,
@@ -600,14 +602,32 @@ fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             ),
             vec2(CELL_W, CELL_H),
         );
+        // The weeks are whole: the days of the months on either side fill
+        // the first and the last row, dimmed and inert.
+        let offset = i64::try_from(index).unwrap_or(0) - i64::try_from(lead).unwrap_or(0);
+        let Ok(date) = first.checked_add(jiff::Span::new().days(offset)) else {
+            continue;
+        };
+        let inside = date.month() == month.month() && date.year() == month.year();
         let future = date > today;
+        let active = inside && !future;
+        if !inside {
+            ui.painter().text(
+                cell.center(),
+                Align2::CENTER_CENTER,
+                date.day().to_string(),
+                theme::regular(13.0),
+                palette.dim,
+            );
+            continue;
+        }
         let response = ui.interact(
             cell,
-            egui::Id::unique(("chat-search-day", month.year(), month.month(), day)),
-            if future {
-                Sense::hover()
-            } else {
+            egui::Id::unique(("chat-search-day", month.year(), month.month(), date.day())),
+            if active {
                 Sense::click()
+            } else {
+                Sense::hover()
             },
         );
         let selected = app.chat_search_day == Some(date);
@@ -617,40 +637,30 @@ fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
         theme::focus_outline(ui, response.id, cell.shrink(1.0), radius);
         let label = util::long_date(app.locale, date);
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, !future, selected, &label)
+            egui::WidgetInfo::selected(egui::Role::Button, active, selected, &label)
         });
-        // Today is the filled disc; the picked day keeps the accent, and
-        // today beside it is drawn as a ring.
-        let (disc, ink) = if selected {
-            (Some(palette.accent), palette.on_accent)
-        } else if date == today {
-            (Some(palette.text), palette.surface)
-        } else if response.hovered() && !future {
-            (Some(palette.surface_hover), palette.text)
+        // The picked day is the filled disc; a day to come is dimmed, and
+        // today beside a pick keeps a ring.
+        let (disc, ink, font) = if selected {
+            (
+                Some(palette.accent),
+                palette.on_accent,
+                theme::regular(13.0),
+            )
+        } else if response.hovered() && active {
+            (Some(palette.surface_hover), palette.text, theme::bold(13.0))
         } else if future {
-            (None, palette.dim)
+            (None, palette.dim, theme::regular(13.0))
         } else {
-            (None, palette.text)
+            (None, palette.text, theme::bold(13.0))
         };
         if let Some(disc) = disc {
             ui.painter().circle_filled(cell.center(), radius, disc);
         }
-        if selected && date == today {
-            ui.painter().circle_stroke(
-                cell.center(),
-                radius,
-                Stroke::new(1.0, palette.surface_active),
-            );
-        }
-        let font = if date == today || selected {
-            theme::bold(13.0)
-        } else {
-            theme::regular(13.0)
-        };
         ui.painter().text(
             cell.center(),
             Align2::CENTER_CENTER,
-            day.to_string(),
+            date.day().to_string(),
             font,
             ink,
         );
@@ -659,7 +669,7 @@ fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             let next = if selected { None } else { Some(date) };
             app.actions.push(Action::SetChatSearchDay(next));
         }
-        if !future {
+        if active {
             response.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
     }

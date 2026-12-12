@@ -547,7 +547,7 @@ pub fn month_heading(locale: Locale, month: Date) -> String {
     format!("{} {}", month_name(locale, month.month()), month.year())
 }
 
-/// The two-letter weekday headings, Monday first, for the day filter's grid.
+/// The three-letter weekday headings, Monday first, for the day filter's grid.
 /// Taken by character, so a name that is not ASCII is not split mid-glyph.
 pub fn weekday_headings(locale: Locale) -> [String; 7] {
     use jiff::civil::Weekday;
@@ -560,7 +560,7 @@ pub fn weekday_headings(locale: Locale) -> [String; 7] {
         Weekday::Saturday,
         Weekday::Sunday,
     ]
-    .map(|weekday| weekday_name(locale, weekday).chars().take(2).collect())
+    .map(|weekday| weekday_name(locale, weekday).chars().take(3).collect())
 }
 
 /// A month's name in a date, after the day's number: "23 September". A
