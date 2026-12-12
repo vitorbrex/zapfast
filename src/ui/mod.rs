@@ -19,6 +19,7 @@ pub mod keys;
 pub mod labels;
 pub mod list_nav;
 pub mod locations;
+pub mod loading;
 pub mod lock;
 pub mod login;
 pub mod look;
@@ -94,8 +95,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // The open chat's composer records its rect again below, if there is one.
     ctx.data_mut(|data| data.remove::<egui::Rect>(composer_rect_id()));
     titlebar_strip(app, ui);
-    if !app.is_linked() {
-        login::show(app, ui);
+    let loading = loading::visible(app);
+    if loading || !app.is_linked() {
+        if loading {
+            loading::show(app, ui);
+        } else {
+            login::show(app, ui);
+        }
         accounts::corner(app, ctx);
         dialogs::show(app, ctx);
         overlay::finish(ctx);

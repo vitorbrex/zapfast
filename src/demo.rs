@@ -3725,6 +3725,18 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 };
             }
             "syncing" => app.syncing = true,
+            // The loading screen while the link starts, before any chat.
+            "loading" => {
+                unlink(app);
+                app.link = LinkStatus::Starting;
+            }
+            // The loading screen while the first history comes in.
+            "loading-sync" => {
+                unlink(app);
+                app.link = LinkStatus::Connected;
+                app.syncing = true;
+                app.sync_percent = Some(42);
+            }
             // Ada shares where she is now.
             "live" => {
                 let ada = SAMPLES[0].id;
@@ -10562,6 +10574,10 @@ mod tests {
             "groups",
             "offline",
             "syncing",
+            "loading",
+            "loading,light",
+            "loading-sync",
+            "loading-sync,light",
             "picker",
             "stickers",
             "sticker-favorites",
@@ -16429,6 +16445,76 @@ mod tests {
         assert_eq!(find(&narrow(3.0 + travel + 2.9), name).0, end);
         let (back, _, _) = find(&narrow(2.0 * (3.0 + travel) + 0.5), name);
         assert_eq!(back, x, "and it scrolls back to its start");
+    }
+
+    #[test]
+    fn loading_screen_keeps_its_line_and_lock_centred_in_wide_and_narrow_windows() {
+        fn text_rect(shapes: &[egui::epaint::ClippedShape], needle: &str) -> egui::Rect {
+            fn find(shape: &egui::Shape, needle: &str) -> Option<egui::Rect> {
+                match shape {
+                    egui::Shape::Text(text) if text.galley.text().contains(needle) => {
+                        Some(egui::Rect::from_min_size(text.pos, text.galley.size()))
+                    }
+                    egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, needle)),
+                    _ => None,
+                }
+            }
+            shapes
+                .iter()
+                .find_map(|shape| find(&shape.shape, needle))
+                .unwrap_or_else(|| panic!("no {needle:?}"))
+        }
+        for (page, line) in [
+            ("loading", "Connecting to WhatsApp"),
+            ("loading-sync", "Loading chat history… 42%"),
+        ] {
+            for size in [egui::vec2(1180.0, 780.0), egui::vec2(360.0, 640.0)] {
+                let mut app = app();
+                let ctx = egui::Context::default();
+                app.attach(&ctx);
+                apply_flags(&mut app, Some(page));
+                assert!(crate::ui::loading::visible(&app), "{page}");
+                let mut shapes = Vec::new();
+                // Past the entrance, so the column has stopped rising.
+                for _ in 0..40 {
+                    shapes = ctx
+                        .run_ui(
+                            egui::RawInput {
+                                screen_rect: Some(egui::Rect::from_min_size(
+                                    egui::Pos2::ZERO,
+                                    size,
+                                )),
+                                ..Default::default()
+                            },
+                            |ui| {
+                                let ctx = ui.ctx().clone();
+                                app.background_frame(&ctx);
+                                app.frame_ui(ui);
+                            },
+                        )
+                        .shapes;
+                }
+                let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                let status = text_rect(&shapes, line);
+                let lock = text_rect(&shapes, "End-to-end encrypted");
+                for rect in [status, lock] {
+                    assert!(window.contains_rect(rect), "{page} {size:?}: {rect:?}");
+                }
+                assert!(
+                    (status.center().x - window.center().x).abs() < 1.0,
+                    "{page} {size:?}"
+                );
+                assert!(
+                    status.top() > window.center().y,
+                    "{page} {size:?}: {status:?}"
+                );
+                assert!(lock.top() >= status.bottom() + 16.0, "{page} {size:?}");
+                assert!(
+                    (window.bottom() - lock.bottom() - 32.0).abs() < 1.0,
+                    "{page} {size:?}: {lock:?}"
+                );
+            }
+        }
     }
 
     #[test]
