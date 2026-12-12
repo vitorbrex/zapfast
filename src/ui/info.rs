@@ -59,6 +59,8 @@ const PAD: f32 = 24.0;
 /// A list row's height, its icon, and the gap between icon and text.
 const LIST_ROW: f32 = 56.0;
 const LIST_ICON: f32 = 20.0;
+/// A row chevron's centre, counted from the content edge (as in "Add members").
+const CHEVRON_FROM_END: f32 = 15.0;
 /// The round action buttons under the name.
 const DISC: f32 = 60.0;
 /// The glyph in a disc: a third of its width, as the reference draws it.
@@ -68,7 +70,7 @@ const STRIP_GAP: f32 = 8.0;
 pub const MEDIA_ROW_STOP: u8 = 10;
 const PERMISSIONS_STOP: u8 = 11;
 const ADD_MEMBERS_STOP: u8 = 12;
-const ADD_DESCRIPTION_STOP: u8 = 25;
+const ADD_DESCRIPTION_STOP: u8 = 9;
 const COPY_LINK_STOP: u8 = 13;
 const RESET_LINK_STOP: u8 = 14;
 const TAB_STOP: u8 = 20;
@@ -456,7 +458,7 @@ fn list_row(
     stop: u8,
 ) -> (Rect, egui::Response) {
     list_row_with(
-        ui, palette, icon, label, None, tone, enabled, trailing, stop,
+        ui, palette, icon, label, None, tone, enabled, trailing, false, stop,
     )
 }
 
@@ -472,6 +474,7 @@ fn list_row_with(
     tone: Tone,
     enabled: bool,
     trailing: Option<&str>,
+    chevron: bool,
     stop: u8,
 ) -> (Rect, egui::Response) {
     // A subtitle that wraps to two lines needs more than the standard row.
@@ -501,7 +504,7 @@ fn list_row_with(
     theme::focus_outline(ui, response.id, rect, 0.0);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     paint_row(
-        ui, palette, rect, &response, icon, label, subtitle, tone, enabled, trailing,
+        ui, palette, rect, &response, icon, label, subtitle, tone, enabled, trailing, chevron,
     );
     (
         rect,
@@ -525,6 +528,7 @@ fn paint_row(
     tone: Tone,
     enabled: bool,
     trailing: Option<&str>,
+    chevron: bool,
 ) {
     if !ui.is_rect_visible(rect) {
         return;
@@ -544,6 +548,16 @@ fn paint_row(
     );
     theme::paint_icon(ui, icon, column, LIST_ICON, icon_ink);
     let mut right = rect.right() - PAD;
+    if chevron {
+        // The chevron says the row leads to another view. It is centred where
+        // "Add members" centres its own, and the label stops short of it.
+        let at = Rect::from_center_size(
+            pos2(rect.right() - PAD - CHEVRON_FROM_END, rect.center().y),
+            Vec2::splat(18.0),
+        );
+        theme::paint_icon(ui, Icon::ChevronRight, at, 20.0, palette.dim);
+        right = at.left() - 8.0;
+    }
     if let Some(text) = trailing {
         let galley =
             ui.painter()
@@ -1140,23 +1154,18 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     if shown.can_manage {
         ui.add_space(4.0);
         let label = crate::i18n::gettext(app.locale, "Group permissions");
-        let (rect, response) = list_row(
+        let (rect, response) = list_row_with(
             ui,
             &palette,
             Icon::Shield,
             &label,
+            None,
             Tone::Normal,
             true,
             None,
+            true,
             PERMISSIONS_STOP,
         );
-        // The chevron says the row leads to another view, as in the member
-        // list's "Add members".
-        let chevron = Rect::from_center_size(
-            pos2(rect.right() - PAD + 4.0, rect.center().y),
-            Vec2::splat(18.0),
-        );
-        theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
         ui.ctx()
             .data_mut(|data| data.insert_temp(permissions_row_id(), rect));
         if response.clicked() {
@@ -1217,6 +1226,7 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         Tone::Normal,
         true,
         None,
+        false,
         MUTE_STOP,
     );
     // The switch sits on the row's end margin; it and the row do the same.
@@ -1250,6 +1260,7 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             Tone::Plain,
             false,
             None,
+            false,
             0,
         );
     }
@@ -2703,7 +2714,7 @@ fn nav_row(app: &mut App, ui: &mut egui::Ui, icon: Icon, label: &str, stop: u8) 
             palette.text,
         );
         let chevron = Rect::from_center_size(
-            pos2(rect.right() - 15.0, rect.center().y),
+            pos2(rect.right() - CHEVRON_FROM_END, rect.center().y),
             Vec2::splat(18.0),
         );
         theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.dim);
