@@ -1675,6 +1675,54 @@ pub fn titlebar_inset(ctx: &egui::Context) -> f32 {
     }
 }
 
+/// Colors of the emoji, GIF and sticker panel, measured from the WDS panel.
+#[derive(Clone, Copy)]
+pub struct PickerColors {
+    pub frame: Color32,
+    pub search_focus_fill: Color32,
+    pub search_focus_border: Color32,
+    pub search_idle_fill: Color32,
+    pub icon_idle: Color32,
+    pub icon_active: Color32,
+    pub indicator: Color32,
+    pub seg_line: Color32,
+    pub seg_active_fill: Color32,
+    pub seg_idle_text: Color32,
+}
+
+impl Palette {
+    /// Panel tokens for the current theme. The light set is approximated.
+    pub fn picker_colors(&self) -> PickerColors {
+        if self.dark {
+            PickerColors {
+                frame: Color32::from_rgb(0x1d, 0x1f, 0x1f),
+                search_focus_fill: Color32::from_rgb(0x16, 0x17, 0x17),
+                search_focus_border: Color32::from_rgb(0xfa, 0xfa, 0xfa),
+                search_idle_fill: Color32::from_rgb(0x34, 0x36, 0x36),
+                icon_idle: Color32::from_rgb(0xae, 0xba, 0xc1),
+                icon_active: Color32::from_rgb(0xfa, 0xfa, 0xfa),
+                indicator: Color32::from_rgb(0xfa, 0xfa, 0xfa),
+                seg_line: Color32::from_rgb(0x34, 0x36, 0x36),
+                seg_active_fill: Color32::from_rgb(0x24, 0x26, 0x26),
+                seg_idle_text: Color32::from_rgb(0xa5, 0xa5, 0xa5),
+            }
+        } else {
+            PickerColors {
+                frame: Color32::WHITE,
+                search_focus_fill: Color32::WHITE,
+                search_focus_border: Color32::from_rgb(0x0a, 0x0a, 0x0a),
+                search_idle_fill: Color32::from_rgb(0xf0, 0xf0, 0xf0),
+                icon_idle: Color32::from_rgb(0x66, 0x77, 0x81),
+                icon_active: Color32::from_rgb(0x0a, 0x0a, 0x0a),
+                indicator: Color32::from_rgb(0x0a, 0x0a, 0x0a),
+                seg_line: Color32::from_rgb(0xe4, 0xe4, 0xe4),
+                seg_active_fill: Color32::from_rgb(0xf0, 0xf0, 0xf0),
+                seg_idle_text: Color32::from_rgb(0x66, 0x66, 0x66),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
