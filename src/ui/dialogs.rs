@@ -1359,6 +1359,7 @@ fn plain_in_showcase(dialog: &Dialog) -> bool {
             | Dialog::ConfirmStartOver
             | Dialog::ConfirmResetInviteLink(_)
             | Dialog::ConfirmRemoveMember { .. }
+            | Dialog::ConfirmJoinCallLink { .. }
     )
 }
 
@@ -1380,13 +1381,31 @@ fn showcase_question(ui: &mut egui::Ui, palette: &theme::Palette, heading: &str,
 /// The showcase's foot: Cancel and the red button at the right edge. True
 /// when the red one is clicked; Cancel closes the dialog itself.
 fn showcase_confirm_row(app: &mut App, ui: &mut egui::Ui, button: &str, enabled: bool) -> bool {
+    showcase_confirm_row_as(app, ui, button, enabled, true)
+}
+
+/// [`showcase_confirm_row`] whose last button is the red one when the
+/// action destroys something, and the primary one when it does not.
+fn showcase_confirm_row_as(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    button: &str,
+    enabled: bool,
+    danger: bool,
+) -> bool {
     let palette = app.palette;
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
     let mut confirmed = false;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         confirmed = ui
-            .add_enabled_ui(enabled, |ui| showcase_button(ui, &palette, button, true))
+            .add_enabled_ui(enabled, |ui| {
+                if danger {
+                    showcase_button(ui, &palette, button, true)
+                } else {
+                    widgets::text_pill(ui, &palette, button, true)
+                }
+            })
             .inner
             .clicked();
         if showcase_button(ui, &palette, &cancel, false).clicked() {
@@ -1417,53 +1436,42 @@ fn confirm_clear_chat_showcase(app: &mut App, ui: &mut egui::Ui, id: &str) {
     }
 }
 
-/// A showcase dialog button: a 40 px pill. `danger` fills it red; the quiet
-/// one is its label alone until the pointer finds it.
+/// A showcase dialog button: a 40 px pill. `danger` is the design system's
+/// [`widgets::danger_pill`]; the quiet one is its label alone until the
+/// pointer finds it, with the same 20 px either side.
 fn showcase_button(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
     label: &str,
     danger: bool,
 ) -> egui::Response {
+    if danger {
+        return widgets::danger_pill(ui, palette, label);
+    }
     let galley = ui.painter().layout_no_wrap(
         label.to_owned(),
         theme::semibold(14.0),
         // Painted in the ink chosen below.
         egui::Color32::PLACEHOLDER,
     );
-    let size = vec2(galley.size().x + 48.0, 40.0);
+    let size = vec2(
+        (galley.size().x + 2.0 * 20.0).max(88.0).ceil(),
+        widgets::PILL_HEIGHT,
+    );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     theme::reveal_focus(&response);
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
         let pressed = response.is_pointer_button_down_on();
-        let (fill, ink) = if danger {
-            let fill = if pressed {
-                palette.danger.lerp_to_gamma(palette.overlay, 0.24)
-            } else if response.hovered() {
-                palette.danger.lerp_to_gamma(palette.overlay, 0.12)
-            } else {
-                palette.danger
-            };
-            // Dark ink on the dark theme's light red, white on the light
-            // theme's deep one: both above 4.5:1.
-            let ink = if palette.dark {
-                palette.on_accent
-            } else {
-                egui::Color32::WHITE
-            };
-            (fill, ink)
+        let fill = if pressed {
+            palette.surface_active
+        } else if response.hovered() {
+            palette.surface
         } else {
-            let fill = if pressed {
-                palette.surface_active
-            } else if response.hovered() {
-                palette.surface
-            } else {
-                egui::Color32::TRANSPARENT
-            };
-            (fill, palette.text)
+            egui::Color32::TRANSPARENT
         };
+        let ink = palette.text;
         ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
         ui.painter()
             .galley(rect.center() - galley.size() / 2.0, galley, ink);
@@ -2280,11 +2288,6 @@ fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
 fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video: bool) {
     let palette = app.palette;
     let locale = app.locale;
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Join the call?").as_ref(),
-    );
     let said = if video {
         crate::i18n::gettext(
             locale,
@@ -2296,13 +2299,25 @@ fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video
             "This link joins a voice call. Your microphone turns on as you join.",
         )
     };
+    let heading = crate::i18n::gettext(locale, "Join the call?");
+    let join = crate::i18n::gettext(locale, "Join");
+    // Joining destroys nothing: the primary button, not the red one.
+    if palette.showcase() {
+        showcase_question(ui, &palette, &heading, &[&said]);
+        if showcase_confirm_row_as(app, ui, &join, true, false) {
+            app.actions.push(Action::JoinCallLink { token, video });
+        }
+        return;
+    }
+    title(ui, app, heading.as_ref());
     theme::paragraph(ui, said, theme::regular(13.5), palette.text);
     ui.add_space(10.0);
-    confirm_buttons(
+    confirm_buttons_as(
         app,
         ui,
-        crate::i18n::gettext(locale, "Join").as_ref(),
+        join.as_ref(),
         Action::JoinCallLink { token, video },
+        false,
     );
 }
 
@@ -2365,11 +2380,22 @@ fn confirm_remove_member(app: &mut App, ui: &mut egui::Ui, chat: &str, member: &
 
 /// A destructive button and Cancel, at the right.
 fn confirm_buttons(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action) {
+    confirm_buttons_as(app, ui, label, action, true);
+}
+
+/// [`confirm_buttons`] whose button is the red one when `danger`, and the
+/// primary one otherwise.
+fn confirm_buttons_as(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action, danger: bool) {
     let palette = app.palette;
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if danger_button(ui, app, label).clicked() {
+            let confirm = if danger {
+                danger_button(ui, app, label)
+            } else {
+                widgets::text_pill(ui, &palette, label, true)
+            };
+            if confirm.clicked() {
                 app.actions.push(action);
             }
             if widgets::text_pill(ui, &palette, cancel.as_ref(), false).clicked() {
@@ -2479,12 +2505,14 @@ fn leave_group_showcase(
         }
     });
     let cancel = crate::i18n::gettext(locale, "Cancel");
+    // As wide as `showcase_button` draws it.
     let width = |label: &str| {
-        ui.painter()
+        let text = ui
+            .painter()
             .layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.text)
             .size()
-            .x
-            + 48.0
+            .x;
+        (text + 2.0 * 20.0).max(88.0).ceil()
     };
     let gap = 8.0;
     let one_line = archive.as_ref().is_none_or(|archive| {
@@ -2501,22 +2529,28 @@ fn leave_group_showcase(
         );
         ui.add_space(gap);
     }
+    // One 40 px row, as tall as its buttons: a plain `horizontal` would
+    // take the row's whole height and push the second line down.
     let leave_clicked = ui
-        .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            if let Some(archive) = archive.as_ref().filter(|_| one_line) {
-                archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        .allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), theme::button::TEXT_MD),
+            Layout::left_to_right(Align::Center),
+            |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                let leave_clicked = showcase_button(ui, &palette, &leave, true).clicked();
-                if showcase_button(ui, &palette, &cancel, false).clicked() {
-                    app.actions.push(Action::CloseDialog);
+                if let Some(archive) = archive.as_ref().filter(|_| one_line) {
+                    archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
                 }
-                leave_clicked
-            })
-            .inner
-        })
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    let leave_clicked = showcase_button(ui, &palette, &leave, true).clicked();
+                    if showcase_button(ui, &palette, &cancel, false).clicked() {
+                        app.actions.push(Action::CloseDialog);
+                    }
+                    leave_clicked
+                })
+                .inner
+            },
+        )
         .inner;
     if leave_clicked || archive_clicked {
         app.actions.push(Action::LeaveGroup {
@@ -3062,39 +3096,10 @@ pub struct TimerRow {
     pub rect: egui::Rect,
 }
 
-/// A filled button for a destructive action.
+/// A filled button for a destructive action: the design system's
+/// [`widgets::danger_pill`].
 pub(super) fn danger_button(ui: &mut egui::Ui, app: &mut App, label: &str) -> egui::Response {
-    let palette = app.palette;
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        theme::semibold(14.0),
-        egui::Color32::WHITE,
-    );
-    let size = egui::vec2(
-        (galley.size().x + 2.0 * 20.0).max(88.0).ceil(),
-        widgets::PILL_HEIGHT,
-    );
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    // Announced like every other button: AccessKit reads its label. In a
-    // dialog egui's own Tab order reaches it; in the info panel the caller
-    // puts it in the main cycle.
-    theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let fill = if response.hovered() {
-            palette.danger.gamma_multiply(0.85)
-        } else {
-            palette.danger
-        };
-        ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
-        ui.painter().galley(
-            rect.center() - galley.size() / 2.0,
-            galley,
-            egui::Color32::WHITE,
-        );
-    }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    widgets::danger_pill(ui, &app.palette, label)
 }
 
 #[cfg(test)]

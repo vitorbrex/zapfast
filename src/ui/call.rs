@@ -620,7 +620,7 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
     let connected = call.phase.is_connected();
     // The microphone and the camera take the alert tone when they are off.
     let neutral = (palette.surface_active, palette.text);
-    let alert = (palette.danger, Color32::WHITE);
+    let alert = (palette.danger_fill, Color32::WHITE);
     let active = (palette.text, palette.window);
     let camera = call.group.is_none() || call.video;
     let pills = 3.0 + f32::from(u8::from(camera));
@@ -691,7 +691,7 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
                 app.call_more_open = !open;
             }
             let tip = gettext(locale, "Hang up");
-            let colors = (palette.danger, Color32::WHITE);
+            let colors = (palette.danger_fill, Color32::WHITE);
             if pill(ui, PILL_HANG_UP, Icon::PhoneOff, colors, &tip, live).clicked() {
                 app.actions.push(Action::HangupCall);
             }
@@ -1040,7 +1040,7 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
         if control(
             ui,
             Icon::PhoneOff,
-            palette.danger,
+            palette.danger_fill,
             Color32::WHITE,
             &tip,
             live,
@@ -1248,7 +1248,7 @@ fn ringing(
         if answer(
             ui,
             Icon::PhoneOff,
-            palette.danger,
+            palette.danger_fill,
             Color32::WHITE,
             &decline,
             palette,
@@ -1557,7 +1557,7 @@ fn muted_badge(ui: &egui::Ui, palette: &Palette, tile: Rect) {
         Vec2::splat(size),
     );
     ui.painter()
-        .circle_filled(at.center(), size / 2.0, palette.danger);
+        .circle_filled(at.center(), size / 2.0, palette.danger_fill);
     theme::paint_icon(ui, Icon::MicOff, at, 16.0, Color32::WHITE);
 }
 

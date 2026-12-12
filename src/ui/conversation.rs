@@ -1119,7 +1119,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                             crate::i18n::gettext(app.locale, "Hang up")
                                                 .into_owned(),
                                             Icon::PhoneOff,
-                                            palette.danger,
+                                            palette.danger_fill,
                                             Action::HangupCall,
                                         )
                                     } else {
@@ -1143,7 +1143,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         theme::button::ICON_MD,
                                         theme::button::GLYPH_LG,
                                         call_fill,
-                                        palette.text,
+                                        if call_here {
+                                            Color32::WHITE
+                                        } else {
+                                            palette.text
+                                        },
                                         &call_tooltip,
                                     );
                                     if palette.vibrant() {

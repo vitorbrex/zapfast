@@ -4380,6 +4380,35 @@ pub fn secondary_pill(
     response
 }
 
+/// The one filled button of a destructive action: [`text_pill`]'s size
+/// (40 px, fully round, 20 px either side, 14 px semibold) on
+/// [`Palette::danger_fill`] with a white label. Hover and press darken it;
+/// no shadow, no gradient.
+pub fn danger_pill(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), Color32::WHITE);
+    let width = (galley.size().x + 2.0 * 20.0).max(88.0).ceil();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, PILL_HEIGHT / 2.0);
+    if ui.is_rect_visible(rect) {
+        let darker = if response.is_pointer_button_down_on() {
+            0.24
+        } else if response.hovered() {
+            0.12
+        } else {
+            0.0
+        };
+        let fill = palette.danger_fill.lerp_to_gamma(Color32::BLACK, darker);
+        ui.painter().rect_filled(rect, PILL_HEIGHT / 2.0, fill);
+        ui.painter()
+            .galley(rect.center() - galley.size() / 2.0, galley, Color32::WHITE);
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Height of a [`text_pill`] and a [`secondary_pill`].
 pub const PILL_HEIGHT: f32 = 40.0;
 
