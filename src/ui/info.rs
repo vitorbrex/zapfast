@@ -1059,17 +1059,21 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         None,
         MUTE_STOP,
     );
-    // The switch only shows the state; the whole row is the control.
+    // The switch sits on the row's end margin; it and the row do the same.
     let mut on = shown.muted;
-    let area = Rect::from_center_size(
-        pos2(rect.right() - PAD - 18.0, rect.center().y),
-        vec2(36.0, 20.0),
+    let area = Rect::from_min_max(
+        pos2(rect.right() - PAD - 56.0, rect.top()),
+        pos2(rect.right() - PAD, rect.bottom()),
     );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-        ui.disable();
-        widgets::switch(ui, &mut on);
-    });
-    if response.clicked() {
+    let switched = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(area)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            |ui| widgets::switch(ui, &mut on).clicked(),
+        )
+        .inner;
+    if response.clicked() || switched {
         app.actions.push(Action::SetMuted(
             id.to_owned(),
             if shown.muted { None } else { Some(0) },
