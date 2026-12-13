@@ -1072,6 +1072,8 @@ fn strip_bar(
     }
     egui::ScrollArea::horizontal()
         .id_salt("viewer-strip")
+        .scroll_source(super::widgets::drag_row_source())
+        .on_drag_cursor(egui::CursorIcon::Grabbing)
         .auto_shrink([false, false])
         .show(&mut child, |ui| {
             ui.horizontal(|ui| {

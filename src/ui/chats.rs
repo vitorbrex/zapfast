@@ -880,9 +880,6 @@ pub fn filter_chip_id(filter: ChatFilter) -> egui::Id {
     egui::Id::unique(("chat-filter", filter as u8))
 }
 
-/// Width of the fade over the filter chips' right edge.
-pub(super) const CHIP_FADE: f32 = 16.0;
-
 /// Filter chips under the search field. Search lists every match, so the
 /// chips hide there.
 fn filter_chips(app: &mut App, ui: &mut egui::Ui) {
@@ -967,14 +964,10 @@ fn filter_chips(app: &mut App, ui: &mut egui::Ui) {
     });
     // Chips cut off at the edge fade into the panel, which says the row
     // scrolls on.
-    let hidden =
-        output.content_size.x - output.state.clamped_offset().x - output.inner_rect.width();
-    if hidden > 0.5 {
-        // A translucent sidebar would show the fade as a band; the chips
-        // are only cut there.
-        if !palette.vibrant() {
-            widgets::fade_right(ui, output.inner_rect, CHIP_FADE, palette.panel);
-        }
+    // A translucent sidebar would show the fade as a band; the chips are
+    // only cut there.
+    if !palette.vibrant() {
+        widgets::row_fades(ui, &output, palette.panel);
     }
     labels::chip_row(app, ui, &palette);
 }

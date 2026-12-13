@@ -248,7 +248,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             .id_salt("navigation-rail")
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
-            .vscroll(!fits);
+            .vscroll(!fits)
+            // Too narrow for the bar's lane: it scrolls by the wheel and the bar
+            // stays hidden so it never lies over an icon.
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
         if fits {
             area = area.vertical_scroll_offset(0.0);
         }

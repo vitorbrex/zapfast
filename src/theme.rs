@@ -899,6 +899,20 @@ fn tabular_family(weight: fastframe_fonts::Weight) -> egui::FontFamily {
     egui::FontFamily::Name(format!("zapfast-tabular-{}", weight.name()).into())
 }
 
+/// Width of a scroll bar at full size (hovered or dragged).
+const SCROLL_BAR_WIDTH: f32 = 8.0;
+/// Room between a scroll bar and the edge of its area.
+const SCROLL_BAR_OUTER: f32 = 2.0;
+/// Room between scrolling content and its bar.
+pub const SCROLL_GAP: f32 = 8.0;
+/// The lane a scroll area keeps for its bar along the edge it scrolls on,
+/// while it has more to show: the bar, its outer margin and [`SCROLL_GAP`].
+/// The design system's rule is that a scroll bar never lies over content;
+/// the bar floats in this lane and the content ends before it. Code that
+/// lays out by hand inside a scroll area subtracts it from widths it took
+/// outside the area.
+pub const SCROLL_LANE: f32 = SCROLL_BAR_WIDTH + SCROLL_BAR_OUTER + SCROLL_GAP;
+
 /// Installs fonts, icons, and base style.
 pub fn install(ctx: &egui::Context) {
     install_fonts(ctx);
@@ -998,12 +1012,12 @@ pub fn apply(ctx: &egui::Context, palette: &Palette) {
     style.spacing.menu_margin = egui::Margin::same(6);
     style.spacing.window_margin = egui::Margin::same(16);
     style.spacing.scroll = egui::style::ScrollStyle {
-        bar_width: 8.0,
+        bar_width: SCROLL_BAR_WIDTH,
         floating_width: 6.0,
-        floating_allocated_width: 0.0,
+        floating_allocated_width: SCROLL_LANE,
         handle_min_length: 28.0,
         bar_inner_margin: 3.0,
-        bar_outer_margin: 2.0,
+        bar_outer_margin: SCROLL_BAR_OUTER,
         dormant_background_opacity: 0.0,
         dormant_handle_opacity: 0.0,
         active_background_opacity: 0.0,
@@ -1988,6 +2002,78 @@ mod tests {
         }
         // Messages and custom themes stay outside it.
         assert!(!Palette::messages().classified().showcase());
+    }
+
+    /// The design system's scroll rule: a scroll bar never lies over
+    /// content. Each scroll area keeps a lane for its bar while it has more
+    /// to show, at least the full bar and its margin plus [`SCROLL_GAP`].
+    #[test]
+    fn scroll_bars_keep_a_lane_of_their_own() {
+        let ctx = egui::Context::default();
+        apply(&ctx, &Palette::dark());
+        let scroll = ctx.global_style().spacing.scroll;
+        assert!(scroll.floating);
+        assert!(
+            scroll.allocated_width() >= scroll.bar_width + scroll.bar_outer_margin + SCROLL_GAP,
+            "lane {} for bar {} + margin {} + gap {SCROLL_GAP}",
+            scroll.allocated_width(),
+            scroll.bar_width,
+            scroll.bar_outer_margin,
+        );
+    }
+
+    /// Content that runs to the right edge of a vertical scroll area ends
+    /// [`SCROLL_GAP`] before the bar at its full width, and takes the whole
+    /// width back when nothing scrolls.
+    #[test]
+    fn content_ends_before_the_scroll_bar() {
+        let ctx = egui::Context::default();
+        apply(&ctx, &Palette::dark());
+        let mut seen = (
+            egui::Rect::NOTHING,
+            egui::Rect::NOTHING,
+            egui::Rect::NOTHING,
+            egui::Rect::NOTHING,
+        );
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let outer = ui.available_rect_before_wrap();
+                let tall = egui::ScrollArea::vertical()
+                    .id_salt("tall")
+                    .max_height(200.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let (rect, _) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 1000.0),
+                            egui::Sense::hover(),
+                        );
+                        rect
+                    });
+                let short = egui::ScrollArea::vertical()
+                    .id_salt("short")
+                    .max_height(200.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let (rect, _) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 40.0),
+                            egui::Sense::hover(),
+                        );
+                        rect
+                    });
+                seen = (outer, tall.inner, short.inner, short.inner_rect);
+            });
+            // Headless tests apply font-atlas updates themselves.
+            output.textures_delta.clear();
+        }
+        let (outer, tall, short, _) = seen;
+        let scroll = ctx.global_style().spacing.scroll;
+        let bar_left = outer.right() - scroll.bar_outer_margin - scroll.bar_width;
+        assert!(
+            tall.right() <= bar_left - SCROLL_GAP + 0.01,
+            "content ends at {}, the bar starts at {bar_left}",
+            tall.right()
+        );
+        assert!((short.right() - outer.right()).abs() < 0.01);
     }
 
     /// A sized icon button is as wide and tall as its step on the scale,

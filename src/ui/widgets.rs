@@ -2293,10 +2293,45 @@ fn vertical_fade(ui: &Ui, rect: Rect, top: Color32, bottom: Color32) {
     ui.painter().add(egui::Shape::mesh(mesh));
 }
 
-/// A horizontal row of chips that scrolls when it overflows. It draws no
-/// scroll bar, which has no room of its own and would lie over the chips: the
-/// clipped chip and the edge's fade say there is more. A plain mouse wheel
-/// scrolls the row, since most mice have no sideways wheel.
+/// How wide the fade is at an edge of a sideways row that scrolls on.
+pub const ROW_FADE: f32 = 16.0;
+
+/// The design system's sideways row: a horizontal scroll area that the
+/// pointer can also drag. A press and a drag past the click distance moves
+/// the row and selects nothing; a short press still clicks the item under
+/// it. The wheel and Shift with the wheel go on scrolling. It draws no bar,
+/// which has no room of its own in a row and would lie over the items; the
+/// clipped item and [`row_fades`] say there is more.
+pub fn drag_row(area: egui::ScrollArea) -> egui::ScrollArea {
+    area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .scroll_source(drag_row_source())
+        .on_drag_cursor(egui::CursorIcon::Grabbing)
+}
+
+/// What moves a [`drag_row`]: the wheel and a drag with any pointer. For a
+/// row that keeps a bar of its own, such as a strip of thumbnails.
+pub fn drag_row_source() -> egui::scroll_area::ScrollSource {
+    egui::scroll_area::ScrollSource {
+        drag: egui::scroll_area::DragScroll::Always,
+        ..Default::default()
+    }
+}
+
+/// Fades a sideways row into `color` only at the edges that have more to
+/// show: the right while the row goes on, the left once it has scrolled.
+pub fn row_fades<R>(ui: &Ui, row: &egui::scroll_area::ScrollAreaOutput<R>, color: Color32) {
+    let offset = row.state.clamped_offset().x;
+    if offset > 0.5 {
+        fade_left(ui, row.inner_rect, ROW_FADE, color);
+    }
+    if row.content_size.x - offset - row.inner_rect.width() > 0.5 {
+        fade_right(ui, row.inner_rect, ROW_FADE, color);
+    }
+}
+
+/// A horizontal row of chips that scrolls when it overflows: a [`drag_row`]
+/// that a plain mouse wheel also scrolls, since most mice have no sideways
+/// wheel.
 pub fn chip_scroll_row<R>(
     ui: &mut Ui,
     id_salt: &str,
@@ -2304,11 +2339,10 @@ pub fn chip_scroll_row<R>(
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
     ui.scope(|ui| {
         ui.style_mut().always_scroll_the_only_direction = true;
-        egui::ScrollArea::horizontal()
+        drag_row(egui::ScrollArea::horizontal())
             .id_salt(id_salt)
             .animated(false)
             .auto_shrink([false, true])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, add_contents)
     })
     .inner
@@ -2556,6 +2590,15 @@ pub const MESSAGE_TEXT_SIZE: f32 = 14.5;
 /// How much larger than Messages' own a ZapFast balloon is drawn: its
 /// geometry keeps Apple's proportions to the text it holds.
 pub const MESSAGES_SCALE: f32 = MESSAGE_TEXT_SIZE / MESSAGES_TEXT_SIZE;
+
+/// How far a bubble's tail reaches past the side of its body, in `style`.
+pub fn tail_reach(style: crate::theme::BubbleStyle) -> f32 {
+    if style == crate::theme::BubbleStyle::Messages {
+        balloon::TIP[0] * MESSAGES_SCALE
+    } else {
+        TAIL_WIDTH
+    }
+}
 
 /// How round a picture without a bubble is in the Messages style: a single
 /// line's corner, [`balloon::PILL_RADIUS`] at [`MESSAGES_SCALE`], rounded.

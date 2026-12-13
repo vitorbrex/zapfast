@@ -1126,6 +1126,29 @@ fn shortcut_row(
     });
 }
 
+/// Shows `area` with the scroll bar's lane in the dialog's right margin
+/// (24 px, wider than [`theme::SCROLL_LANE`]), so the rows still end under
+/// the title's close button and the bar never lies over them. `add` gets
+/// the width the rows may use.
+fn lane_in_margin<R>(
+    ui: &mut egui::Ui,
+    area: egui::ScrollArea,
+    add: impl FnOnce(&mut egui::Ui, f32) -> R,
+) -> R {
+    let width = ui.available_width();
+    let mut rect = ui.available_rect_before_wrap();
+    rect.max.x += theme::SCROLL_LANE;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
+    let inner = area
+        .show(&mut child, |ui| {
+            let inner_width = ui.available_width().min(width);
+            add(ui, inner_width)
+        })
+        .inner;
+    ui.allocate_space(vec2(width, child.min_rect().height()));
+    inner
+}
+
 fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let locale = app.locale;
@@ -1153,37 +1176,33 @@ fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
     // still cannot show scrolls, so the title and the close button stay.
     let width = ui.available_width();
     let columns = if width >= SHORTCUTS_WIDE { 2 } else { 1 };
-    let column = (width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
     let per_column = super::keys::SHORTCUTS.len().div_ceil(columns);
     let height = (ui.ctx().content_rect().height() - 190.0).max(120.0);
-    egui::ScrollArea::vertical()
+    let area = egui::ScrollArea::vertical()
         .id_salt("shortcuts")
         .max_height(height)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = SHORTCUTS_GUTTER;
-                for rows in super::keys::SHORTCUTS.chunks(per_column) {
-                    ui.allocate_ui_with_layout(
-                        vec2(column, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_width(column);
-                            ui.spacing_mut().item_spacing = vec2(20.0, 8.0);
-                            for (keys, what) in rows {
-                                shortcut_row(
-                                    ui,
-                                    &palette,
-                                    keys_width,
-                                    keys,
-                                    &super::keys::does(locale, what),
-                                );
-                            }
-                        },
-                    );
-                }
-            });
+        .auto_shrink([false, true]);
+    lane_in_margin(ui, area, |ui, inner_width| {
+        let column = (inner_width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = SHORTCUTS_GUTTER;
+            for rows in super::keys::SHORTCUTS.chunks(per_column) {
+                ui.allocate_ui_with_layout(vec2(column, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(column);
+                    ui.spacing_mut().item_spacing = vec2(20.0, 8.0);
+                    for (keys, what) in rows {
+                        shortcut_row(
+                            ui,
+                            &palette,
+                            keys_width,
+                            keys,
+                            &super::keys::does(locale, what),
+                        );
+                    }
+                });
+            }
         });
+    });
     ui.add_space(12.0);
     // The hint bar's × hides it; this brings it back.
     let mut hints = app.settings.show_shortcut_hints;
@@ -1642,38 +1661,38 @@ fn shortcuts_showcase(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(16.0);
     let width = ui.available_width();
     let columns = if width >= SHORTCUTS_WIDE { 2 } else { 1 };
-    let column = (width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
     let rows = super::keys::SHORTCUTS.len().div_ceil(columns);
     // End the visible part halfway through a row, so a list that goes on
     // shows it does.
     let room = (ui.ctx().content_rect().height() - 220.0).max(120.0);
     let height = ((room / SHOWCASE_SHORTCUT_ROW).floor() - 0.5) * SHOWCASE_SHORTCUT_ROW;
-    egui::ScrollArea::vertical()
+    let area = egui::ScrollArea::vertical()
         .id_salt("shortcuts")
         .max_height(height)
         .auto_shrink([false, true])
         .min_scrolled_height(height)
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(SHORTCUTS_GUTTER, 0.0);
-            // Read left to right, line by line, so the list keeps its order
-            // while it scrolls; both cells of a line share the taller height.
-            for row in 0..rows {
-                let line: Vec<(&str, String)> = (0..columns)
-                    .filter_map(|column| super::keys::SHORTCUTS.get(row * columns + column))
-                    .map(|(keys, what)| (*keys, super::keys::does(locale, what).into_owned()))
-                    .collect();
-                let height = line
-                    .iter()
-                    .map(|(keys, what)| measure_shortcut_row(ui, column, keys, what))
-                    .fold(0.0, f32::max);
-                ui.horizontal_top(|ui| {
-                    for (keys, what) in &line {
-                        shortcut_pill_row(ui, &palette, column, keys, what, height);
-                    }
-                });
-            }
-        });
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+    lane_in_margin(ui, area, |ui, inner_width| {
+        let column = (inner_width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
+        ui.spacing_mut().item_spacing = vec2(SHORTCUTS_GUTTER, 0.0);
+        // Read left to right, line by line, so the list keeps its order
+        // while it scrolls; both cells of a line share the taller height.
+        for row in 0..rows {
+            let line: Vec<(&str, String)> = (0..columns)
+                .filter_map(|column| super::keys::SHORTCUTS.get(row * columns + column))
+                .map(|(keys, what)| (*keys, super::keys::does(locale, what).into_owned()))
+                .collect();
+            let height = line
+                .iter()
+                .map(|(keys, what)| measure_shortcut_row(ui, column, keys, what))
+                .fold(0.0, f32::max);
+            ui.horizontal_top(|ui| {
+                for (keys, what) in &line {
+                    shortcut_pill_row(ui, &palette, column, keys, what, height);
+                }
+            });
+        }
+    });
 }
 
 fn join_group(app: &mut App, ui: &mut egui::Ui) {

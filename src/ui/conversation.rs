@@ -4176,6 +4176,9 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     } else {
         scroll
     };
+    // The width before the scroll area keeps its bar lane, to give that lane
+    // back on the right of the messages below.
+    let outer_width = ui.available_width();
     let output = scroll
         .id_salt(("messages", &chat.id))
         .auto_shrink([false, false])
@@ -4265,8 +4268,20 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
             } else {
                 WHATSAPP_SIDE_MARGIN
             };
+            // Messages keep the same room on both sides whether or not the
+            // list scrolls, and a bubble's tail ends outside the lane the
+            // scroll area keeps for its bar. That lane comes out of the right
+            // margin, so a bar never lies over a bubble or its tail.
+            let reach = widgets::tail_reach(palette.bubbles);
+            let edge = f32::from(side).max((theme::SCROLL_LANE + reach).ceil());
+            let lane = (outer_width - ui.available_width()).clamp(0.0, edge);
             let measured = Frame::new()
-                .inner_margin(Margin::symmetric(side, 12))
+                .inner_margin(Margin {
+                    left: edge.round() as i8,
+                    right: (edge - lane).round() as i8,
+                    top: 12,
+                    bottom: 12,
+                })
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     // Every row lays out in the view's width, never in the
@@ -8123,6 +8138,8 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
         .show(|ui| {
             egui::ScrollArea::horizontal()
                 .id_salt("reaction-summary")
+                .scroll_source(super::widgets::drag_row_source())
+                .on_drag_cursor(egui::CursorIcon::Grabbing)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
@@ -10089,10 +10106,9 @@ fn carousel(
             data.remove::<Rect>(id.with(("carousel-arrow", direction)));
         });
     }
-    let output = egui::ScrollArea::horizontal()
+    let output = super::widgets::drag_row(egui::ScrollArea::horizontal())
         .id_salt(("carousel", &message.chat, &message.id))
         .max_width(width)
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .auto_shrink([false, true])
         .show_viewport(ui, |ui, viewport| {
             let strip = ui
@@ -10240,7 +10256,9 @@ fn carousel_arrow(
     } else {
         crate::i18n::gettext(locale, "Next card")
     };
-    let response = ui.interact(rect, id, Sense::click());
+    // The arrow takes the press's drag too, so the strip under it (which
+    // scrolls by dragging) does not also claim the press and undo the step.
+    let response = ui.interact(rect, id, Sense::click_and_drag());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_ref()));
     ui.ctx().data_mut(|data| data.insert_temp(id, rect));
     theme::reveal_focus(&response);

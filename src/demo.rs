@@ -17294,8 +17294,10 @@ mod tests {
                 .unwrap_or_default();
             assert_eq!(rects.len(), expected, "{emoji:?}");
             for rect in rects {
+                // The list scrolls, so its rows end before the bar's lane.
                 assert!(
-                    popup.right() - rect.right() < 32.0 && rect.right() < popup.right(),
+                    popup.right() - rect.right() < 32.0 + crate::theme::SCROLL_LANE
+                        && rect.right() < popup.right(),
                     "{rect:?} is not at the right edge of {popup:?}"
                 );
             }
@@ -21439,6 +21441,108 @@ mod tests {
                 .any(|reaction| !reaction.from_me && reaction.emoji == "🏆"),
             "Mira's trophy should sit on the group photo"
         );
+    }
+
+    /// The filter row is a design-system drag row: a drag along it moves the
+    /// row and selects nothing, and a press that barely moves still selects.
+    #[test]
+    fn the_filter_row_drags_sideways_and_a_short_press_still_selects() {
+        use crate::model::ChatFilter;
+        let mut app = app();
+        // Narrow enough that the chips overflow the row.
+        app.settings.sidebar_width = 280.0;
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        render(&mut app, &ctx);
+        let chip = |filter| {
+            ctx.data(|data| data.get_temp::<egui::Rect>(crate::ui::chats::filter_chip_id(filter)))
+                .expect("the chip is laid out")
+        };
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let before = chip(ChatFilter::Unread);
+        let start = before.center();
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), press(start, true)],
+        );
+        for step in 1..=8 {
+            let at = start - egui::vec2(8.0 * step as f32, 0.0);
+            frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(at)]);
+        }
+        let end = start - egui::vec2(64.0, 0.0);
+        frame_with(&mut app, &ctx, vec![press(end, false)]);
+        render(&mut app, &ctx);
+        let after = chip(ChatFilter::Unread);
+        assert!(
+            after.left() < before.left() - 20.0,
+            "the row moved with the drag: {before:?} then {after:?}"
+        );
+        assert_eq!(app.chat_filter, ChatFilter::All, "a drag selects nothing");
+
+        let target = chip(ChatFilter::Unread).center();
+        let nudge = target + egui::vec2(2.0, 0.0);
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(target), press(target, true)],
+        );
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(nudge)]);
+        frame_with(&mut app, &ctx, vec![press(nudge, false)]);
+        render(&mut app, &ctx);
+        assert_eq!(app.chat_filter, ChatFilter::Unread, "a short press selects");
+    }
+
+    /// No bubble, nor its tail, reaches into the lane the message list keeps
+    /// for its scroll bar, and both sides keep the same room.
+    #[test]
+    fn bubbles_end_before_the_scroll_bar_lane() {
+        for light in [false, true] {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            if light {
+                apply_flags(&mut app, Some("light"));
+            }
+            app.actions
+                .push(crate::model::Action::OpenChat(SAMPLES[0].id.into()));
+            render(&mut app, &ctx);
+            render(&mut app, &ctx);
+            let right = ctx.content_rect().right();
+            let reach = crate::ui::widgets::tail_reach(app.palette.bubbles);
+            let conversation = app.conversations.get(SAMPLES[0].id).expect("open chat");
+            let mut seen = 0;
+            for message in conversation
+                .messages
+                .iter()
+                .filter(|message| message.from_me)
+            {
+                let id =
+                    crate::ui::conversation::bubble_id(SAMPLES[0].id, &message.id).with("rect");
+                let Some(rect) = ctx.data(|data| data.get_temp::<egui::Rect>(id)) else {
+                    continue;
+                };
+                if !ctx.content_rect().intersects(rect) {
+                    continue;
+                }
+                seen += 1;
+                assert!(
+                    rect.right() + reach <= right - crate::theme::SCROLL_LANE + 0.5,
+                    "{}: the bubble ends at {}, its tail at {}, the lane starts at {}",
+                    message.id,
+                    rect.right(),
+                    rect.right() + reach,
+                    right - crate::theme::SCROLL_LANE,
+                );
+            }
+            assert!(seen > 0, "an own bubble is on screen");
+        }
     }
 
     #[test]
