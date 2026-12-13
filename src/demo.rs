@@ -3300,17 +3300,31 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "call-chat-media" => {
                 call_sample(app, false, false);
                 app.call_chat_open = true;
-                let keep = [
-                    "ada-photo",
-                    "ada-sticker",
-                    "ada-doc",
-                    "ada-voice",
-                    "you-voice",
-                ];
+                let keep = ["ada-photo", "ada-sticker", "ada-doc"];
                 if let Some(conversation) = app.conversations.get_mut(SAMPLES[0].id) {
                     conversation
                         .messages
                         .retain(|message| keep.contains(&message.id.as_str()));
+                }
+            }
+            // The panel with the emoji picker, the attach menu or the image
+            // viewer open over the call, to check they sit above it.
+            "call-chat-emoji" | "call-chat-attach" | "call-chat-viewer" => {
+                if part == "call-chat-viewer" {
+                    apply_flags(app, Some("preview"));
+                }
+                call_sample(app, false, false);
+                app.call_chat_open = true;
+                match part {
+                    "call-chat-emoji" => {
+                        app.picker = Some(crate::model::PickerTab::Emoji);
+                        app.picker_anchor = Some(egui::Rect::from_min_size(
+                            egui::pos2(520.0, 700.0),
+                            egui::vec2(40.0, 40.0),
+                        ));
+                    }
+                    "call-chat-attach" => app.composer_tools_open = true,
+                    _ => {}
                 }
             }
             // The microphone off, on a video call so the corner badge shows too.
@@ -11360,6 +11374,9 @@ mod tests {
             "call-active",
             "call-chat",
             "call-chat-media",
+            "call-chat-emoji",
+            "call-chat-attach",
+            "call-chat-viewer",
             "call-video-chat",
             "call-muted",
             "call-more",
