@@ -1150,15 +1150,10 @@ fn video(
             let disc = Rect::from_center_size(media.center(), Vec2::splat(64.0));
             theme::paint_spinner(ui, disc, 28.0, palette.text);
         }
-        super::conversation::video_controls(
+        video_overlay(
+            app,
+            palette.accent,
             ui,
-            &super::conversation::VideoControls {
-                player: &app.video,
-                locale: app.locale,
-                accent: palette.accent,
-                expanded: true,
-                window: true,
-            },
             message,
             path,
             media,
@@ -1631,6 +1626,344 @@ fn thumb(
             egui::StrokeKind::Inside,
         );
     }
+}
+
+/// Room at the edges of the picture and between its controls.
+const OVERLAY_PAD: f32 = 16.0;
+const OVERLAY_GAP: f32 = 8.0;
+/// How long the controls stay after the last sign of the user.
+const OVERLAY_HIDE_AFTER: f64 = 2.5;
+/// The volume slider: track length.
+const VOLUME_TRACK: f32 = 96.0;
+
+/// The video's controls, laid over the picture: speed, volume and the way back
+/// along the top; play, the position, the seek bar and the time left along the
+/// bottom. They are white on a dark scrim in either theme, as on any video,
+/// and fade out while it plays until the pointer or a key asks for them.
+#[allow(clippy::too_many_arguments)]
+fn video_overlay(
+    app: &App,
+    accent: egui::Color32,
+    ui: &mut egui::Ui,
+    message: &str,
+    path: &Path,
+    media: Rect,
+    status: &crate::video::Status,
+    actions: &mut Vec<Action>,
+) {
+    use crate::video::State;
+    let locale = app.locale;
+    let white = egui::Color32::WHITE;
+    let hover = egui::Color32::from_white_alpha(40);
+    let glyph = theme::button::GLYPH_MD;
+    let side = theme::button::ICON_SM;
+    let ctx = ui.ctx().clone();
+    let key = ui.scope_id().with(("viewer-video-overlay", message));
+    let panel_key = key.with("volume-open");
+    let playing = status.state == State::Playing;
+    let now = ctx.input(|input| input.time);
+    // Any movement, press or key counts as asking for the controls.
+    let asked = ctx.input(|input| {
+        input.pointer.is_moving()
+            || input.pointer.any_pressed()
+            || input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::Key { .. }))
+    });
+    let stored = ctx.data_mut(|data| *data.get_temp_mut_or::<f64>(key, now));
+    let last = if asked { now } else { stored };
+    ctx.data_mut(|data| data.insert_temp(key, last));
+    let panel_open = ctx
+        .data(|data| data.get_temp::<bool>(panel_key))
+        .unwrap_or(false);
+    // A control reached by the keyboard keeps the bar on screen.
+    let focused = ctx.memory(|memory| memory.focused().is_some());
+    let recent = now - last < OVERLAY_HIDE_AFTER;
+    let shown = !playing || focused || panel_open || recent;
+    if playing && shown && !focused && !panel_open {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+            (OVERLAY_HIDE_AFTER - (now - last)).max(0.05),
+        ));
+    }
+    if !shown {
+        return;
+    }
+
+    // Scrims: the top and bottom edges darken so the white reads on any frame.
+    scrim(
+        ui,
+        Rect::from_min_size(media.min, vec2(media.width(), 72.0)),
+        true,
+    );
+    scrim(
+        ui,
+        Rect::from_min_max(pos2(media.left(), media.bottom() - 88.0), media.max),
+        false,
+    );
+
+    // A button of `side` with an icon, centred at `centre`.
+    let button = |ui: &mut egui::Ui, icon: Icon, centre: egui::Pos2, tip: &str| {
+        let rect = Rect::from_center_size(centre, Vec2::splat(side));
+        let mut child = ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+        );
+        theme::icon_button_sized(&mut child, icon, side, glyph, white, hover, tip)
+    };
+
+    // Top right, from the corner inwards: back to the message, volume, speed.
+    let y = media.top() + OVERLAY_PAD + side / 2.0;
+    let back = pos2(media.right() - OVERLAY_PAD - side / 2.0, y);
+    let volume = pos2(back.x - side - OVERLAY_GAP, y);
+    if button(
+        ui,
+        Icon::Minimize,
+        back,
+        &crate::i18n::gettext(locale, "Back to the message (Esc)"),
+    )
+    .clicked()
+    {
+        actions.push(Action::CloseImagePreview);
+    }
+    let muted = app.video.muted() || app.video.volume() <= 0.0;
+    if button(
+        ui,
+        if muted { Icon::VolumeX } else { Icon::Volume2 },
+        volume,
+        &crate::i18n::gettext(locale, "Volume"),
+    )
+    .clicked()
+    {
+        ctx.data_mut(|data| data.insert_temp(panel_key, !panel_open));
+    }
+    let galley = ui.painter().layout_no_wrap(
+        crate::audio::speed_label(app.video.speed()),
+        theme::tabular(fastframe_fonts::Weight::Medium, 14.0),
+        white,
+    );
+    let chip = Rect::from_center_size(
+        pos2(
+            volume.x - side / 2.0 - OVERLAY_GAP - (galley.size().x + 16.0) / 2.0,
+            y,
+        ),
+        vec2(galley.size().x + 16.0, side),
+    );
+    let chip_response = ui
+        .interact(chip, key.with("speed"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let fill = if chip_response.hovered() {
+        egui::Color32::from_white_alpha(60)
+    } else {
+        egui::Color32::from_white_alpha(36)
+    };
+    ui.painter().rect_filled(chip, side / 2.0, fill);
+    ui.painter()
+        .galley(chip.center() - galley.size() / 2.0, galley, white);
+    theme::reveal_focus(&chip_response);
+    if chip_response.clicked() {
+        actions.push(Action::CycleVideoSpeed);
+    }
+
+    // The volume panel under the volume button: mute and a slider.
+    if panel_open {
+        let width = OVERLAY_GAP + side + OVERLAY_GAP + VOLUME_TRACK + OVERLAY_GAP;
+        let panel = Rect::from_min_size(
+            pos2(volume.x + side / 2.0 - width, y + side / 2.0 + OVERLAY_GAP),
+            vec2(width, side + OVERLAY_GAP * 2.0),
+        );
+        ui.painter().rect_filled(
+            panel,
+            panel.height() / 2.0,
+            egui::Color32::from_black_alpha(190),
+        );
+        // Swallows clicks on the pill, so they do not pause the video.
+        ui.interact(panel, key.with("panel"), Sense::click());
+        let mute = pos2(panel.left() + OVERLAY_GAP + side / 2.0, panel.center().y);
+        if button(
+            ui,
+            if muted { Icon::VolumeX } else { Icon::Volume2 },
+            mute,
+            &crate::i18n::gettext(locale, if muted { "Unmute" } else { "Mute" }),
+        )
+        .clicked()
+        {
+            actions.push(Action::ToggleVideoSound);
+        }
+        let track = Rect::from_min_size(
+            pos2(
+                mute.x + side / 2.0 + OVERLAY_GAP,
+                panel.center().y - side / 2.0,
+            ),
+            vec2(VOLUME_TRACK, side),
+        );
+        let level = if app.video.muted() {
+            0.0
+        } else {
+            app.video.volume()
+        };
+        if let Some(value) = slider(
+            ui,
+            key.with("level"),
+            track,
+            level,
+            accent,
+            &crate::i18n::gettext(locale, "Volume"),
+        ) {
+            actions.push(Action::SetVideoVolume(value));
+        }
+    }
+
+    // Bottom: play or pause, the time played, the seek bar, the time left.
+    let y = media.bottom() - OVERLAY_PAD - side / 2.0;
+    let play = pos2(media.left() + OVERLAY_PAD + side / 2.0, y);
+    let tip = if playing {
+        crate::i18n::gettext(locale, "Pause")
+    } else {
+        crate::i18n::gettext(locale, "Play")
+    };
+    if button(
+        ui,
+        if playing { Icon::Pause } else { Icon::Play },
+        play,
+        &tip,
+    )
+    .clicked()
+    {
+        actions.push(Action::PlayVideo {
+            message: message.to_owned(),
+            path: path.to_owned(),
+        });
+    }
+    let font = theme::tabular(fastframe_fonts::Weight::Medium, 14.0);
+    let total = status.total.as_secs() as u32;
+    let elapsed = (status.position.as_secs() as u32).min(total);
+    let left_text = crate::util::duration(elapsed);
+    let right_text = format!("-{}", crate::util::duration(total - elapsed));
+    let left_galley = ui.painter().layout_no_wrap(left_text, font.clone(), white);
+    let right_galley = ui.painter().layout_no_wrap(right_text, font, white);
+    // Digits are tabular, so the width of the total bounds both times.
+    let left_width = left_galley.size().x;
+    let right_width = right_galley.size().x;
+    let left_x = play.x + side / 2.0 + OVERLAY_GAP;
+    ui.painter().galley(
+        pos2(left_x, y - left_galley.size().y / 2.0),
+        left_galley,
+        white,
+    );
+    let right_x = media.right() - OVERLAY_PAD - right_width;
+    ui.painter().galley(
+        pos2(right_x, y - right_galley.size().y / 2.0),
+        right_galley,
+        white,
+    );
+    let track = Rect::from_min_max(
+        pos2(left_x + left_width + OVERLAY_GAP, y - side / 2.0),
+        pos2(right_x - OVERLAY_GAP, y + side / 2.0),
+    );
+    if track.width() < 24.0 {
+        return;
+    }
+    let response = ui
+        .interact(track, key.with("seek"), Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(status.fraction()), "Seek"));
+    theme::reveal_focus(&response);
+    let pointed = response
+        .interact_pointer_pos()
+        .map(|pointer| ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0));
+    // Seeking restarts the decoder, so a drag seeks once, where it ends.
+    let fraction = match pointed {
+        Some(fraction) if response.dragged() => fraction,
+        _ => status.fraction(),
+    };
+    paint_track(
+        ui,
+        track,
+        fraction,
+        accent,
+        response.hovered() || response.dragged(),
+    );
+    if (response.clicked() || response.drag_stopped())
+        && let Some(fraction) = pointed
+    {
+        actions.push(Action::SeekVideo {
+            message: message.to_owned(),
+            fraction,
+        });
+    }
+}
+
+/// A line with the played part in `accent` and a knob at `fraction`.
+fn paint_track(ui: &egui::Ui, track: Rect, fraction: f32, accent: egui::Color32, grown: bool) {
+    let line = Rect::from_center_size(track.center(), vec2(track.width(), 4.0));
+    ui.painter()
+        .rect_filled(line, 2.0, egui::Color32::from_white_alpha(90));
+    let at = pos2(line.left() + fraction * line.width(), line.center().y);
+    ui.painter().rect_filled(
+        Rect::from_min_max(line.min, pos2(at.x, line.bottom())),
+        2.0,
+        accent,
+    );
+    ui.painter()
+        .circle_filled(at, if grown { 8.0 } else { 6.0 }, egui::Color32::WHITE);
+}
+
+/// A horizontal slider from 0 to 1 over `track`: the new value while it is
+/// pressed or dragged.
+fn slider(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    track: Rect,
+    value: f32,
+    accent: egui::Color32,
+    label: &str,
+) -> Option<f32> {
+    let response = ui
+        .interact(track, id, Sense::click_and_drag())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(value), label));
+    theme::reveal_focus(&response);
+    let pointed = response
+        .interact_pointer_pos()
+        .map(|pointer| ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0));
+    let active = response.dragged() || response.clicked();
+    let shown = match pointed {
+        Some(shown) if active => shown,
+        _ => value,
+    };
+    paint_track(
+        ui,
+        track,
+        shown,
+        accent,
+        response.hovered() || response.dragged(),
+    );
+    pointed.filter(|_| active)
+}
+
+/// A band of black fading out from one edge: darkest at the top edge when
+/// `top`, else at the bottom one.
+fn scrim(ui: &egui::Ui, rect: Rect, top: bool) {
+    let dark = egui::Color32::from_black_alpha(150);
+    let clear = egui::Color32::TRANSPARENT;
+    let (above, below) = if top { (dark, clear) } else { (clear, dark) };
+    let mut mesh = egui::Mesh::default();
+    for (pos, color) in [
+        (rect.left_top(), above),
+        (rect.right_top(), above),
+        (rect.right_bottom(), below),
+        (rect.left_bottom(), below),
+    ] {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos,
+            uv: egui::epaint::WHITE_UV,
+            color,
+        });
+    }
+    mesh.indices.extend([0, 1, 2, 0, 2, 3]);
+    ui.painter().add(egui::Shape::mesh(mesh));
 }
 
 /// Previous and next buttons stay at the viewer stage edges while the pointer
