@@ -1506,19 +1506,66 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> egui::Response {
 /// The author's website, linked from the credit line.
 pub const AUTHOR_URL: &str = "https://paolino.me";
 
-/// "Built with love by Carmine Paolino", with the name linking to
-/// [`AUTHOR_URL`]. Returns whether the name was clicked.
-pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> bool {
+/// The redesign author's profile, linked from the credit block.
+pub const DESIGNER_URL: &str = "https://github.com/vitorbrex";
+
+/// "Built with love by Carmine Paolino" and, below it, "Redesign by
+/// Vitor Conceição", each name linking to its URL. Returns the URL of
+/// the name that was clicked, if any.
+pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> Option<&'static str> {
     // Translators: {name} is replaced by the author's name, shown as a link.
-    let sentence = crate::i18n::gettext(locale, "Built with love by {name}");
-    let (before, after) = sentence.split_once("{name}").unwrap_or((&sentence, ""));
+    let built = crate::i18n::gettext(locale, "Built with love by {name}");
+    // Translators: {name} is replaced by the designer's name, shown as a link.
+    let redesign = crate::i18n::gettext(locale, "Redesign by {name}");
+    let mut clicked = None;
+    // Both credits read as one block: keep them on a tight 4 px rhythm,
+    // whatever spacing the hosting dialog uses between its sections.
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        if credit_line(
+            ui,
+            palette,
+            Some("\u{2665}  "),
+            &built,
+            "Carmine Paolino",
+            AUTHOR_URL,
+        ) {
+            clicked = Some(AUTHOR_URL);
+        }
+        if credit_line(
+            ui,
+            palette,
+            None,
+            &redesign,
+            "Vitor Concei\u{e7}\u{e3}o",
+            DESIGNER_URL,
+        ) {
+            clicked = Some(DESIGNER_URL);
+        }
+    });
+    clicked
+}
+
+/// One credit sentence with `{name}` drawn as a link. Returns whether the
+/// name was clicked.
+fn credit_line(
+    ui: &mut Ui,
+    palette: &Palette,
+    lead: Option<&str>,
+    sentence: &str,
+    name: &str,
+    url: &str,
+) -> bool {
+    let (before, after) = sentence.split_once("{name}").unwrap_or((sentence, ""));
     let mut clicked = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        theme::text(ui, "\u{2665}  ", theme::regular(13.0), palette.danger);
+        if let Some(lead) = lead {
+            theme::text(ui, lead, theme::regular(13.0), palette.danger);
+        }
         theme::text(ui, before, theme::regular(13.0), palette.secondary);
-        clicked = theme::link(ui, "Carmine Paolino", theme::medium(13.0), palette.link)
-            .on_hover_text(AUTHOR_URL)
+        clicked = theme::link(ui, name, theme::medium(13.0), palette.link)
+            .on_hover_text(url)
             .clicked();
         if !after.is_empty() {
             theme::text(ui, after, theme::regular(13.0), palette.secondary);

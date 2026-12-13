@@ -1519,9 +1519,8 @@ fn sections(app: &App) -> Vec<Section> {
         },
     );
     about_section.block(Vec::new(), |ui, app| {
-        if widgets::credit(ui, &app.palette, app.locale) {
-            app.actions
-                .push(Action::OpenUrl(widgets::AUTHOR_URL.to_owned()));
+        if let Some(url) = widgets::credit(ui, &app.palette, app.locale) {
+            app.actions.push(Action::OpenUrl(url.to_owned()));
         }
     });
 
