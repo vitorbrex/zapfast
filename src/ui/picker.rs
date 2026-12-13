@@ -1958,6 +1958,7 @@ fn field_with_action(
         widgets::Field {
             label,
             trailing_width: widgets::text_pill_width(ui, action) + 16.0,
+            line_inset: widgets::text_pill_width(ui, action) + 8.0,
             ..widgets::Field::default()
         },
         egui::TextEdit::singleline(text).id(id),

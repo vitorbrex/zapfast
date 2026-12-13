@@ -1122,6 +1122,36 @@ fn shared_pack_sample(app: &mut App, open: bool) {
     }
 }
 
+/// A received sticker shown large, naming the pack and publisher its file
+/// carries. With `saved` its content is also among the favorites, so the
+/// preview offers to remove it instead of adding it.
+fn sticker_view_sample(app: &mut App, saved: bool) {
+    sticker_sample(app, crate::model::StickerShelf::Recent, "");
+    app.picker = None;
+    let mut favorite = None;
+    app.sticker_view = app.stickers_received.first().and_then(|path| {
+        let info = crate::sticker_meta::StickerInfo {
+            pack_name: "Good dogs".into(),
+            publisher: "Ada Lovelace".into(),
+            emojis: vec!["🐶".into()],
+            ..Default::default()
+        };
+        let tagged = crate::sticker_meta::write(&std::fs::read(path).ok()?, &info)?;
+        let named = path.with_file_name("good-dogs.webp");
+        std::fs::write(&named, &tagged).ok()?;
+        if saved {
+            let copy = path.with_file_name(format!(
+                "{}.webp",
+                crate::backend::sticker_store::content_hash(&tagged)
+            ));
+            std::fs::write(&copy, &tagged).ok()?;
+            favorite = Some(copy);
+        }
+        Some(crate::image_preview::StickerPreview::new(named))
+    });
+    app.stickers_saved.extend(favorite);
+}
+
 /// Opens the sticker tab on `shelf` with stock and emoji stickers tagged the
 /// way WhatsApp tags them, a Signal-style pack, and a pack made here.
 fn sticker_sample(app: &mut App, shelf: crate::model::StickerShelf, search: &str) {
@@ -4850,22 +4880,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "sticker-add" => sticker_sample(app, crate::model::StickerShelf::Add, ""),
             // A received sticker shown large, not yet a favorite, naming the
             // pack and publisher its file carries.
-            "sticker-view" => {
-                sticker_sample(app, crate::model::StickerShelf::Recent, "");
-                app.picker = None;
-                app.sticker_view = app.stickers_received.first().and_then(|path| {
-                    let info = crate::sticker_meta::StickerInfo {
-                        pack_name: "Good dogs".into(),
-                        publisher: "Ada Lovelace".into(),
-                        emojis: vec!["🐶".into()],
-                        ..Default::default()
-                    };
-                    let tagged = crate::sticker_meta::write(&std::fs::read(path).ok()?, &info)?;
-                    let named = path.with_file_name("good-dogs.webp");
-                    std::fs::write(&named, tagged).ok()?;
-                    Some(crate::image_preview::StickerPreview::new(named))
-                });
-            }
+            "sticker-view" => sticker_view_sample(app, false),
+            // The same sticker, already among the favorites: the button offers
+            // to remove it.
+            "sticker-view-saved" => sticker_view_sample(app, true),
             // An audio sticker's bubble, with the speaker in its corner.
             "sticker-sound-bubble" => {
                 // The chat ends at the sticker, so it is on screen.
@@ -11049,6 +11067,7 @@ mod tests {
             "sticker-animated",
             "sticker-add",
             "sticker-view",
+            "sticker-view-saved",
             "sticker-sound",
             "sticker-sound-bubble",
             "sticker-pack-message",

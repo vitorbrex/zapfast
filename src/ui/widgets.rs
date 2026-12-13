@@ -4010,6 +4010,9 @@ pub struct Field<'a> {
     pub error: Option<&'a str>,
     /// Room kept right of the text for the `trailing` slot.
     pub trailing_width: f32,
+    /// How far before the right edge the underline stops, so it does not run
+    /// under a `trailing` widget. 0 draws it the full width.
+    pub line_inset: f32,
 }
 
 /// The idle underline of a form field (the reference's input border).
@@ -4122,7 +4125,10 @@ pub fn form_field(
     painter.rect_filled(
         Rect::from_min_max(
             pos2(text_left, line_y),
-            pos2(rect.right(), line_y + thickness),
+            pos2(
+                (rect.right() - field.line_inset).max(text_left),
+                line_y + thickness,
+            ),
         ),
         0.0,
         line_color,
@@ -4148,9 +4154,12 @@ pub fn form_field(
         }
     }
     if let Some(trailing) = trailing {
+        // As tall as the tallest thing a slot holds, centred on the text, so
+        // a pill centres on the value row instead of hanging below it.
+        let half = value_rect.height().max(PILL_HEIGHT) / 2.0;
         let slot = Rect::from_min_max(
-            pos2(text_right, value_rect.top()),
-            pos2(rect.right(), value_rect.bottom()),
+            pos2(text_right, value_rect.center().y - half),
+            pos2(rect.right(), value_rect.center().y + half),
         );
         let mut child = ui.new_child(
             UiBuilder::new()

@@ -1614,7 +1614,7 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
                 }
                 // Adding is the brand's outlined pill with an empty star;
                 // removing is the same pill in the danger colour with a
-                // filled star, so the two never read alike.
+                // filled warning-yellow star, so the two never read alike.
                 let (label, action, remove) = match favorite {
                     Some(saved) => ("Remove from favorites", Action::ForgetSticker(saved), true),
                     None => (
@@ -1628,13 +1628,36 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
                     .scope(|ui| {
                         ui.set_max_width(side.min(280.0));
                         if remove {
+                            // Both colours are pulled only as far as needed
+                            // to read on the card: 4.5:1 for the label, 3:1
+                            // for the star.
+                            let toward =
+                                if crate::theme::contrast(palette.overlay, egui::Color32::BLACK)
+                                    > crate::theme::contrast(palette.overlay, egui::Color32::WHITE)
+                                {
+                                    egui::Color32::BLACK
+                                } else {
+                                    egui::Color32::WHITE
+                                };
+                            let ink = crate::theme::readable_on(
+                                palette.overlay,
+                                palette.danger,
+                                toward,
+                                4.5,
+                            );
+                            let star = crate::theme::readable_on(
+                                palette.overlay,
+                                palette.warning,
+                                egui::Color32::BLACK,
+                                3.0,
+                            );
                             crate::ui::widgets::secondary_pill_tinted(
                                 ui,
                                 &palette,
                                 Some(Icon::StarFill),
                                 &label,
-                                palette.danger,
-                                Some(palette.warning),
+                                ink,
+                                Some(star),
                                 true,
                             )
                         } else {
