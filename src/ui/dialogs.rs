@@ -2585,38 +2585,28 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
-/// The showcase's "New contact": underlined fields with leading icons, a
-/// switch row and a round confirm, as the reference's contact editor.
-/// Ids, checks and actions are the plain form's.
+/// The showcase's "New contact", as WhatsApp Web's: underlined fields with
+/// a leading icon on the first, the surname lined up under it, a phone row
+/// (country selector and digits), a switch row and a round confirm. The
+/// "Message" pill messages the number without saving it.
 pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: bool) {
     use super::widgets::{Field, form_field, form_field_empty};
+    use crate::countries;
     let palette = app.palette;
     if !in_panel {
         title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
         ui.add_space(16.0);
     }
-    let phone_label = crate::i18n::gettext(app.locale, "Phone");
-    let phone_help =
-        crate::i18n::gettext(app.locale, "Enter a phone number with its country code.");
-    let phone_empty = app.new_contact_phone.is_empty();
-    let phone_field = form_field(
-        ui,
-        &palette,
-        Field {
-            label: phone_label.as_ref(),
-            icon: Some(Icon::Phone),
-            help: Some(phone_help.as_ref()),
-            ..Field::default()
-        },
-        egui::TextEdit::singleline(&mut app.new_contact_phone)
-            .id(egui::Id::unique("new-contact-phone")),
-        None,
-    );
-    form_field_empty(ui, &phone_field, phone_empty);
-    if !phone_field.has_focus() && phone_empty {
-        phone_field.request_focus();
+    let popup_id = egui::Id::unique("new-contact-country");
+    #[cfg(any(test, feature = "demo"))]
+    if std::mem::take(&mut app.open_country_menu) {
+        egui::Popup::open_id(ui.ctx(), popup_id);
     }
-    ui.add_space(super::widgets::FIELD_GAP);
+    let popup_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    if !popup_open {
+        app.new_contact_country_search.clear();
+        ui.data_mut(|data| data.remove::<bool>(popup_id.with("seen")));
+    }
     let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
     let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
         crate::bidi::layout_field(ui, text.as_str(), &format)
@@ -2643,6 +2633,13 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
         None,
     );
     form_field_empty(ui, &first_field, first_empty);
+    if !first_field.has_focus()
+        && first_empty
+        && !popup_open
+        && ui.memory(|memory| memory.focused().is_none())
+    {
+        first_field.request_focus();
+    }
     ui.add_space(super::widgets::FIELD_GAP);
     let last_label = crate::i18n::gettext(app.locale, "Surname");
     let last_empty = app.new_contact_last.is_empty();
@@ -2651,7 +2648,8 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
     } else {
         Align::LEFT
     };
-    // No icon of its own: the surname lines up under the first name.
+    // No icon of its own: the surname, and the phone row, line up under the
+    // first name.
     let indent = super::widgets::FIELD_ICON + super::widgets::FIELD_ICON_GAP;
     let last_field = ui
         .horizontal(|ui| {
@@ -2678,20 +2676,109 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
         })
         .inner;
     form_field_empty(ui, &last_field, last_empty);
-    let digits =
-        crate::util::international_phone_with_default(&app.new_contact_phone, app.home_region())
-            .unwrap_or_default();
-    let ready = !digits.is_empty() && !app.new_contact_pending;
+    ui.add_space(super::widgets::FIELD_GAP);
+
+    // The phone row: the country, then the digits.
+    let country = countries::lookup(app.new_contact_country);
+    let phone_id = egui::Id::unique("new-contact-phone");
+    let phone_label = crate::i18n::gettext(app.locale, "Phone");
+    let phone_empty = app.new_contact_phone.is_empty();
+    let valid = countries::valid(country, &countries::digits_only(&app.new_contact_phone));
+    let phone_error = (app.new_contact_phone_touched && !valid)
+        .then(|| crate::i18n::gettext(app.locale, "Enter a valid phone number"));
+    // Icons need 3:1 against the column, so the red is pulled toward the text
+    // colour only as far as that takes.
+    let clear_color = theme::readable_on(palette.panel, palette.danger, palette.text, 3.0);
+    let clear_tip = crate::i18n::gettext(app.locale, "Clear");
+    let mut cleared = false;
+    let (selector, phone_field) = ui
+        .horizontal_top(|ui| {
+            ui.add_space(indent);
+            ui.spacing_mut().item_spacing.x = 12.0;
+            let selector = widgets::field_selector(
+                ui,
+                &palette,
+                &crate::i18n::gettext(app.locale, "Country"),
+                &countries::flag(country.iso),
+                &format!("+{}", country.ddi),
+                COUNTRY_SELECTOR_WIDTH,
+                popup_open,
+            );
+            let mut trailing = |ui: &mut egui::Ui| {
+                if theme::icon_button_sized(
+                    ui,
+                    Icon::CircleX,
+                    24.0,
+                    16.0,
+                    clear_color,
+                    clear_color,
+                    clear_tip.as_ref(),
+                )
+                .clicked()
+                {
+                    cleared = true;
+                }
+            };
+            let phone_field = ui
+                .vertical(|ui| {
+                    form_field(
+                        ui,
+                        &palette,
+                        Field {
+                            label: phone_label.as_ref(),
+                            error: phone_error.as_deref(),
+                            trailing_width: if phone_empty { 0.0 } else { 24.0 },
+                            ..Field::default()
+                        },
+                        egui::TextEdit::singleline(&mut app.new_contact_phone).id(phone_id),
+                        if phone_empty {
+                            None
+                        } else {
+                            Some(&mut trailing)
+                        },
+                    )
+                })
+                .inner;
+            (selector, phone_field)
+        })
+        .inner;
+    form_field_empty(ui, &phone_field, phone_empty);
+    country_menu(app, &selector, popup_id, phone_id, ui.available_width());
+    // Only digits are kept. A number pasted with its plus and calling code
+    // moves the country instead.
+    if let Some((pasted, rest)) = countries::from_paste(&app.new_contact_phone) {
+        app.new_contact_country = pasted.iso;
+        app.new_contact_phone = rest;
+        ui.ctx().request_repaint();
+    } else {
+        let digits = countries::digits_only(&app.new_contact_phone);
+        if digits != app.new_contact_phone {
+            app.new_contact_phone = digits;
+            ui.ctx().request_repaint();
+        }
+    }
+    if cleared {
+        app.new_contact_phone.clear();
+        phone_field.request_focus();
+    }
+    let country = countries::lookup(app.new_contact_country);
+    let digits = countries::digits_only(&app.new_contact_phone);
+    let ready = countries::valid(country, &digits) && !app.new_contact_pending;
     let named = !app.new_contact_name.trim().is_empty() || !app.new_contact_last.trim().is_empty();
+    let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
     let submitted =
-        (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus())
-            && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus()) && enter;
+    // The number may complain once it was left (not for the country list) or
+    // a save was tried.
+    if (phone_field.lost_focus() && !selector.clicked() && !popup_open) || (submitted && !ready) {
+        app.new_contact_phone_touched = true;
+    }
     ui.add_space(super::widgets::FIELD_GAP);
     super::widgets::form_switch_row(
         ui,
         &palette,
         indent,
-        &crate::i18n::gettext(app.locale, "Also save to your phone's contacts"),
+        &crate::i18n::gettext(app.locale, "Sync contact to phone"),
         named,
         &mut app.new_contact_to_phone,
     );
@@ -2700,10 +2787,7 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
     let hint = if app.new_contact_pending {
         crate::i18n::gettext(app.locale, "Checking the number…")
     } else {
-        crate::i18n::gettext(
-            app.locale,
-            "Enter a phone number with its country code, using only digits, spaces, hyphens and brackets",
-        )
+        crate::i18n::gettext(app.locale, "Enter a valid phone number")
     };
     let message = ui
         .add_enabled_ui(ready, |ui| {
@@ -2753,19 +2837,107 @@ pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: b
     });
     if ready && (save || (submitted && named)) {
         app.actions.push(Action::NewContact {
-            phone: app.new_contact_phone.clone(),
+            phone: countries::international(country, &digits),
             first: app.new_contact_name.trim().to_owned(),
             last: app.new_contact_last.trim().to_owned(),
             to_phone,
         });
     } else if ready && (message || submitted) {
         app.actions.push(Action::NewContact {
-            phone: app.new_contact_phone.clone(),
+            phone: countries::international(country, &digits),
             first: String::new(),
             last: String::new(),
             to_phone: None,
         });
     }
+}
+
+/// Width of the country selector beside the number.
+const COUNTRY_SELECTOR_WIDTH: f32 = 112.0;
+/// Tallest the country list grows before it scrolls.
+const COUNTRY_LIST_HEIGHT: f32 = 320.0;
+
+/// The country list under the selector: a search, then the countries that
+/// match, the chosen one marked. It closes on a click outside, on Escape and
+/// on a choice, which sends the keyboard on to the number.
+fn country_menu(
+    app: &mut App,
+    selector: &egui::Response,
+    popup_id: egui::Id,
+    phone_id: egui::Id,
+    room: f32,
+) {
+    use crate::countries;
+    let palette = app.palette;
+    let width = room.clamp(240.0, 320.0);
+    egui::Popup::menu(selector)
+        .id(popup_id)
+        .width(width)
+        .frame(widgets::menu_frame(&palette))
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let hint = crate::i18n::gettext(app.locale, "Search country");
+            let search = widgets::search_field(
+                ui,
+                app.locale,
+                &palette,
+                popup_id.with("search"),
+                &mut app.new_contact_country_search,
+                hint.as_ref(),
+                ui.available_width(),
+            );
+            let seen = popup_id.with("seen");
+            if !ui.data(|data| data.get_temp::<bool>(seen)).unwrap_or(false) {
+                search.request_focus();
+                ui.data_mut(|data| data.insert_temp(seen, true));
+            }
+            ui.add_space(4.0);
+            let found = countries::search(app.locale, &app.new_contact_country_search);
+            if found.is_empty() {
+                ui.add_space(8.0);
+                theme::text(
+                    ui,
+                    crate::i18n::gettext(app.locale, "No country found"),
+                    theme::regular(14.0),
+                    palette.secondary,
+                );
+                ui.add_space(8.0);
+            }
+            // Keep the list inside the window: what is left under the selector,
+            // less the search field, the frame and a 16 margin.
+            let list_height = (ui.ctx().content_rect().bottom() - ui.cursor().top() - 32.0)
+                .clamp(96.0, COUNTRY_LIST_HEIGHT);
+            let mut picked = None;
+            egui::ScrollArea::vertical()
+                .id_salt("new-contact-countries")
+                .max_height(list_height)
+                .auto_shrink([false, true])
+                .show_rows(ui, 48.0, found.len(), |ui, range| {
+                    for country in &found[range] {
+                        let name = countries::name(app.locale, country.iso);
+                        let native = (countries::fold(country.native) != countries::fold(&name))
+                            .then_some(country.native);
+                        let row = widgets::country_row(
+                            ui,
+                            &palette,
+                            &countries::flag(country.iso),
+                            &name,
+                            native,
+                            &format!("+{}", country.ddi),
+                            country.iso == app.new_contact_country,
+                        );
+                        if row.clicked() {
+                            picked = Some(country.iso);
+                        }
+                    }
+                });
+            if let Some(iso) = picked {
+                app.new_contact_country = iso;
+                app.new_contact_phone_touched = false;
+                ui.memory_mut(|memory| memory.request_focus(phone_id));
+                ui.close();
+            }
+        });
 }
 
 fn new_contact(app: &mut App, ui: &mut egui::Ui) {

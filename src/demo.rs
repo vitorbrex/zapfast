@@ -4064,11 +4064,18 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.dialog = Some(Dialog::NewContact);
                 app.new_contact_from_list = true;
             }
+            // The country list open under the number's selector.
+            "new-contact-country" => {
+                app.dialog = Some(Dialog::NewContact);
+                app.new_contact_from_list = true;
+                app.open_country_menu = true;
+            }
             // A formatted number with no name: the dialog offers Message.
             "new-contact-number" => {
                 app.dialog = Some(Dialog::NewContact);
                 app.new_contact_from_list = true;
-                app.new_contact_phone = "+1 (555) 010-4477".to_owned();
+                app.new_contact_country = "US";
+                app.new_contact_phone = "2015550123".to_owned();
             }
             // The switcher under our avatar open with the one account.
             "account-menu" => app.account_menu = true,
@@ -15594,6 +15601,7 @@ mod tests {
         render(&mut app, &ctx);
         app.backend.take_demo_commands();
         let submit = |app: &mut App, phone: &str| {
+            app.new_contact_country = "US";
             app.new_contact_phone = phone.into();
             ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("new-contact-phone")));
             render(app, &ctx);
@@ -15604,7 +15612,7 @@ mod tests {
             );
             app.backend.take_demo_commands()
         };
-        for refused in ["123", "+1 555 123 4567 ext. 89", "+1 (555 123-4567"] {
+        for refused in ["123", "20155501", "201555012345"] {
             assert!(
                 !submit(&mut app, refused)
                     .iter()
@@ -15613,11 +15621,11 @@ mod tests {
             );
         }
         assert!(
-            submit(&mut app, "+1 (555) 123-4567")
+            submit(&mut app, "2015550123")
                 .iter()
                 .any(|command| matches!(command,
             crate::backend::Command::NewContact { phone, full_name, first_name, .. }
-                if phone == "15551234567" && full_name.is_none() && first_name.is_none()))
+                if phone == "12015550123" && full_name.is_none() && first_name.is_none()))
         );
         assert!(app.new_contact_pending);
     }
@@ -24671,7 +24679,8 @@ mod tests {
         assert!(button_disabled(&mut app, &ctx, "Message"));
         assert!(button_disabled(&mut app, &ctx, "Save contact"));
         assert!(!button_disabled(&mut app, &ctx, "Cancel"));
-        app.new_contact_phone = "15551234567".into();
+        app.new_contact_country = "US";
+        app.new_contact_phone = "2015550123".into();
         render(&mut app, &ctx);
         assert!(!button_disabled(&mut app, &ctx, "Message"));
         assert!(!button_disabled(&mut app, &ctx, "Save contact"));
