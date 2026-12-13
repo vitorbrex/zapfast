@@ -3358,6 +3358,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     call.muted = true;
                 }
             }
+            // The call put aside: its card sits under the chat list.
+            "call-minimized" | "call-minimized-muted" => {
+                call_sample(app, false, false);
+                app.call_surface_hidden = true;
+                if let Some(call) = app.call.as_mut() {
+                    call.muted = part == "call-minimized-muted";
+                }
+            }
             // The menu of more options, open over the bar.
             "call-more" => {
                 call_sample(app, false, false);
@@ -29791,6 +29799,121 @@ mod call_surface_tests {
                 .collect();
         }
         labels
+    }
+
+    /// The centre of the control a screen reader knows by `label`, after the surface has settled.
+    fn centre_of(app: &mut App, ctx: &egui::Context, label: &str) -> egui::Pos2 {
+        let mut found = None;
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 780.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+            found = output
+                .platform_output
+                .accesskit_update
+                .expect("accessibility tree")
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .map(|bounds| {
+                    egui::pos2(
+                        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+                    )
+                });
+        }
+        found.unwrap_or_else(|| panic!("{label} is not on screen"))
+    }
+
+    /// A click, as the pointer makes one.
+    fn click_at(app: &mut App, ctx: &egui::Context, pos: egui::Pos2) {
+        frame_with(app, ctx, vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame_with(
+                app,
+                ctx,
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+        frame_with(app, ctx, Vec::new());
+    }
+
+    /// The card a call keeps while it is put aside holds the call's own controls, and a click on
+    /// the card (not on one of them) brings the call screen back.
+    #[test]
+    fn the_card_holds_the_call_controls_and_its_body_returns_to_the_call() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.backend.record_demo_commands();
+        app.actions.push(Action::LeaveCallSurface);
+        let shown = labels(&mut app, &ctx);
+        for tip in ["Mute", "Hang up", "More"] {
+            assert!(
+                shown.contains(&tip.to_owned()),
+                "the card offers {tip}: {shown:?}"
+            );
+        }
+
+        // Muting is a command, and it does not take the reader back to the call.
+        let mute = centre_of(&mut app, &ctx, "Mute");
+        click_at(&mut app, &ctx, mute);
+        assert!(app.call_surface_hidden, "a control is not a way back");
+        assert!(
+            app.backend
+                .take_demo_commands()
+                .iter()
+                .any(|command| matches!(command, crate::backend::Command::SetCallMuted(true))),
+            "the microphone control mutes"
+        );
+
+        // The card's own body is the way back.
+        let back = centre_of(&mut app, &ctx, "Return to the call");
+        click_at(&mut app, &ctx, back);
+        assert!(!app.call_surface_hidden, "the card returns to the call");
+        assert_eq!(
+            app.call.as_ref().map(|call| call.phase),
+            Some(CallPhase::Active)
+        );
+    }
+
+    /// Hanging up from the card ends the call, and the card goes with it.
+    #[test]
+    fn the_card_hangs_up_the_call() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.backend.record_demo_commands();
+        app.actions.push(Action::LeaveCallSurface);
+        let hang_up = centre_of(&mut app, &ctx, "Hang up");
+        click_at(&mut app, &ctx, hang_up);
+        assert!(
+            app.backend
+                .take_demo_commands()
+                .iter()
+                .any(|command| matches!(command, crate::backend::Command::HangupCall)),
+            "the red button hangs up"
+        );
+        assert!(
+            app.call_surface_hidden,
+            "hanging up is not a way back to the call"
+        );
     }
 
     #[test]

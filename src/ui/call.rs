@@ -1,5 +1,5 @@
 //! The call surface: the screen of a live call, the prompt of one that
-//! rings, and the strip a call the reader stepped away from keeps at the
+//! rings, and the card a call the reader stepped away from keeps at the
 //! bottom of the window.
 //!
 //! Nothing here decides what a call is doing. The phase, the point the
@@ -44,7 +44,7 @@ const COMPOSER_LINE: f32 = 24.0;
 const VIDEO_SCRIM: Color32 = Color32::from_black_alpha(150);
 
 /// Draws the call surface over the window, when a call wants the screen.
-/// A call the reader stepped away from is drawn by [`strip`] instead.
+/// A call the reader stepped away from is drawn by [`bar`] instead.
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(call) = app.call.clone() else {
         return;
@@ -379,58 +379,158 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
     }
 }
 
-/// The strip a call keeps at the bottom of the window while the reader is
-/// elsewhere: who is on it, how long it has been up, and the way back.
-pub fn strip(app: &mut App, ui: &mut egui::Ui) {
+/// The card a call the reader stepped away from keeps at the bottom of the
+/// chat list's column: who is on it, how long it has been up, the controls
+/// that matter, and the way back (a click on the card itself).
+///
+/// The list hosts it in its own column, so the chats above stay usable; where
+/// the list is not on screen the window's bottom edge hosts it instead.
+pub fn bar(app: &mut App, ui: &mut egui::Ui) {
     let Some(call) = app.call.clone() else {
         return;
     };
-    if !app.call_surface_hidden {
+    // A call that is over has no way back, and its controls would act on nothing.
+    if !app.call_surface_hidden || !call.phase.is_live() {
         return;
     }
     let palette = app.palette;
+    let locale = app.locale;
     let peer = app.call_name();
-    let status = status(app.locale, &call);
-    egui::Panel::bottom("call-strip")
+    let picture = app.call_avatar();
+    let live = call.phase.is_live();
+    let connected = call.phase.is_connected();
+    if call.phase == CallPhase::Active {
+        // The length ticks once a second.
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
+    }
+    egui::Panel::bottom("call-bar")
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.accent)
-                .inner_margin(Margin::symmetric(16, 8)),
-        )
+        .frame(Frame::new().inner_margin(Margin::same(MINI_GAP as i8)))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let icon = if call.video { Icon::Video } else { Icon::Phone };
-                theme::icon(ui, icon, 16.0, palette.on_accent);
-                theme::text(ui, peer, theme::semibold(13.0), palette.on_accent);
-                theme::text(ui, status, theme::medium(13.0), palette.on_accent);
-                if !call.phase.is_live() {
-                    return;
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let locale = app.locale;
-                    let hang_up = gettext(locale, "Hang up").into_owned();
-                    if theme::icon_button(
+            ui.set_max_width(ui.available_width().min(MINI_MAX_WIDTH));
+            let card = Frame::new()
+                .fill(MINI_FILL)
+                .corner_radius(CornerRadius::same(CARD_RADIUS))
+                .inner_margin(Margin::same(MINI_PADDING as i8));
+            // The card's click is registered before the buttons are drawn, at
+            // the place the card took last frame: the buttons drawn after it
+            // take their own clicks, and what is left of the card is the way
+            // back.
+            let back_id = egui::Id::unique("zapfast-call-bar-back");
+            let last = ui.ctx().data(|data| data.get_temp::<Rect>(back_id));
+            let back = last.map(|rect| ui.interact(rect, back_id, egui::Sense::click()));
+            let shown = card.show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                // Row 1: the picture, the name over the length, the lock.
+                ui.horizontal(|ui| {
+                    widgets::avatar(
                         ui,
-                        Icon::PhoneOff,
-                        16.0,
-                        palette.on_accent,
-                        palette.on_accent,
-                        &hang_up,
-                    )
-                    .clicked()
-                    {
-                        app.actions.push(Action::HangupCall);
+                        &palette,
+                        &peer,
+                        &call.chat,
+                        MINI_AVATAR,
+                        picture.as_deref(),
+                    );
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        theme::text(ui, peer.clone(), theme::semibold(16.0), MINI_TEXT);
+                        theme::text(ui, status(locale, &call), theme::medium(14.0), MINI_MUTED);
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        theme::icon(ui, Icon::Lock, 16.0, MINI_MUTED);
+                    });
+                });
+                // Row 2: camera and microphone on the left, the rest on the right.
+                ui.horizontal(|ui| {
+                    let neutral = (MINI_PILL, MINI_TEXT);
+                    let alert = (palette.danger_fill, Color32::WHITE);
+                    let camera = call.group.is_none() || call.video;
+                    if camera {
+                        let (icon, tip, colors) = if !call.video {
+                            (Icon::Video, gettext(locale, "Start video"), neutral)
+                        } else if call.camera_on {
+                            (Icon::Video, gettext(locale, "Turn the camera off"), neutral)
+                        } else {
+                            (Icon::VideoOff, gettext(locale, "Turn the camera on"), alert)
+                        };
+                        if pill(ui, MINI_PILL_SIZE, icon, colors, &tip, connected).clicked() {
+                            app.actions.push(Action::SetCallCamera(!call.camera_on));
+                        }
                     }
-                    let back = gettext(locale, "Return to the call").into_owned();
-                    // DS text link: on_accent ink on the green bar.
-                    if theme::link(ui, back, theme::semibold(13.0), palette.on_accent).clicked() {
-                        app.actions.push(Action::ReturnToCall);
+                    let (icon, tip, colors) = if call.muted {
+                        (Icon::MicOff, gettext(locale, "Unmute"), alert)
+                    } else {
+                        (Icon::Mic, gettext(locale, "Mute"), neutral)
+                    };
+                    if pill(ui, MINI_PILL_SIZE, icon, colors, &tip, live).clicked() {
+                        app.actions.push(Action::SetCallMuted(!call.muted));
                     }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let tip = gettext(locale, "Hang up");
+                        let colors = (palette.danger_fill, Color32::WHITE);
+                        if pill(ui, MINI_PILL_SIZE, Icon::PhoneOff, colors, &tip, live).clicked() {
+                            app.actions.push(Action::HangupCall);
+                        }
+                        let tip = gettext(locale, "More");
+                        let open = app.call_more_open;
+                        let colors = if open {
+                            (MINI_TEXT, MINI_FILL)
+                        } else {
+                            neutral
+                        };
+                        let response = pill(
+                            ui,
+                            MINI_PILL_SIZE,
+                            Icon::EllipsisVertical,
+                            colors,
+                            &tip,
+                            live,
+                        );
+                        if response.clicked() {
+                            app.call_more_open = !open;
+                        }
+                        if app.call_more_open && live {
+                            more_menu(ui, app, &palette, response.rect);
+                        }
+                    });
                 });
             });
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(back_id, shown.response.rect));
+            if let Some(back) = back {
+                let label = gettext(locale, "Return to the call").into_owned();
+                back.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                #[cfg(any(test, feature = "demo"))]
+                crate::ui::focus::name_button(ui.ctx(), &label, back_id);
+                if back.clicked() && !app.call_more_open {
+                    app.actions.push(Action::ReturnToCall);
+                }
+                if back.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+            }
         });
 }
+
+/// The mini bar's card: dark in either theme, like the video scrim, so the
+/// call keeps one look beside a light or a dark list.
+const MINI_FILL: Color32 = Color32::from_rgb(31, 44, 52);
+/// The pills on the card.
+const MINI_PILL: Color32 = Color32::from_rgb(55, 71, 81);
+/// Words and icons on the card (white on the fill, well over 4.5:1).
+const MINI_TEXT: Color32 = Color32::from_rgb(241, 245, 247);
+/// The length and the lock (about 7:1 on the fill).
+const MINI_MUTED: Color32 = Color32::from_rgb(170, 184, 192);
+const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
+const MINI_AVATAR: f32 = 48.0;
+/// The gap between the card and the edges of its host, and the card's padding.
+const MINI_GAP: f32 = 8.0;
+const MINI_PADDING: f32 = 12.0;
+/// The card never grows past this, wherever the window hosts it.
+const MINI_MAX_WIDTH: f32 = 420.0;
 
 /// A call that is up, coming up, or just over.
 #[allow(clippy::too_many_arguments)]
