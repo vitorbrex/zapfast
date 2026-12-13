@@ -27187,6 +27187,7 @@ mod tests {
                 Stop::Starred,
                 Stop::Archived,
                 Stop::Locked,
+                Stop::Media,
                 Stop::Settings,
                 Stop::Profile,
                 Stop::NewChat,
@@ -27307,6 +27308,7 @@ mod tests {
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,
+                        Stop::Media,
                         Stop::Settings,
                         Stop::Profile,
                         Stop::Sidebar
@@ -30485,6 +30487,7 @@ mod rail_tests {
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,
+                        Stop::Media,
                         Stop::Settings,
                         Stop::Profile,
                     ];
