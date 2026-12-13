@@ -20,8 +20,11 @@ use super::conversation::thumbnail_uri;
 const HEADER: f32 = theme::TOP_BAR_HEIGHT;
 /// Room between the window's side edge and the header's first and last control.
 const HEADER_PAD: f32 = 24.0;
-/// The gap between the controls of a group, all of them alike.
-const HEADER_GAP: f32 = 8.0;
+/// The gap between the controls of a group, all of them alike. Smaller than
+/// the space around a divider, so the controls of one function read as one.
+const HEADER_GAP: f32 = 4.0;
+/// Space between the title and the controls.
+const TITLE_GAP: f32 = 8.0;
 /// Height of the album strip along the bottom.
 const STRIP: f32 = 78.0;
 const THUMB: f32 = 56.0;
@@ -475,6 +478,61 @@ fn motion_control(
 
 /// Title, and the controls in groups by what they act on: the view, the
 /// message, the file. Close comes last.
+/// What the message can do, in the order they sit in the header: React first,
+/// Reply and Forward side by side (the two arrows), then Show in the chat.
+fn message_controls(
+    tip: impl Fn(&'static str) -> String,
+    chat: &str,
+    message: &str,
+) -> Vec<Control> {
+    let button =
+        |icon: Icon, tip: String, actions: Vec<Action>| Control::Button { icon, tip, actions };
+    // The viewer closes first when the action opens something of the chat's
+    // own: the viewer draws after them and would cover them.
+    vec![
+        button(
+            Icon::Smile,
+            tip("React"),
+            vec![
+                Action::CloseImagePreview,
+                Action::OpenReactionPicker {
+                    chat: chat.to_owned(),
+                    message: message.to_owned(),
+                    beside_menu: false,
+                    from_list: false,
+                },
+            ],
+        ),
+        button(
+            Icon::Reply,
+            tip("Reply"),
+            vec![Action::CloseImagePreview, Action::Reply(message.to_owned())],
+        ),
+        button(
+            Icon::Forward,
+            tip("Forward"),
+            vec![
+                Action::CloseImagePreview,
+                Action::ShowDialog(Dialog::Forward {
+                    chat: chat.to_owned(),
+                    messages: vec![message.to_owned()],
+                }),
+            ],
+        ),
+        // Closing leaves the chat where it was, so the message the viewer was
+        // showing is brought into view. `ScrollTo` also pages older archive
+        // history toward it when it is not in the transcript yet.
+        button(
+            Icon::MessageCircle,
+            tip("Show in the chat"),
+            vec![
+                Action::CloseImagePreview,
+                Action::ScrollTo(message.to_owned()),
+            ],
+        ),
+    ]
+}
+
 fn header(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -587,45 +645,7 @@ fn header(
     // picture opened on its own has nothing to act on.
     let mut acts = Vec::new();
     if has_message {
-        // The viewer closes first when the action opens something of the
-        // chat's own: the viewer draws after them and would cover them.
-        acts.push(button(
-            Icon::Reply,
-            tip("Reply"),
-            vec![Action::CloseImagePreview, Action::Reply(message.clone())],
-        ));
-        acts.push(button(
-            Icon::Smile,
-            tip("React"),
-            vec![
-                Action::CloseImagePreview,
-                Action::OpenReactionPicker {
-                    chat: chat.to_owned(),
-                    message: message.clone(),
-                    beside_menu: false,
-                    from_list: false,
-                },
-            ],
-        ));
-        acts.push(button(
-            Icon::Forward,
-            tip("Forward"),
-            vec![
-                Action::CloseImagePreview,
-                Action::ShowDialog(Dialog::Forward {
-                    chat: chat.to_owned(),
-                    messages: vec![message.clone()],
-                }),
-            ],
-        ));
-        // Closing leaves the chat where it was, so the message the viewer was
-        // showing is brought into view. `ScrollTo` also pages older archive
-        // history toward it when it is not in the transcript yet.
-        acts.push(button(
-            Icon::MessageCircle,
-            tip("Show in the chat"),
-            vec![Action::CloseImagePreview, Action::ScrollTo(message.clone())],
-        ));
+        acts = message_controls(tip, chat, &message);
     }
 
     // 3. The file: a motion photo's clip, download or save, copy, open outside.
@@ -716,7 +736,7 @@ fn header(
         (theme::button::ICON_MD, GROUP_GAP)
     };
     if narrow {
-        let room = width - side - TITLE_MIN - HEADER_GAP;
+        let room = width - side - TITLE_MIN - TITLE_GAP;
         groups = fit_groups(groups, side, gap, room);
     }
     groups.push(vec![close]);
@@ -724,7 +744,7 @@ fn header(
     let controls = groups.iter().map(|g| group_width(g, side)).sum::<f32>()
         + (DIVIDER.x + 2.0 * gap) * dividers as f32;
     let title_width = if narrow {
-        (width - controls - HEADER_GAP).max(0.0)
+        (width - controls - TITLE_GAP).max(0.0)
     } else {
         (width - controls - 2.0 * HEADER_PAD).max(0.0)
     };
@@ -2445,6 +2465,30 @@ mod tests {
         let (header, stage, _) = panes(window, false);
         assert_eq!(header.height(), HEADER, "one row, as in a wide window");
         assert_eq!(stage.min.y, header.max.y, "no empty band under the header");
+    }
+
+    #[test]
+    fn the_message_group_puts_react_first_and_the_arrows_together() {
+        let icons: Vec<Icon> = message_controls(|text| text.to_owned(), "chat", "msg")
+            .iter()
+            .filter_map(|c| match c {
+                Control::Button { icon, .. } => Some(*icon),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            icons,
+            [Icon::Smile, Icon::Reply, Icon::Forward, Icon::MessageCircle],
+            "react, then the two arrows side by side, then Show in the chat"
+        );
+    }
+
+    #[test]
+    fn the_space_around_a_divider_is_wider_than_inside_a_group() {
+        const {
+            assert!(GROUP_GAP_MIN > HEADER_GAP * 1.5);
+            assert!(GROUP_GAP > GROUP_GAP_MIN);
+        }
     }
 
     fn buttons(count: usize) -> Vec<Control> {
