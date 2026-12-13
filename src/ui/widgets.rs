@@ -952,8 +952,27 @@ pub fn menu_item_focusable(
     focusable: bool,
 ) -> egui::Response {
     menu_item_row(
-        ui, palette, icon, None, label, accessible, enabled, focusable,
+        ui, palette, icon, None, None, label, accessible, enabled, focusable,
     )
+}
+
+/// A row of a selection menu (one value among several). Every row keeps the
+/// check column on the left, so all labels line up; only the chosen row
+/// shows the check, with no fill and no edge of its own. The menus of the
+/// design system (`fastframe_ui::MenuItem::checked`) draw the same row.
+pub fn menu_check_item(ui: &mut Ui, palette: &Palette, label: &str, checked: bool) -> bool {
+    menu_item_row(
+        ui,
+        palette,
+        None,
+        None,
+        Some(checked),
+        label,
+        label,
+        true,
+        true,
+    )
+    .clicked()
 }
 
 /// A menu row whose icon keeps its own color, as the attach menu's.
@@ -969,6 +988,7 @@ pub fn menu_item_tinted(
         palette,
         Some(icon),
         Some(tint),
+        None,
         label,
         label,
         true,
@@ -983,6 +1003,7 @@ fn menu_item_row(
     palette: &Palette,
     icon: Option<Icon>,
     tint: Option<Color32>,
+    check: Option<bool>,
     label: &str,
     accessible: &str,
     enabled: bool,
@@ -1000,8 +1021,16 @@ fn menu_item_row(
         },
     );
     theme::reveal_focus(&response);
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Button, enabled && ui.is_enabled(), accessible)
+    response.widget_info(|| match check {
+        Some(checked) => egui::WidgetInfo::selected(
+            egui::Role::CheckBox,
+            enabled && ui.is_enabled(),
+            checked,
+            accessible,
+        ),
+        None => {
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled && ui.is_enabled(), accessible)
+        }
     });
     if focusable {
         note_menu_row(ui, response.id, label);
@@ -1010,7 +1039,10 @@ fn menu_item_row(
         // The showcase's rows, measured: an 18 px icon in the label's
         // colour 11 px in, the 14 px label 40 px in.
         let showcase = palette.showcase();
-        if response.hovered() && enabled {
+        // Pointer and keyboard focus share one highlight: the layer's own
+        // focus ring is off (`no_focus_ring_in_layer`), so a focused row
+        // never gets a block and an edge of its own.
+        if (response.hovered() || response.has_focus()) && enabled {
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(MENU_ROW_RADIUS),
@@ -1024,6 +1056,11 @@ fn menu_item_row(
             (10.0, 16.0, 26.0, 13.5)
         };
         let mut x = rect.left() + inset;
+        let icon = match check {
+            Some(true) => Some(Icon::Check),
+            Some(false) => None,
+            None => icon,
+        };
         if let Some(icon) = icon {
             let icon_rect =
                 Rect::from_center_size(pos2(x + size / 2.0, rect.center().y), Vec2::splat(size));
@@ -1032,7 +1069,7 @@ fn menu_item_row(
                     palette.dim
                 } else if let Some(tint) = tint {
                     tint
-                } else if showcase {
+                } else if showcase || check.is_some() {
                     palette.text
                 } else {
                     palette.secondary
@@ -1040,6 +1077,8 @@ fn menu_item_row(
                 size,
             )
             .paint_at(ui, icon_rect);
+        }
+        if icon.is_some() || check.is_some() {
             x += gap;
         }
         let mut job = egui::text::LayoutJob::simple_singleline(
@@ -1283,13 +1322,15 @@ pub fn raised<R>(
     paint::raised(ui, frame.shadow(palette.bubble_shadow()), edge, add)
 }
 
-/// Shared popup-menu frame, lifted by its shadow alone, without an edge.
+/// Shared popup-menu frame: its own fill ([`Palette::popover`]) and a 1 px
+/// edge ([`Palette::popover_edge`]), so it stands apart from the card under
+/// it; no shadow. The fill is opaque: nothing under the popup shows through.
 pub fn menu_frame(palette: &Palette) -> egui::Frame {
     egui::Frame::new()
-        .fill(palette.overlay)
+        .fill(palette.popover())
+        .stroke(egui::Stroke::new(1.0, palette.popover_edge()))
         .corner_radius(CornerRadius::same(MENU_RADIUS))
         .inner_margin(egui::Margin::same(if palette.showcase() { 4 } else { 8 }))
-        .shadow(palette.float_shadow())
 }
 
 /// A text link over a 2 px underline in the link green, the links of the
@@ -1931,6 +1972,11 @@ const CHOICE_MENU_WIDTH: f32 = 260.0;
 /// Tallest the menu of a choice row grows before it scrolls.
 const CHOICE_MENU_HEIGHT: f32 = 320.0;
 
+/// The popup id of the [`choice_row`] titled `label`, so the demo can open it.
+pub fn choice_menu_id(label: &str) -> egui::Id {
+    egui::Id::unique(("choice-menu", label))
+}
+
 /// A setting picked from a list: the row shows the current choice and opens
 /// a menu of the others, a check beside the chosen one. Returns the index
 /// picked this frame.
@@ -1969,19 +2015,20 @@ pub fn choice_row(
         info
     });
     egui::Popup::menu(&row)
-        .id(row.id.with("choices"))
+        .id(choice_menu_id(label))
         .align(egui::RectAlign::BOTTOM_END)
         .gap(4.0)
         .width(CHOICE_MENU_WIDTH.min(row.rect.width()))
         .frame(menu_frame(palette))
         .show(|ui| {
+            theme::no_focus_ring_in_layer(ui);
             // Up to a hundred themes: the list scrolls rather than run off
             // the window.
             egui::ScrollArea::vertical()
                 .max_height(CHOICE_MENU_HEIGHT)
                 .show(ui, |ui| {
                     for (index, (option, chosen)) in options.iter().enumerate() {
-                        if menu_item(ui, palette, chosen.then_some(Icon::Check), option) {
+                        if menu_check_item(ui, palette, option, *chosen) {
                             picked = Some(index);
                         }
                     }

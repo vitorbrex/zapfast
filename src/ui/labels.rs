@@ -176,8 +176,7 @@ pub fn chat_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) 
             })
             .collect();
         for (id, name, worn) in labels {
-            let icon = if worn { Some(Icon::Check) } else { None };
-            if super::menu::item(ui, icon, &name) {
+            if super::menu::check_item(ui, &name, worn) {
                 let mut next: Vec<String> = chat.labels.clone();
                 if worn {
                     next.retain(|label| label != &id);

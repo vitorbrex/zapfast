@@ -5048,6 +5048,9 @@ fn phone_menu_sample(app: &mut App) {
 pub fn page_popup(page: &str) -> Option<egui::Id> {
     page.split(',').find_map(|part| match part.trim() {
         "phone-menu" => Some(phone_menu_popup_id()),
+        choice if choice.starts_with("choice-menu=") => Some(crate::ui::widgets::choice_menu_id(
+            &choice["choice-menu=".len()..],
+        )),
         "reaction-list" => Some(
             crate::ui::conversation::bubble_id(SAMPLES[1].id, "group-photo").with("reaction-list"),
         ),

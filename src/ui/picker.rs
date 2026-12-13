@@ -2183,8 +2183,7 @@ fn sticker_grid(
                             // A checked entry is a member: picking it again
                             // takes the sticker back out.
                             let member = hash.as_deref().is_some_and(|hash| pack_holds(pack, hash));
-                            let icon = member.then_some(Icon::Check);
-                            if super::menu::item(ui, icon, &pack.name) {
+                            if super::menu::check_item(ui, &pack.name, member) {
                                 choices.pack = Some((pack.dir.clone(), path.clone(), !member));
                             }
                         }
