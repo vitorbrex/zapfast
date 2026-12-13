@@ -516,6 +516,31 @@ pub fn avatar(
     response
 }
 
+/// A community's avatar: [`avatar`] on a rounded square, so a community
+/// reads apart from the round groups and people listed with it.
+pub fn community_avatar(
+    ui: &mut Ui,
+    palette: &Palette,
+    name: &str,
+    id: &str,
+    size: f32,
+    picture: Option<&Path>,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        paint_avatar_shaped(
+            ui,
+            palette,
+            rect,
+            community_avatar_radius(size),
+            name,
+            id,
+            picture,
+        );
+    }
+    response
+}
+
 /// An avatar that acts as a button. It must be created clickable: first
 /// creating it for hover and then calling `interact` registers the same id
 /// twice, and the unfocusable first registration makes egui drop keyboard
@@ -547,6 +572,41 @@ pub fn paint_avatar(
     id: &str,
     picture: Option<&Path>,
 ) {
+    paint_avatar_shaped(ui, palette, rect, rect.width() / 2.0, name, id, picture);
+}
+
+/// The corner of a community's avatar: a rounded square, a quarter of its
+/// side, so a community reads apart from the round groups listed under it.
+pub fn community_avatar_radius(size: f32) -> f32 {
+    size / 4.0
+}
+
+/// The middle square of a `size`d texture, as texture coordinates: a picture
+/// that is not square is cut to its centre rather than stretched.
+fn centre_square_uv(size: Vec2) -> Rect {
+    if size.x <= 0.0 || size.y <= 0.0 || size.x == size.y {
+        return Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    }
+    if size.x > size.y {
+        let side = size.y / size.x;
+        Rect::from_min_max(pos2((1.0 - side) / 2.0, 0.0), pos2((1.0 + side) / 2.0, 1.0))
+    } else {
+        let side = size.x / size.y;
+        Rect::from_min_max(pos2(0.0, (1.0 - side) / 2.0), pos2(1.0, (1.0 + side) / 2.0))
+    }
+}
+
+/// [`paint_avatar`] with a corner of its own: `radius` is half the side for
+/// a round avatar, [`community_avatar_radius`] for a community's.
+pub fn paint_avatar_shaped(
+    ui: &Ui,
+    palette: &Palette,
+    rect: Rect,
+    radius: f32,
+    name: &str,
+    id: &str,
+    picture: Option<&Path>,
+) {
     let size = rect.width();
     let mut painted = false;
     if let Some(picture) = picture {
@@ -554,10 +614,10 @@ pub fn paint_avatar(
         // side, and the chat list shows dozens of them at a tenth of that.
         let image = scaled_image(ui, picture, Vec2::splat(size))
             .fit_to_exact_size(Vec2::splat(size))
-            .corner_radius(size / 2.0);
+            .corner_radius(radius);
         match image.load_for_size(ui.ctx(), Vec2::splat(size)) {
-            Ok(egui::load::TexturePoll::Ready { .. }) => {
-                image.paint_at(ui, rect);
+            Ok(egui::load::TexturePoll::Ready { texture }) => {
+                image.uv(centre_square_uv(texture.size)).paint_at(ui, rect);
                 painted = true;
             }
             Ok(egui::load::TexturePoll::Pending { .. }) => {}
@@ -572,7 +632,7 @@ pub fn paint_avatar(
     }
     if !painted {
         let fill = palette.avatar(crate::util::hue(id));
-        ui.painter().circle_filled(rect.center(), size / 2.0, fill);
+        ui.painter().rect_filled(rect, radius, fill);
         match placeholder(name, id) {
             Placeholder::Icon(icon) => {
                 theme::paint_icon(ui, icon, rect, size * 0.5, Color32::WHITE);
@@ -2720,6 +2780,19 @@ fn unread_chats_label(locale: crate::i18n::Locale, label: &str, count: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A picture that is not square is cut to its middle square, never
+    /// stretched: a community's wide cover keeps its proportions.
+    #[test]
+    fn a_picture_is_cut_to_its_centre_square() {
+        let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        assert_eq!(centre_square_uv(vec2(640.0, 640.0)), full);
+        assert_eq!(centre_square_uv(vec2(0.0, 0.0)), full);
+        let wide = centre_square_uv(vec2(800.0, 400.0));
+        assert_eq!(wide, Rect::from_min_max(pos2(0.25, 0.0), pos2(0.75, 1.0)));
+        let tall = centre_square_uv(vec2(300.0, 600.0));
+        assert_eq!(tall, Rect::from_min_max(pos2(0.0, 0.25), pos2(1.0, 0.75)));
+    }
+
     /// A letter heading's ink sits on the avatars' axis and 8 px above the
     /// avatar of its group, whatever the letter's side bearings; a name's
     /// ink is centred on the avatar, not its box.

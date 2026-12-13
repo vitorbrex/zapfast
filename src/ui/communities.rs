@@ -38,6 +38,11 @@ pub const ANNOUNCEMENTS_COLOR: Color32 = Color32::from_rgb(20, 184, 166);
 /// Accent tint for Community badges on chat cards (cyan-indigo).
 pub const COMMUNITY_COLOR: Color32 = Color32::from_rgb(56, 189, 248);
 
+/// The room above and below the hairline between two communities.
+const COMMUNITY_GAP: f32 = 8.0;
+/// A View all row: as tall as a list row without its second line.
+const VIEW_ALL_HEIGHT: f32 = 48.0;
+
 /// Whether `id` belongs to a locked chat that must stay hidden outside the locked folder.
 fn is_locked(app: &App, id: &str) -> bool {
     app.chat(id).is_some_and(|chat| chat.locked)
@@ -203,12 +208,16 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) {
             let mut stop_index: u16 = 0;
             for (index, community) in communities.iter().enumerate() {
                 if index > 0 {
-                    // A hairline from the text's edge parts one community
-                    // from the next.
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+                    // 8 above, a hairline, 8 below: each community reads as
+                    // one block. The line spans the avatar column to the
+                    // same inset on the right, clear of the scroll bar.
+                    let (rect, _) = ui.allocate_exact_size(
+                        vec2(ui.available_width(), COMMUNITY_GAP * 2.0 + 1.0),
+                        Sense::hover(),
+                    );
+                    let inset = row_layout::AVATAR_CENTER - row_layout::AVATAR / 2.0;
                     ui.painter().hline(
-                        (rect.left() + row_layout::TEXT_LEFT)..=rect.right(),
+                        (rect.left() + inset)..=(rect.right() - inset),
                         rect.center().y,
                         Stroke::new(1.0, palette.outline),
                     );
@@ -229,10 +238,26 @@ pub fn community_row_id(id: &str) -> egui::Id {
     egui::Id::unique(("community-row", id))
 }
 
-/// What a list row leads with: a picture, or the Announcements bell.
+/// What a list row leads with: a group's round picture, a community's
+/// rounded square, or the Announcements bell.
 enum Lead<'a> {
     Avatar { name: &'a str, id: &'a str },
+    Community { name: &'a str, id: &'a str },
     Announcements,
+}
+
+/// The Announcements group's lead: the bell on a tile of the brand green,
+/// cornered as a community's avatar is. The bell keeps 3:1 on its tile.
+pub fn paint_announcements_lead(ui: &egui::Ui, palette: &Palette, rect: Rect) {
+    let size = rect.width();
+    let tile = palette.panel.lerp_to_gamma(palette.brand(), 0.16);
+    ui.painter()
+        .rect_filled(rect, widgets::community_avatar_radius(size), tile);
+    let bell = theme::readable_on(tile, palette.brand(), palette.text, 3.0);
+    let icon = (size * 0.5).round();
+    Icon::Bell
+        .image(bell, icon)
+        .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(icon)));
 }
 
 /// A row laid out exactly as a chat row ([`row_layout`]): its lead at the
@@ -291,16 +316,19 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
             let picture = app.avatar(id);
             widgets::paint_avatar(ui, &palette, lead, name, id, picture.as_deref());
         }
-        Lead::Announcements => {
-            ui.painter().circle_filled(
-                lead.center(),
-                row_layout::AVATAR / 2.0,
-                ANNOUNCEMENTS_COLOR.gamma_multiply(0.20),
+        Lead::Community { name, id } => {
+            let picture = app.avatar(id);
+            widgets::paint_avatar_shaped(
+                ui,
+                &palette,
+                lead,
+                widgets::community_avatar_radius(lead.width()),
+                name,
+                id,
+                picture.as_deref(),
             );
-            Icon::Bell
-                .image(ANNOUNCEMENTS_COLOR, 22.0)
-                .paint_at(ui, Rect::from_center_size(lead.center(), Vec2::splat(22.0)));
         }
+        Lead::Announcements => paint_announcements_lead(ui, &palette, lead),
     }
     let left = rect.left() + row_layout::TEXT_LEFT;
     let right = rect.right() - row_layout::RIGHT_INSET;
@@ -399,7 +427,7 @@ fn community_rows(
         ui,
         Entry {
             id: community_row_id(&community.id),
-            lead: Lead::Avatar {
+            lead: Lead::Community {
                 name: &community.name,
                 id: &community.id,
             },
@@ -441,8 +469,10 @@ fn community_rows(
     }
 
     if visible_count > 0 {
-        // View all lines up with the rows' text.
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+        // View all is a row of its own: a chevron in the avatar column, the
+        // label in the brand green on the text's edge.
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(ui.available_width(), VIEW_ALL_HEIGHT), Sense::hover());
         let view = ui
             .interact(
                 rect,
@@ -464,11 +494,25 @@ fn community_rows(
             if view.hovered() {
                 widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
             }
+            let backdrop = if view.hovered() {
+                palette.surface_hover
+            } else {
+                palette.panel
+            };
+            let ink = theme::readable_on(backdrop, palette.brand(), palette.text, 4.5);
+            let icon = widgets::ROW_ICON;
+            Icon::ChevronRight.image(ink, icon).paint_at(
+                ui,
+                Rect::from_center_size(
+                    pos2(rect.left() + row_layout::AVATAR_CENTER, rect.center().y),
+                    Vec2::splat(icon),
+                ),
+            );
             let text = widgets::line(
                 ui,
                 &label,
                 theme::medium(row_layout::LINE_SIZE),
-                palette.accent,
+                ink,
                 (rect.width() - row_layout::TEXT_LEFT - row_layout::RIGHT_INSET).max(0.0),
                 1,
             );
@@ -478,7 +522,7 @@ fn community_rows(
                     rect.left() + row_layout::TEXT_LEFT,
                     rect.center().y - text.size().y / 2.0,
                 ),
-                palette.accent,
+                ink,
             );
         }
         if view.clicked() {
@@ -614,7 +658,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
                     .clicked();
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         let picture = app.avatar(&community.id);
-                        widgets::avatar(
+                        widgets::community_avatar(
                             ui,
                             &palette,
                             &community.name,
@@ -925,7 +969,7 @@ pub fn switcher_popup(
     // Header
     ui.horizontal(|ui| {
         let picture = app.avatar(&community.id);
-        widgets::avatar(
+        widgets::community_avatar(
             ui,
             &palette,
             &community.name,
@@ -1001,14 +1045,7 @@ pub fn switcher_popup(
                     let center = pos2(rect.left() + 20.0, rect.center().y);
                     if sg.is_default_sub_group {
                         let badge = Rect::from_center_size(center, Vec2::splat(28.0));
-                        ui.painter().rect_filled(
-                            badge,
-                            CornerRadius::same(7),
-                            ANNOUNCEMENTS_COLOR.gamma_multiply(0.20),
-                        );
-                        Icon::Bell
-                            .image(ANNOUNCEMENTS_COLOR, 16.0)
-                            .paint_at(ui, Rect::from_center_size(center, Vec2::splat(16.0)));
+                        paint_announcements_lead(ui, &palette, badge);
                     } else {
                         let picture = app.avatar(&sg.id);
                         widgets::paint_avatar(
@@ -1142,7 +1179,7 @@ pub fn info_section(
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
                 let picture = app.avatar(&community.id);
-                widgets::avatar(
+                widgets::community_avatar(
                     ui,
                     &palette,
                     &community.name,

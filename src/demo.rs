@@ -2238,6 +2238,49 @@ fn communities_sample(app: &mut App) {
     }
 }
 
+/// [`communities_sample`] and a second community that strains the list: a
+/// name far longer than a row, no Announcements, two joined groups and many
+/// it has not joined, so View all counts more than the rows show.
+fn communities_stress_sample(app: &mut App) {
+    communities_sample(app);
+    let id = "120363055566677711@g.us".to_owned();
+    let joined = [FAMILY, "120363011122233344@g.us"];
+    let mut subgroups: Vec<crate::model::CommunitySubgroup> = joined
+        .iter()
+        .zip(["Family planning", "Harbour cleanup volunteers"])
+        .map(|(id, name)| crate::model::CommunitySubgroup {
+            id: (*id).into(),
+            name: name.into(),
+            participant_count: Some(31),
+            is_default_sub_group: false,
+            is_general_chat: false,
+            is_hidden_group: false,
+        })
+        .collect();
+    for index in 0..8u32 {
+        subgroups.push(crate::model::CommunitySubgroup {
+            id: format!("1203630555666777{:02}@g.us", 20 + index),
+            name: format!("Street group {}", index + 1),
+            participant_count: Some(12 + index),
+            is_default_sub_group: false,
+            is_general_chat: false,
+            is_hidden_group: false,
+        });
+    }
+    app.communities.push(crate::model::CommunityInfo {
+        id: id.clone(),
+        name: "Neighbourhood Association of Residents and Small Business Owners of the Old Harbour District".into(),
+        description: None,
+        participant_count: Some(1_284),
+        subgroups,
+    });
+    for chat in &mut app.chats {
+        if joined.contains(&chat.id.as_str()) {
+            chat.parent_group_jid = Some(id.clone());
+        }
+    }
+}
+
 /// A synthetic dusk gradient as the wallpaper image, shown at once. The file
 /// is never written: the sample hands the decoded image over directly.
 /// Sets the demo password ("demo-password") and locks.
@@ -4728,8 +4771,12 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The Communities tab: the list alone, a community's overview
             // beside it, and one of its groups open beside it.
-            "communities" | "communities-list" | "communities-chat" => {
-                communities_sample(app);
+            "communities" | "communities-list" | "communities-chat" | "communities-stress" => {
+                if part == "communities-stress" {
+                    communities_stress_sample(app);
+                } else {
+                    communities_sample(app);
+                }
                 app.page = Page::Communities;
                 app.open_chat = None;
                 match part {
@@ -10976,6 +11023,7 @@ mod tests {
             "communities",
             "communities,light",
             "communities-list",
+            "communities-stress",
             "communities-chat",
             "community-badges",
             "community-chat",
