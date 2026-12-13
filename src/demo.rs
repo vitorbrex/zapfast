@@ -3492,6 +3492,21 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     info_sample(app, &chat, view);
                 }
             }
+            "info-edit" | "info-edit-long" => {
+                // The contact's name editor: first name and surname, with
+                // the long names that must stay inside the margins.
+                if let Some(chat) = app.open_chat.clone() {
+                    info_sample(app, &chat, InfoView::Overview);
+                }
+                app.contact_edit = Some(if part == "info-edit-long" {
+                    (
+                        "Maximiliana Alexandrina de Braganca".to_owned(),
+                        "Wolfeschlegelsteinhausenbergerdorff Lovelace".to_owned(),
+                    )
+                } else {
+                    ("Ada".to_owned(), "Lovelace".to_owned())
+                });
+            }
             "info-typing" | "info-lastseen" | "info-nostatus" | "info-longname"
             | "info-unsaved" => {
                 // The contact header in each state it can take: someone typing,
@@ -10896,6 +10911,8 @@ mod tests {
             "info-docs",
             "info-links",
             "info-saved",
+            "info-edit",
+            "info-edit-long",
             "info-typing",
             "info-lastseen",
             "info-nostatus",
