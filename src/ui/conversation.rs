@@ -2112,8 +2112,9 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
             } else if let Some(reply_id) = app.reply_to.clone() {
                 let quoted = app.reply_preview(&reply_id, &chat.id).cloned();
                 match quoted {
-                    Some(quoted) if app.recording.is_none() => reply_card_for = Some(quoted),
-                    Some(quoted) => reply_strip(app, ui, &quoted),
+                    // The card sits inside the pill in every state, recording
+                    // included: it is one component with the row below it.
+                    Some(quoted) => reply_card_for = Some(quoted),
                     None if reply_id.chat.is_some() => {
                         // Losing the source page must never silently turn a
                         // private reply into an unquoted send. The worker
@@ -2165,9 +2166,16 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                 (has_focus && typed(":"), has_focus && typed("@"))
             });
             if app.recording.is_some() {
-                widgets::raised(ui, &palette, composer_pill(&palette), |ui| {
+                // The same pill and the same reply card as the text row: only
+                // the row of controls under them changes.
+                let pill = widgets::raised(ui, &palette, composer_pill(&palette), |ui| {
+                    if let Some(quoted) = &reply_card_for {
+                        reply_card(app, ui, quoted);
+                    }
                     recording_strip(app, ui)
                 });
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(composer_pill_id(), pill.response.rect));
                 return;
             }
             emoji_suggestions(app, ui, id);
@@ -3252,52 +3260,6 @@ fn reply_card(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
     );
     ui.ctx()
         .data_mut(|data| data.insert_temp(reply_strip_id(), shown));
-}
-
-fn reply_strip(app: &mut App, ui: &mut egui::Ui, quoted: &Message) {
-    let palette = app.palette;
-    let who = if quoted.from_me {
-        crate::i18n::gettext(app.locale, "You").into_owned()
-    } else {
-        app.display_name_or(&quoted.sender, quoted.sender_name.as_deref())
-    };
-    let summary = markup::plain(&quoted.summary_in(app.locale), &app.mention_list(quoted));
-    let strip = widgets::raised(ui, &palette, strip_frame(&palette), |ui| {
-        ui.set_width(ui.available_width().max(0.0));
-        ui.horizontal(|ui| {
-            let (bar, _) = ui.allocate_exact_size(vec2(3.0, 34.0), Sense::hover());
-            ui.painter().rect_filled(bar, 2.0, palette.accent);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.set_max_width((ui.available_width() - 40.0).max(0.0));
-                widgets::rich_text(
-                    ui,
-                    &crate::i18n::gettext(app.locale, "Replying to {who}").replace("{who}", &who),
-                    theme::semibold(12.5),
-                    palette.accent,
-                );
-                widgets::rich_text(ui, &summary, theme::regular(12.5), palette.secondary);
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::icon_button_sized(
-                    ui,
-                    Icon::X,
-                    theme::button::ICON_SM,
-                    theme::button::GLYPH_SM,
-                    palette.secondary,
-                    palette.text,
-                    crate::i18n::gettext(app.locale, "Cancel reply (Esc)").as_ref(),
-                )
-                .clicked()
-                {
-                    app.actions.push(Action::CancelReply);
-                }
-            });
-        });
-    });
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(reply_strip_id(), strip.response.rect));
-    strip_gap(ui);
 }
 
 /// The link preview that goes with the message being written: "Loading
@@ -13449,6 +13411,8 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
             listening,
             paused,
             row_height,
+            lead: COMPOSER_EDGE_GAP,
+            trail: COMPOSER_EDGE_GAP - f32::from(COMPOSER_INSET),
             discard_label: discard.as_ref(),
             pause_label: pause.as_ref(),
             resume_label: resume.as_ref(),
