@@ -104,10 +104,7 @@ pub fn chip_row(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
             ui.add_space(4.0);
         });
     });
-    let hidden = row.content_size.x - row.state.clamped_offset().x - row.inner_rect.width();
-    if hidden > 0.5 {
-        widgets::fade_right(ui, row.inner_rect, super::chats::CHIP_FADE, palette.panel);
-    }
+    widgets::row_fades(ui, &row, palette.panel);
     ui.ctx()
         .data_mut(|data| data.insert_temp(chip_row_id(), row.inner_rect));
 }

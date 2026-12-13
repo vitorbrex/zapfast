@@ -1648,10 +1648,9 @@ fn shelf_strip(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let mut picked = None;
     let colors = palette.picker_colors();
     let cell = (ui.available_width() / shelves.len() as f32).max(SHELF_TAB);
-    egui::ScrollArea::horizontal()
+    super::widgets::drag_row(egui::ScrollArea::horizontal())
         .id_salt("sticker-shelves")
         .auto_shrink([false, true])
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;

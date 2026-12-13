@@ -134,6 +134,8 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                     |ui| {
                         egui::ScrollArea::horizontal()
                             .id_salt("pending-files")
+                            .scroll_source(super::widgets::drag_row_source())
+                            .on_drag_cursor(egui::CursorIcon::Grabbing)
                             .max_height(TILE)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
