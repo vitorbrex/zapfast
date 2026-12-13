@@ -2140,6 +2140,46 @@ pub fn round_check(
             .clicked()
 }
 
+/// A dialog's option: a 20 px [`round_check`] at the left edge and its
+/// label 12 px after it, 14 px regular in the text colour, wrapping to two
+/// lines, at least [`PILL_HEIGHT`] tall. Clicking the label flips it too.
+/// It replaces a third, text-only button: the footer keeps two actions
+/// ([`dialog_footer`]). Returns true when it was flipped.
+pub fn check_row(ui: &mut Ui, palette: &Palette, key: &str, label: &str, on: &mut bool) -> bool {
+    const CHECK: f32 = 20.0;
+    const GAP: f32 = 12.0;
+    let width = ui.available_width();
+    let galley = line(
+        ui,
+        label,
+        theme::regular(14.0),
+        palette.text,
+        (width - CHECK - GAP).max(40.0),
+        2,
+    );
+    let height = galley.size().y.max(PILL_HEIGHT);
+    let (rect, row) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let check = Rect::from_center_size(
+        pos2(rect.left() + CHECK / 2.0, rect.center().y),
+        Vec2::splat(CHECK),
+    );
+    let enabled = ui.is_enabled();
+    let ticked = round_check(ui, palette, check, key, *on, enabled, label);
+    let clicked = row
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked();
+    galley.paint(
+        ui,
+        pos2(check.right() + GAP, rect.center().y - galley.size().y / 2.0),
+        palette.text,
+    );
+    let flipped = enabled && (ticked || clicked);
+    if flipped {
+        *on = !*on;
+    }
+    flipped
+}
+
 /// The hover behind a row in a dialog's list: flat, since the dialog itself
 /// already floats, with a bubble's corners. It stops two points short of the
 /// row above and below, leaving four between neighbours; at the sides it
