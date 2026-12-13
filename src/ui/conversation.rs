@@ -31,7 +31,6 @@ const BODY_SIZE: f32 = widgets::MESSAGE_TEXT_SIZE;
 /// bubbles 3, Messages' own spacing on the Mac
 /// (`CKUIBehaviorMac.balloonNonContiguousSpace` and
 /// `balloonContiguousSpace`).
-const RUN_GAP: f32 = 5.0;
 const SHOWCASE_RUN_GAP: f32 = 8.0;
 /// How much of the transcript's width a bubble may take in the Messages
 /// style (`CKUIBehaviorMac.balloonMaxWidthPercent`), and in WhatsApp's.
@@ -126,18 +125,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             header.left(),
             header.right(),
             header.bottom(),
-        );
-    }
-    // The chat list, or its rail of avatars, stands at the header's level
-    // beside the conversation: it casts the same shadow across it, from
-    // under the header down. A narrow window has no list beside it.
-    if !super::narrow(ui.ctx()) {
-        widgets::paint_shadow_beside(
-            ui,
-            &app.palette,
-            header.left(),
-            header.bottom(),
-            ui.max_rect().bottom(),
         );
     }
 }
@@ -502,50 +489,7 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn empty(app: &mut App, ui: &mut egui::Ui) {
-    let palette = app.palette;
-    if palette.showcase() {
-        return empty_showcase(app, ui);
-    }
-    let rect = ui.max_rect();
-    let center = rect.center() - vec2(0.0, 30.0);
-    // The official logo, the z beside the word zapfast, in place of the
-    // old disc and title.
-    let logo_height = 40.0;
-    let logo = Rect::from_center_size(
-        center - vec2(0.0, 20.0),
-        vec2(logo_height * 193.07 / 48.0, logo_height),
-    );
-    let source = if palette.dark {
-        egui::include_image!("../../assets/brand/logo-horizontal-escuro.svg")
-    } else {
-        egui::include_image!("../../assets/brand/logo-horizontal-claro.svg")
-    };
-    egui::Image::new(source)
-        .fit_to_exact_size(logo.size())
-        .paint_at(ui, logo);
-    ui.painter().text(
-        center + vec2(0.0, 30.0),
-        Align2::CENTER_CENTER,
-        if app.chats.is_empty() {
-            crate::i18n::gettext(app.locale, "Your chats appear on the left as they load.")
-        } else {
-            crate::i18n::gettext(app.locale, "Select a chat on the left.")
-        },
-        theme::regular(14.0),
-        palette.secondary,
-    );
-    if app.settings.show_shortcut_hints {
-        ui.painter().text(
-            center + vec2(0.0, 56.0),
-            Align2::CENTER_CENTER,
-            super::keys::label(
-                crate::i18n::gettext(app.locale, "Ctrl+K to search · ? for keyboard shortcuts")
-                    .as_ref(),
-            ),
-            theme::regular(12.5),
-            palette.dim,
-        );
-    }
+    empty_showcase(app, ui);
 }
 
 /// The share of a vibrant header, from its bottom, over which its frost and
@@ -676,11 +620,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 // frosted, with the veil drawn beneath the header instead.
                 .fill(fill)
                 // The showcase's header is 64 tall with 16 at the sides.
-                .inner_margin(if palette.showcase() {
-                    Margin::symmetric(16, 10)
-                } else {
-                    Margin::symmetric(16, 8)
-                }),
+                .inner_margin(Margin::symmetric(16, 10)),
         )
         .show(ui, |ui| {
             // The chat list, expanded or collapsed, clears the traffic lights.
@@ -2917,11 +2857,7 @@ fn attach_item(
     tint: Color32,
     label: &str,
 ) -> bool {
-    if palette.showcase() {
-        widgets::menu_item_tinted(ui, palette, icon, tint, label)
-    } else {
-        widgets::menu_item(ui, palette, Some(icon), label)
-    }
+    widgets::menu_item_tinted(ui, palette, icon, tint, label)
 }
 
 /// The plus menu beside the composer: send files, take a photo, send
@@ -4648,11 +4584,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                 if first_in_run && !new_day && previous.is_some() {
                                     // WhatsApp Web leaves 12 px under a run's last
                                     // message: 10 here plus the list's spacing.
-                                    ui.add_space(if palette.showcase() {
-                                        SHOWCASE_RUN_GAP
-                                    } else {
-                                        RUN_GAP
-                                    });
+                                    ui.add_space(SHOWCASE_RUN_GAP);
                                 }
                                 let flash = jump
                                     .as_ref()
@@ -6755,24 +6687,13 @@ fn opens_with_box(message: &Message) -> bool {
 fn text_margin(palette: &Palette) -> Margin {
     if palette.bubbles == theme::BubbleStyle::Messages {
         MESSAGES_BUBBLE_MARGIN
-    } else if palette.showcase() {
+    } else {
         // WDS `chat-bubble-padding-horizontal` and `-vertical`.
         Margin {
             left: 12,
             right: 12,
             top: 8,
             bottom: 8,
-        }
-    } else {
-        // As much room below the text as above it. WhatsApp's point more on
-        // top read as top-heavy: with equal room a capital sits in the middle
-        // of the bubble in Segoe UI and half a point low in Inter, where 6
-        // above and 5 below left it a point low (#947).
-        Margin {
-            left: 10,
-            right: 10,
-            top: 5,
-            bottom: 5,
         }
     }
 }
@@ -6973,7 +6894,7 @@ fn bubble_frame(
     if fill != Color32::TRANSPARENT && ui.is_rect_visible(inner.response.rect) {
         // The showcase lays white at 8 % over the bubble under the pointer
         // (WDS `message-bubble-state-layer`).
-        let fill = if palette.showcase() && ui.rect_contains_pointer(inner.response.rect) {
+        let fill = if ui.rect_contains_pointer(inner.response.rect) {
             fill.lerp_to_gamma(
                 if palette.dark {
                     Color32::WHITE
@@ -7348,7 +7269,7 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
         return Some(LOCATION_CARD_WIDTH.min(cap));
     }
     // WDS poll bubble: 336 wide, the same as an album, less its 12 + 12 padding.
-    if view.palette.showcase() && matches!(message.content, Content::Poll { .. }) {
+    if matches!(message.content, Content::Poll { .. }) {
         return Some((336.0 - 24.0_f32).min(cap));
     }
     if let Content::Interactive {

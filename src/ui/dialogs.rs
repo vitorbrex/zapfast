@@ -34,23 +34,23 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     // WDS: a poll's votes go to the side panel instead (`enquete-wds.md` §3).
-    if palette.showcase() && matches!(dialog, Dialog::PollResults { .. }) {
+    if matches!(dialog, Dialog::PollResults { .. }) {
         app.dialog = None;
         app.actions.push(Action::ShowDialog(dialog));
         return;
     }
     // WDS poll composer: the panel colour, 20 px sides and a footer band
     // that runs to the bottom edge (`enquete-wds.md` §2).
-    let showcase_poll = palette.showcase() && matches!(dialog, Dialog::CreatePoll(_));
+    let showcase_poll = matches!(dialog, Dialog::CreatePoll(_));
     // WDS poll details: the panel colour, its rows run edge to edge
     // (`enquete-wds.md` §3).
-    let showcase_results = palette.showcase() && matches!(dialog, Dialog::PollResults { .. });
+    let showcase_results = matches!(dialog, Dialog::PollResults { .. });
     // The showcase's shortcuts and destructive confirmations: a plain card,
     // no outline and no shadow, 24 px inside, as WhatsApp Web draws them.
-    let showcase_plain = palette.showcase() && plain_in_showcase(&dialog);
+    let showcase_plain = plain_in_showcase(&dialog);
     // Every other dialog of the design system wears the same card: no
     // outline, no shadow, 24 px inside, the 16 px corner.
-    let showcase_card = palette.showcase() && !showcase_poll && !showcase_results;
+    let showcase_card = !showcase_poll && !showcase_results;
     let frame = Frame::new()
         .fill(if showcase_poll || showcase_results {
             palette.panel
@@ -2189,40 +2189,11 @@ pub(super) fn confirm_destructive(
     let palette = app.palette;
     let enabled = !matches!(app.dialog, Some(Dialog::ConfirmBlock { .. }))
         || (app.is_connected() && app.blocklist.editable());
-    if palette.showcase() {
-        showcase_question(ui, &palette, heading, body);
-        if showcase_confirm_row(app, ui, button, enabled) {
-            app.actions.extend(actions);
-            app.actions.push(Action::CloseDialog);
-        }
-        return;
+    showcase_question(ui, &palette, heading, body);
+    if showcase_confirm_row(app, ui, button, enabled) {
+        app.actions.extend(actions);
+        app.actions.push(Action::CloseDialog);
     }
-    title(ui, app, heading);
-    for (index, paragraph) in body.iter().enumerate() {
-        let (font, colour) = if index == 0 {
-            (theme::regular(13.5), palette.text)
-        } else {
-            (theme::regular(13.0), palette.secondary)
-        };
-        theme::paragraph(ui, *paragraph, font, colour);
-    }
-    ui.add_space(12.0);
-    let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui
-                .add_enabled_ui(enabled, |ui| danger_button(ui, app, button))
-                .inner
-                .clicked()
-            {
-                app.actions.extend(actions);
-                app.actions.push(Action::CloseDialog);
-            }
-            if widgets::text_pill(ui, &palette, &cancel, false).clicked() {
-                app.actions.push(Action::CloseDialog);
-            }
-        });
-    });
 }
 
 /// Asks before revoking a group's invite link: everyone holding the old
@@ -2256,40 +2227,16 @@ fn confirm_delete_list(app: &mut App, ui: &mut egui::Ui, id: &str) {
 fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
-    if palette.showcase() {
-        let heading = crate::i18n::gettext(locale, "Reset the invite link?");
-        let body = crate::i18n::gettext(
-            locale,
-            "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
-        );
-        showcase_question(ui, &palette, &heading, &[&body]);
-        let reset = crate::i18n::gettext(locale, "Reset link");
-        if showcase_confirm_row(app, ui, &reset, true) {
-            app.actions.push(Action::ResetInviteLink(chat.to_owned()));
-        }
-        return;
+    let heading = crate::i18n::gettext(locale, "Reset the invite link?");
+    let body = crate::i18n::gettext(
+        locale,
+        "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
+    );
+    showcase_question(ui, &palette, &heading, &[&body]);
+    let reset = crate::i18n::gettext(locale, "Reset link");
+    if showcase_confirm_row(app, ui, &reset, true) {
+        app.actions.push(Action::ResetInviteLink(chat.to_owned()));
     }
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Reset the invite link?").as_ref(),
-    );
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
-        ),
-        theme::regular(13.5),
-        palette.text,
-    );
-    ui.add_space(12.0);
-    confirm_buttons(
-        app,
-        ui,
-        crate::i18n::gettext(locale, "Reset link").as_ref(),
-        Action::ResetInviteLink(chat.to_owned()),
-    );
 }
 
 /// Asks before joining a call link: the message, button or preview that
@@ -2311,23 +2258,10 @@ fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video
     let heading = crate::i18n::gettext(locale, "Join the call?");
     let join = crate::i18n::gettext(locale, "Join");
     // Joining destroys nothing: the primary button, not the red one.
-    if palette.showcase() {
-        showcase_question(ui, &palette, &heading, &[&said]);
-        if showcase_confirm_row_as(app, ui, &join, true, false) {
-            app.actions.push(Action::JoinCallLink { token, video });
-        }
-        return;
+    showcase_question(ui, &palette, &heading, &[&said]);
+    if showcase_confirm_row_as(app, ui, &join, true, false) {
+        app.actions.push(Action::JoinCallLink { token, video });
     }
-    title(ui, app, heading.as_ref());
-    theme::paragraph(ui, said, theme::regular(13.5), palette.text);
-    ui.add_space(12.0);
-    confirm_buttons_as(
-        app,
-        ui,
-        join.as_ref(),
-        Action::JoinCallLink { token, video },
-        false,
-    );
 }
 
 /// Asks before removing someone from a group.
@@ -2339,86 +2273,25 @@ fn confirm_remove_member(app: &mut App, ui: &mut egui::Ui, chat: &str, member: &
         .chat(chat)
         .map(|chat| app.chat_title(chat))
         .unwrap_or_default();
-    if palette.showcase() {
-        let heading = crate::i18n::gettext(locale, "Remove from the group?");
-        let body = crate::i18n::gettext(
-            locale,
-            "{name} will no longer receive messages from {group}. You can add them again later.",
-        )
-        .replace("{name}", &name)
-        .replace("{group}", &group);
-        showcase_question(ui, &palette, &heading, &[&body]);
-        let remove = crate::i18n::gettext(locale, "Remove");
-        if showcase_confirm_row(app, ui, &remove, true) {
-            app.actions.push(Action::ChangeGroupMember {
-                chat: chat.to_owned(),
-                member: member.to_owned(),
-                change: crate::group_admin::MemberChange::Remove,
-            });
-        }
-        return;
-    }
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Remove from the group?").as_ref(),
-    );
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "{name} will no longer receive messages from {group}. You can add them again later.",
-        )
-        .replace("{name}", &name)
-        .replace("{group}", &group),
-        theme::regular(13.5),
-        palette.text,
-    );
-    ui.add_space(12.0);
-    confirm_buttons(
-        app,
-        ui,
-        crate::i18n::gettext(locale, "Remove").as_ref(),
-        Action::ChangeGroupMember {
+    let heading = crate::i18n::gettext(locale, "Remove from the group?");
+    let body = crate::i18n::gettext(
+        locale,
+        "{name} will no longer receive messages from {group}. You can add them again later.",
+    )
+    .replace("{name}", &name)
+    .replace("{group}", &group);
+    showcase_question(ui, &palette, &heading, &[&body]);
+    let remove = crate::i18n::gettext(locale, "Remove");
+    if showcase_confirm_row(app, ui, &remove, true) {
+        app.actions.push(Action::ChangeGroupMember {
             chat: chat.to_owned(),
             member: member.to_owned(),
             change: crate::group_admin::MemberChange::Remove,
-        },
-    );
-}
-
-/// A destructive button and Cancel, at the right.
-fn confirm_buttons(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action) {
-    confirm_buttons_as(app, ui, label, action, true);
-}
-
-/// [`confirm_buttons`] whose button is the red one when `danger`, and the
-/// primary one otherwise.
-fn confirm_buttons_as(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action, danger: bool) {
-    let palette = app.palette;
-    let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    let kind = if danger {
-        widgets::FooterAction::Danger
-    } else {
-        widgets::FooterAction::Primary
-    };
-    let press = widgets::dialog_footer(
-        ui,
-        &palette,
-        Some(cancel.as_ref()),
-        Some((label, kind)),
-        true,
-    );
-    if press.confirm {
-        app.actions.push(action);
-    }
-    if press.cancel {
-        app.actions.push(Action::CloseDialog);
+        });
     }
 }
 
 fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
-    let palette = app.palette;
     let chat = app.chat(id);
     let archived = chat.is_some_and(|chat| chat.archived);
     let channel = chat.is_some_and(crate::model::Chat::is_channel);
@@ -2428,22 +2301,7 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
     } else {
         crate::i18n::gettext(locale, "Leave this group?")
     };
-    if palette.showcase() {
-        leave_group_showcase(app, ui, id, question.as_ref(), archived, channel);
-        return;
-    }
-    title(ui, app, question.as_ref());
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "You will not receive new messages. The local history stays on this computer.",
-        ),
-        theme::regular(13.5),
-        palette.text,
-    );
-    ui.add_space(12.0);
-    leave_group_choice(app, ui, id, archived, channel);
+    leave_group_showcase(app, ui, id, question.as_ref(), archived, channel);
 }
 
 /// The leave confirmation's foot: "Also archive" as a check box when the
@@ -2489,7 +2347,6 @@ fn leave_group_choice(app: &mut App, ui: &mut egui::Ui, id: &str, archived: bool
         });
     }
 }
-
 /// The showcase's leave confirmation: the plain card's heading and
 /// paragraph, then [`leave_group_choice`].
 fn leave_group_showcase(
@@ -2941,209 +2798,7 @@ fn country_menu(
 }
 
 fn new_contact(app: &mut App, ui: &mut egui::Ui) {
-    let palette = app.palette;
-    if app.palette.showcase() {
-        return new_contact_showcase(app, ui, false);
-    }
-    title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            app.locale,
-            "Enter a phone number with its country code. Add a name to save the contact, or leave it blank to message the number without saving it. WhatsApp uses the first name as the display name.",
-        ),
-        theme::regular(13.0),
-        palette.secondary,
-    );
-    ui.add_space(4.0);
-    let boxed = |ui: &mut egui::Ui, inner: &mut dyn FnMut(&mut egui::Ui) -> egui::Response| {
-        let field = Frame::new()
-            .fill(palette.surface)
-            .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(
-                        ui.ctx()
-                            .fonts_mut(|fonts| fonts.row_height(&theme::regular(16.0)))
-                            + 4.0,
-                    );
-                    inner(ui)
-                })
-                .inner
-            });
-        theme::focus_outline(
-            ui,
-            field.inner.id,
-            field.response.rect,
-            f32::from(theme::RADIUS),
-        );
-        field.inner
-    };
-    macro_rules! edit {
-        ($buffer:expr, $salt:literal, $hint:expr, $width:expr) => {
-            egui::TextEdit::singleline($buffer)
-                .id(egui::Id::unique($salt))
-                .hint_text(
-                    egui::RichText::new($hint)
-                        .color(palette.dim)
-                        .font(theme::regular(16.0)),
-                )
-                .font(theme::regular(16.0))
-                .text_color(palette.text)
-                .frame(egui::Frame::NONE)
-                .desired_width($width)
-        };
-    }
-    let phone_empty = app.new_contact_phone.is_empty();
-    let phone_field = boxed(ui, &mut |ui| {
-        let response = ui.add(edit!(
-            &mut app.new_contact_phone,
-            "new-contact-phone",
-            "+1 555 123 4567",
-            f32::INFINITY
-        ));
-        if !response.has_focus() && phone_empty {
-            response.request_focus();
-        }
-        response
-    });
-    ui.add_space(4.0);
-    let first_name_hint = crate::i18n::gettext(app.locale, "First name");
-    let surname_hint = crate::i18n::gettext(app.locale, "Surname");
-    let (first_field, last_field) = ui
-        .horizontal(|ui| {
-            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 24.0;
-            let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
-            let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
-                crate::bidi::layout_field(ui, text.as_str(), &format)
-            };
-            let first_align = if crate::bidi::base_rtl(&app.new_contact_name) {
-                Align::RIGHT
-            } else {
-                Align::LEFT
-            };
-            let last_align = if crate::bidi::base_rtl(&app.new_contact_last) {
-                Align::RIGHT
-            } else {
-                Align::LEFT
-            };
-            let first = boxed(ui, &mut |ui| {
-                ui.add(
-                    edit!(
-                        &mut app.new_contact_name,
-                        "new-contact-first",
-                        first_name_hint.as_ref(),
-                        half
-                    )
-                    .align(egui::Align2([first_align, egui::Align::TOP]))
-                    .layouter(&mut layouter),
-                )
-            });
-            let last = boxed(ui, &mut |ui| {
-                ui.add(
-                    edit!(
-                        &mut app.new_contact_last,
-                        "new-contact-last",
-                        surname_hint.as_ref(),
-                        half
-                    )
-                    .align(egui::Align2([last_align, egui::Align::TOP]))
-                    .layouter(&mut layouter),
-                )
-            });
-            (first, last)
-        })
-        .inner;
-    // A leading plus, spaces, hyphens and brackets are formatting; anything
-    // else (an extension, a letter) would change the number, so it is refused.
-    let digits =
-        crate::util::international_phone_with_default(&app.new_contact_phone, app.home_region())
-            .unwrap_or_default();
-    let ready = !digits.is_empty() && !app.new_contact_pending;
-    let named = !app.new_contact_name.trim().is_empty() || !app.new_contact_last.trim().is_empty();
-    let submitted =
-        (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus())
-            && ui.input(|input| input.key_pressed(egui::Key::Enter));
-    ui.add_space(4.0);
-    // As on the phone, each contact chooses; the choice starts the next one.
-    ui.add_enabled(
-        named,
-        egui::Checkbox::new(
-            &mut app.new_contact_to_phone,
-            crate::i18n::gettext(app.locale, "Also save to your phone's contacts"),
-        ),
-    );
-    let to_phone = Some(app.new_contact_to_phone);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if app.new_contact_pending {
-            theme::spinner(ui, 16.0, palette.accent);
-            theme::text(
-                ui,
-                crate::i18n::gettext(app.locale, "Checking the number…"),
-                theme::regular(12.5),
-                palette.secondary,
-            );
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let (save, message) = ui
-                .add_enabled_ui(ready, |ui| {
-                    let hint = if app.new_contact_pending {
-                        crate::i18n::gettext(app.locale, "Checking the number…")
-                    } else {
-                        crate::i18n::gettext(
-                            app.locale,
-                            "Enter a phone number with its country code, using only digits, spaces, hyphens and brackets",
-                        )
-                    };
-                    let save = widgets::text_pill(
-                        ui,
-                        &palette,
-                        &crate::i18n::gettext(app.locale, "Save contact"),
-                        named,
-                    )
-                    .on_disabled_hover_text(hint.as_ref())
-                    .clicked();
-                    let message = widgets::text_pill(
-                        ui,
-                        &palette,
-                        &crate::i18n::gettext(app.locale, "Message"),
-                        !named,
-                    )
-                    .on_disabled_hover_text(hint.as_ref())
-                    .clicked();
-                    (save, message)
-                })
-                .inner;
-            if widgets::text_pill(
-                ui,
-                &palette,
-                &crate::i18n::gettext(app.locale, "Cancel"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CloseDialog);
-            }
-            // Enter saves a named contact or opens an unnamed chat.
-            if ready && (save || (submitted && named)) {
-                app.actions.push(Action::NewContact {
-                    phone: app.new_contact_phone.clone(),
-                    first: app.new_contact_name.trim().to_owned(),
-                    last: app.new_contact_last.trim().to_owned(),
-                    to_phone,
-                });
-            } else if ready && (message || submitted) {
-                app.actions.push(Action::NewContact {
-                    phone: app.new_contact_phone.clone(),
-                    first: String::new(),
-                    last: String::new(),
-                    to_phone: None,
-                });
-            }
-        });
-    });
+    new_contact_showcase(app, ui, false);
 }
 
 /// The disappearing-message timer line, centred under a chat's photo with the

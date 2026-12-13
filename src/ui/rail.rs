@@ -478,7 +478,7 @@ fn destination_button(
     });
     if ui.is_rect_visible(plate) {
         let hovered = response.hovered() || response.has_focus();
-        if palette.showcase() && (lit || hovered) {
+        if lit || hovered {
             // The reference: a round plate, a step off the rail.
             let fill = palette.surface;
             ui.painter()

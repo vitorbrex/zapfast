@@ -10365,9 +10365,7 @@ impl App {
             }
             // WDS: a poll's votes open in the side panel, in the contact
             // info's place, not over the conversation (`enquete-wds.md` §3).
-            Action::ShowDialog(Dialog::PollResults { chat, message })
-                if self.palette.showcase() =>
-            {
+            Action::ShowDialog(Dialog::PollResults { chat, message }) => {
                 self.dialog = None;
                 self.open_info(chat);
                 if let Some(info) = self.info.as_mut() {

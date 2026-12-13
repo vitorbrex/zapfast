@@ -515,7 +515,7 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 } else {
                     name.into_owned()
                 };
-                let response = if palette.showcase() {
+                let response = {
                     // The reference: a 40 px disc in the text colour.
                     theme::circle_button_sized(
                         ui,
@@ -525,16 +525,6 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                         palette.text,
                         palette.text.lerp_to_gamma(palette.panel, 0.15),
                         palette.panel,
-                        tooltip.as_ref(),
-                    )
-                } else {
-                    theme::icon_button_sized(
-                        ui,
-                        Icon::SquarePen,
-                        theme::button::ICON_MD,
-                        theme::button::GLYPH_LG,
-                        palette.secondary,
-                        palette.text,
                         tooltip.as_ref(),
                     )
                 };
@@ -2109,7 +2099,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         );
         let mut x = left;
         // The showcase's preview line is 14 px, as on the reference.
-        let preview_size = if palette.showcase() { 14.0 } else { 13.0 };
+        let preview_size = 14.0;
         let typing = app.typing_in(&chat.id);
         let preview = if !typing.is_empty() {
             let recording = typing[0].2 == ChatActivity::RecordingAudio;
@@ -2189,8 +2179,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             }
             // The showcase marks a photo, a voice message and the like with
             // its kind's icon before the words, as the reference does.
-            if palette.showcase()
-                && last.labelled
+            if last.labelled
                 && let Some(icon) = summary_icon(&last.summary)
             {
                 let icon_rect =
@@ -2293,10 +2282,9 @@ fn paint_row_head(
     rect: Rect,
     head: &RowHead<'_>,
 ) -> RowLine {
-    let showcase = palette.showcase();
     // What the row's card leaves under the picture: the ring reads on it.
     let mut backdrop = palette.panel;
-    if showcase {
+    {
         // The reference lights the open row and the hovered one alike, and
         // a press a step more.
         if head.selected || head.hovered {
@@ -2309,12 +2297,6 @@ fn paint_row_head(
             widgets::row_highlight(ui, palette, rect, fill);
             backdrop = card_over(palette.panel, fill);
         }
-    } else if head.selected {
-        widgets::row_highlight(ui, palette, rect, palette.surface_active);
-        backdrop = card_over(palette.panel, palette.surface_active);
-    } else if head.hovered {
-        widgets::row_highlight(ui, palette, rect, palette.surface_hover);
-        backdrop = card_over(palette.panel, palette.surface_hover);
     }
     let avatar_rect = row_avatar(rect);
     widgets::paint_avatar(ui, palette, avatar_rect, head.title, head.id, head.picture);
@@ -2346,13 +2328,9 @@ fn paint_row_head(
         stamp_galley.clone(),
         stamp_color,
     );
-    let name_font = if showcase {
+    let name_font = {
         // The reference's name: regular, 17 px, unread or not.
         theme::regular(row_layout::SHOWCASE_NAME_SIZE)
-    } else if unread {
-        theme::semibold(row_layout::NAME_SIZE)
-    } else {
-        theme::medium(row_layout::NAME_SIZE)
     };
     let mut name_right = right - stamp_galley.size().x - 8.0;
     // A community's chat says which community, or Announcements, on a small
@@ -2417,13 +2395,7 @@ fn paint_row_head(
             .paint_at(ui, icon_rect);
         badge_right -= 20.0;
     }
-    let preview_color = if showcase {
-        palette.deemphasized()
-    } else if unread && !muted {
-        palette.secondary
-    } else {
-        palette.dim
-    };
+    let preview_color = palette.deemphasized();
     RowLine {
         left,
         line_y,

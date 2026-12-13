@@ -64,9 +64,6 @@ impl Step {
 }
 
 fn step(app: &App) -> Option<Step> {
-    if !app.palette.showcase() {
-        return None;
-    }
     match &app.dialog {
         Some(Dialog::NewChat) => match app.new_group.as_ref() {
             None => Some(Step::Root),

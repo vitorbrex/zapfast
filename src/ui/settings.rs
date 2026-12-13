@@ -559,7 +559,7 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     super::banner(app, ui);
-    if super::settings_list::applies(app, ui.ctx()) {
+    if super::settings_list::applies(ui.ctx()) {
         showcase_page(app, ui);
         return;
     }
