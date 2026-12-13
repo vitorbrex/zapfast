@@ -21,9 +21,7 @@ use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::Action;
 use crate::theme::{self, Icon};
-use crate::ui::call::{
-    MINI_AVATAR, MINI_FILL, MINI_MUTED, MINI_PILL, MINI_PILL_SIZE, MINI_TEXT, pill, status,
-};
+use crate::ui::call::{MINI_AVATAR, MINI_PILL_SIZE, mini_colors, pill, status};
 use crate::ui::widgets;
 
 const NAME: &str = "zapfast-call-float";
@@ -101,9 +99,16 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
     }
+    let mini = mini_colors(&palette);
     let full = ui.max_rect();
     ui.painter()
-        .rect_filled(full, CornerRadius::ZERO, MINI_FILL);
+        .rect_filled(full, CornerRadius::ZERO, mini.fill);
+    ui.painter().rect_stroke(
+        full,
+        CornerRadius::ZERO,
+        egui::Stroke::new(1.0, mini.edge),
+        egui::StrokeKind::Inside,
+    );
     // The card's drag and double click are registered before the buttons are
     // drawn: the buttons drawn after it take their own clicks, and what is
     // left of the card moves the window or takes it back.
@@ -150,7 +155,7 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                             egui::Label::new(
                                 egui::RichText::new(&peer)
                                     .font(theme::semibold(15.0))
-                                    .color(MINI_TEXT),
+                                    .color(mini.text),
                             )
                             .truncate(),
                         );
@@ -158,7 +163,7 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                             egui::Label::new(
                                 egui::RichText::new(status(locale, &call))
                                     .font(theme::medium(13.0))
-                                    .color(MINI_MUTED),
+                                    .color(mini.muted),
                             )
                             .truncate(),
                         );
@@ -170,7 +175,7 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                     if pill(ui, MINI_PILL_SIZE, Icon::PhoneOff, colors, &tip, live).clicked() {
                         app.actions.push(Action::HangupCall);
                     }
-                    let neutral = (MINI_PILL, MINI_TEXT);
+                    let neutral = (mini.pill, mini.text);
                     let (icon, tip, colors) = if call.muted {
                         (
                             Icon::MicOff,

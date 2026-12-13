@@ -394,6 +394,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let palette = app.palette;
+    let mini = mini_colors(&palette);
     let locale = app.locale;
     let peer = app.call_name();
     let picture = app.call_avatar();
@@ -410,7 +411,8 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(MINI_MAX_WIDTH));
             let card = Frame::new()
-                .fill(MINI_FILL)
+                .fill(mini.fill)
+                .stroke(egui::Stroke::new(1.0, mini.edge))
                 .corner_radius(CornerRadius::same(CARD_RADIUS))
                 .inner_margin(Margin::same(MINI_PADDING as i8));
             // The card's click is registered before the buttons are drawn, at
@@ -440,22 +442,22 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
                             ui,
                             peer.clone(),
                             theme::TextStyle::TitleCard.font(),
-                            MINI_TEXT,
+                            mini.text,
                         );
                         theme::text(
                             ui,
                             status(locale, &call),
                             theme::TextStyle::LabelButton.font(),
-                            MINI_MUTED,
+                            mini.muted,
                         );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        theme::icon(ui, Icon::Lock, 16.0, MINI_MUTED);
+                        theme::icon(ui, Icon::Lock, 16.0, mini.muted);
                     });
                 });
                 // Row 2: camera and microphone on the left, the rest on the right.
                 ui.horizontal(|ui| {
-                    let neutral = (MINI_PILL, MINI_TEXT);
+                    let neutral = (mini.pill, mini.text);
                     let alert = (palette.danger_fill, Color32::WHITE);
                     let camera = call.group.is_none() || call.video;
                     if camera {
@@ -487,7 +489,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
                         let tip = gettext(locale, "More");
                         let open = app.call_more_open;
                         let colors = if open {
-                            (MINI_TEXT, MINI_FILL)
+                            (mini.text, mini.fill)
                         } else {
                             neutral
                         };
@@ -525,15 +527,28 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
-/// The mini bar's card: dark in either theme, like the video scrim, so the
-/// call keeps one look beside a light or a dark list.
-pub(super) const MINI_FILL: Color32 = Color32::from_rgb(31, 44, 52);
-/// The pills on the card.
-pub(super) const MINI_PILL: Color32 = Color32::from_rgb(55, 71, 81);
-/// Words and icons on the card (white on the fill, well over 4.5:1).
-pub(super) const MINI_TEXT: Color32 = Color32::from_rgb(241, 245, 247);
-/// The length and the lock (about 7:1 on the fill).
-pub(super) const MINI_MUTED: Color32 = Color32::from_rgb(170, 184, 192);
+/// The colours of the mini card, taken from the active theme: the raised
+/// surface, a neutral pill on it, the words and the quieter words. The same
+/// roles in the dark and the light theme; the hang up button keeps the
+/// design system's red (`Palette::danger_fill`).
+#[derive(Clone, Copy)]
+pub(super) struct MiniColors {
+    pub fill: Color32,
+    pub edge: Color32,
+    pub pill: Color32,
+    pub text: Color32,
+    pub muted: Color32,
+}
+
+pub(super) fn mini_colors(palette: &Palette) -> MiniColors {
+    MiniColors {
+        fill: palette.overlay,
+        edge: palette.outline,
+        pill: palette.surface_active,
+        text: palette.text,
+        muted: palette.secondary,
+    }
+}
 pub(super) const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
 pub(super) const MINI_AVATAR: f32 = 48.0;
 /// The gap between the card and the edges of its host, and the card's padding.
@@ -2007,6 +2022,24 @@ pub(crate) fn call_texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mini_call_card_keeps_its_contrast_in_both_themes() {
+        use crate::theme::contrast;
+        for (name, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
+            let mini = mini_colors(&palette);
+            for (what, ink, ground, floor) in [
+                ("text on card", mini.text, mini.fill, 4.5),
+                ("text on button", mini.text, mini.pill, 4.5),
+                ("secondary on card", mini.muted, mini.fill, 4.5),
+                ("icon on button", mini.text, mini.pill, 3.0),
+                ("hang up icon", Color32::WHITE, palette.danger_fill, 4.5),
+            ] {
+                let ratio = contrast(ink, ground);
+                assert!(ratio >= floor, "{name} {what}: {ratio:.2} < {floor}");
+            }
+        }
+    }
 
     #[test]
     fn tiles_fill_the_room_without_overlapping() {
