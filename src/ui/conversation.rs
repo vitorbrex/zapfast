@@ -13149,13 +13149,19 @@ fn attachment(
     // The name takes a second line before it is cut, so files whose long
     // names share their start can be told apart; one still cut shows whole
     // under the pointer.
+    // The narrow call panel keeps the name on one line, cut with an ellipsis.
+    let name_rows = if view.full_width {
+        1
+    } else {
+        ATTACHMENT_NAME_ROWS
+    };
     let name = widgets::line(
         ui,
         title,
         theme::medium(14.0),
         palette.text,
         attachment_name_width(card),
-        ATTACHMENT_NAME_ROWS,
+        name_rows,
     );
     let rows = name.galley.rows.len().max(1) as f32;
     let taller = name.size().y * (rows - 1.0) / rows;
