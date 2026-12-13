@@ -16889,8 +16889,14 @@ mod tests {
         narrow(0.0);
         let shapes = narrow(0.0);
         let (x, width, clip) = find(&shapes, name);
-        let (fit, _, _) = find(&shapes, "Fit");
-        assert!(clip.right() < fit, "the name runs under the buttons");
+        // Narrow: the name shares row 1 with Close only, at the right margin
+        // (24 + the 32-point button); the other buttons are on row 2.
+        find(&shapes, "Fit");
+        assert!(
+            clip.right() <= 360.0 - 24.0 - 32.0,
+            "the name runs under Close (clip right {})",
+            clip.right()
+        );
         assert!(
             width > clip.width(),
             "the name should not fit in 360 points"

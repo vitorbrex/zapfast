@@ -693,14 +693,14 @@ fn header(
         vec![Action::CloseImagePreview],
     );
     let draw_title = |ui: &mut egui::Ui| {
-        // Cut with an ellipsis before it reaches the controls.
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(&title)
-                    .font(theme::semibold(14.0))
-                    .color(palette.text),
-            )
-            .truncate(),
+        // Takes what the controls leave and scrolls when it needs more,
+        // rather than running under them.
+        crate::ui::widgets::scrolling_text(
+            ui,
+            &title,
+            theme::semibold(14.0),
+            palette.text,
+            palette.overlay,
         );
     };
     ui.allocate_ui_with_layout(ui.available_size(), Layout::top_down(Align::Min), |ui| {
