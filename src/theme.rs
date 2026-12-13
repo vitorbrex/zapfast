@@ -331,14 +331,37 @@ impl Palette {
             && self.window == theme.window
     }
 
-    /// A menu row's hover and the line between menu groups: on the dark
-    /// showcase, a step above the menu's own level.
+    /// A menu row's hover and the line between menu groups: a step from the
+    /// popup's own fill toward the text, so it shows on any monitor (about
+    /// 1.2:1 to 1.4:1 against [`Self::popover`]).
     pub fn menu_hover(&self) -> Color32 {
-        if self.showcase_dark() {
-            Color32::from_rgb(0x44, 0x45, 0x4a)
+        blend(
+            self.popover(),
+            self.text,
+            if self.dark { 0.12 } else { 0.10 },
+        )
+    }
+
+    /// The fill of a popup (menu, list of choices, context menu): on a dark
+    /// theme a step above the settings card, so a popup over a card does not
+    /// melt into it; on a light theme the menu's own white.
+    pub fn popover(&self) -> Color32 {
+        if self.dark {
+            blend(self.group_fill(), self.text, 0.07)
         } else {
-            self.surface_hover
+            self.overlay
         }
+    }
+
+    /// The 1 px edge of a popup: at least 3:1 against the settings card and
+    /// the page, so the popup's outline shows where its fill alone would not.
+    /// Popups have no shadow.
+    pub fn popover_edge(&self) -> Color32 {
+        blend(
+            self.popover(),
+            self.text,
+            if self.dark { 0.36 } else { 0.54 },
+        )
     }
 
     /// A hovered or open row's card: on the dark showcase, the picked
@@ -2172,6 +2195,26 @@ mod tests {
         }
     }
 
+    /// A popover (menu, dropdown) is its own surface over the card: opaque,
+    /// edged, and with a hover the eye can find.
+    #[test]
+    fn popovers_stand_out_from_the_card_beneath_them() {
+        for (name, p) in [
+            ("dark", Palette::dark()),
+            ("light", Palette::light()),
+            ("messages", Palette::messages()),
+            ("messages light", Palette::messages_light()),
+        ] {
+            // The 1 px edge carries the separation (WCAG non-text 3:1).
+            let edge = contrast(p.popover_edge(), p.group_fill());
+            assert!(edge >= 3.0, "{name}: popover edge {edge:.2}:1 on the card");
+            // The hovered row reads against the popover it sits in.
+            let hover = contrast(p.menu_hover(), p.popover());
+            assert!(hover >= 1.2, "{name}: menu hover {hover:.2}:1 on the popover");
+            assert_eq!(p.popover().a(), 255, "{name}: the popover is opaque");
+        }
+    }
+
     /// Secondary and dim carry real content: previews, times, numbers,
     /// hints. They must reach WCAG AA wherever the built-in themes put them.
     #[test]
@@ -2188,6 +2231,7 @@ mod tests {
                 ("panel", p.panel),
                 ("surface", p.surface),
                 ("menu", p.overlay),
+                ("popover", p.popover()),
             ] {
                 pairs.push((
                     "secondary on ".to_owned() + surface,

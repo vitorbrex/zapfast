@@ -2988,7 +2988,7 @@ fn sound_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     super::menu::submenu(ui, Icon::Volume2, &menu_label, |ui| {
         for (sound, label) in &sounds {
             let checked = current == *sound;
-            if super::menu::item(ui, checked.then_some(Icon::Check), label.as_ref()) {
+            if super::menu::check_item(ui, label.as_ref(), checked) {
                 app.actions.push(Action::SetChatSound {
                     chat: chat.id.clone(),
                     sound: sound.clone(),
@@ -2997,7 +2997,7 @@ fn sound_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
             }
         }
         if let Some(name) = &custom {
-            super::menu::item(ui, Some(Icon::Check), name);
+            super::menu::check_item(ui, name, true);
         }
         if super::menu::item(ui, None, choose.as_ref()) {
             app.actions.push(Action::PickChatSound(chat.id.clone()));
@@ -3049,7 +3049,7 @@ fn voice_speed_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Cha
         for (speed, label) in &options {
             let speed = *speed;
             let checked = chat.voice_speed == speed;
-            if super::menu::item(ui, checked.then_some(Icon::Check), label) {
+            if super::menu::check_item(ui, label, checked) {
                 app.actions.push(Action::SetChatVoiceSpeed {
                     chat: chat.id.clone(),
                     speed,

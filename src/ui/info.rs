@@ -1064,10 +1064,10 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             }
             fastframe_ui::Menu::new().id(menu_id).show(&response, |ui| {
                 for (seconds, label) in &choices {
-                    if super::menu::item_enabled(
+                    if super::menu::check_item_enabled(
                         ui,
-                        (shown.timer_seconds == Some(*seconds)).then_some(Icon::Check),
                         label,
+                        shown.timer_seconds == Some(*seconds),
                         can_change,
                     ) {
                         selected = Some(*seconds);

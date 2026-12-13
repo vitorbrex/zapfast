@@ -74,6 +74,26 @@ pub fn item_focusable(
     response
 }
 
+/// A row of a selection menu: one value among several, or a set it belongs
+/// to. The design system's checked row (`MenuItem::checked`): every row of
+/// the menu keeps the check column on the left, so all labels line up, and
+/// only a checked row shows the check, with no fill or edge of its own.
+pub fn check_item(menu: &mut MenuUi<'_>, label: &str, checked: bool) -> bool {
+    check_item_enabled(menu, label, checked, true)
+}
+
+/// [`check_item`] greyed out and not choosable unless `enabled`.
+pub fn check_item_enabled(
+    menu: &mut MenuUi<'_>,
+    label: &str,
+    checked: bool,
+    enabled: bool,
+) -> bool {
+    let response = menu.add(MenuItem::new(label).checked(checked).disabled(!enabled));
+    theme::no_focus_ring_in_layer(menu.ui());
+    enabled && response.clicked()
+}
+
 /// A row that opens a submenu of the rows `add` adds.
 pub fn submenu<R>(
     menu: &mut MenuUi<'_>,
