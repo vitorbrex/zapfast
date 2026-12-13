@@ -434,6 +434,82 @@ fn line(ui: &Ui, pos: Pos2, text: &str, font: FontId, color: Color32, width: f32
     height
 }
 
+/// Lays out one line cut with an ellipsis at `width`.
+fn layout_line(
+    painter: &egui::Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping {
+        max_width: width.max(1.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    painter.layout_job(job)
+}
+
+/// Gap between the lines of a two-line cell.
+const CELL_LINE_GAP: f32 = 2.0;
+
+/// Where each line of a cell goes: the block of lines is centred on the
+/// cell's height. `heights` are the lines' heights; returns each top edge.
+fn cell_tops(cell: Rect, heights: &[f32]) -> Vec<f32> {
+    let total: f32 =
+        heights.iter().sum::<f32>() + CELL_LINE_GAP * heights.len().saturating_sub(1) as f32;
+    let mut y = cell.center().y - total / 2.0;
+    heights
+        .iter()
+        .map(|h| {
+            let top = y;
+            y += h + CELL_LINE_GAP;
+            top
+        })
+        .collect()
+}
+
+/// Up to two lines in a table cell, the block centred on the cell. Each line
+/// is one row cut with an ellipsis, and nothing is drawn outside `cell`. An
+/// empty line takes no room.
+fn cell_lines(ui: &Ui, cell: Rect, lines: &[(&str, FontId, Color32)]) {
+    let painter = ui
+        .painter()
+        .with_clip_rect(cell.intersect(ui.painter().clip_rect()));
+    let galleys: Vec<_> = lines
+        .iter()
+        .filter(|(text, ..)| !text.is_empty())
+        .map(|(text, font, color)| layout_line(&painter, text, font.clone(), *color, cell.width()))
+        .collect();
+    let heights: Vec<f32> = galleys.iter().map(|g| g.size().y).collect();
+    for (galley, top) in galleys.into_iter().zip(cell_tops(cell, &heights)) {
+        painter.galley(pos2(cell.left(), top), galley, Color32::PLACEHOLDER);
+    }
+}
+
+/// What the second line of a link cell says.
+#[derive(Debug, PartialEq, Eq)]
+enum LinkSecond {
+    Domain(String),
+    Phone,
+}
+
+/// The two lines of a link cell. Line 1 is the preview's title, or the address;
+/// line 2 is the domain. A phone number shows once, with "Phone" under it.
+fn link_lines(url: &str, title: Option<&str>) -> (String, LinkSecond) {
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("tel:") {
+        return (url[4..].trim().to_owned(), LinkSecond::Phone);
+    }
+    let first = match title.map(str::trim) {
+        Some(title) if !title.is_empty() => title.replace('\n', " "),
+        _ => url.to_owned(),
+    };
+    (first, LinkSecond::Domain(host(url)))
+}
+
 /// Same, with the line centred on `y`.
 fn line_centered(ui: &Ui, x: f32, y: f32, text: &str, font: FontId, color: Color32, w: f32) {
     let height = ui
@@ -908,7 +984,7 @@ fn head(app: &App, ui: &mut Ui, inner: Rect, y: f32, cols: &Columns) {
     let palette = app.palette;
     let (main, caption) = match app.media_gallery.tab {
         Tab::Docs => ("Document", "Caption"),
-        _ => ("Link", "Message"),
+        _ => ("Link", "Message text"),
     };
     let cy = y + TABLE_HEAD_H / 2.0;
     let x = inner.left();
@@ -1290,29 +1366,37 @@ fn table_row(
                     .rect_filled(tile, CornerRadius::same(theme::RADIUS), palette.surface);
                 theme::paint_icon(ui, Icon::Link, tile, 20.0, palette.secondary);
             }
-            let shown = title.clone().unwrap_or_else(|| entry.label.clone());
-            (shown, host(&entry.label))
+            let (first, second) = link_lines(&entry.label, title.as_deref());
+            let second = match second {
+                LinkSecond::Domain(domain) => domain,
+                LinkSecond::Phone => crate::i18n::gettext(app.locale, "Phone").into_owned(),
+            };
+            (first, second)
         }
         _ => (entry.label.clone(), String::new()),
     };
-    line_centered(
-        ui,
-        text_x,
-        cy - 10.0,
-        &title,
-        theme::semibold(14.0),
-        palette.text,
-        text_w,
+    // The two lines never leave this cell: each is cut with an ellipsis at
+    // its width and the painter clips to the cell besides.
+    let cell = Rect::from_min_size(
+        pos2(text_x, rect.top()),
+        vec2(text_w.max(0.0), rect.height()),
     );
-    line_centered(
+    cell_lines(
         ui,
-        text_x,
-        cy + 10.0,
-        &detail,
-        theme::regular(12.0),
-        palette.secondary,
-        text_w,
+        cell,
+        &[
+            (&title, theme::medium(14.0), palette.text),
+            (&detail, theme::regular(13.0), palette.secondary),
+        ],
     );
+    if matches!(entry.kind, Kind::Link { .. } | Kind::Doc { .. }) && cell.width() > 1.0 {
+        ui.interact(
+            cell,
+            ui.scope_id().with(("gallery-tip", id)),
+            Sense::hover(),
+        )
+        .on_hover_text(&entry.label);
+    }
     // Caption column.
     if let Some(range) = cols.caption {
         let caption = match &entry.kind {
@@ -1816,6 +1900,98 @@ mod tests {
                 assert_eq!(cols.actions.1, width);
             }
         }
+    }
+
+    /// Runs `body` with a painter that has the app's fonts.
+    fn with_painter(body: impl FnOnce(&egui::Painter)) {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut body = Some(body);
+        // Fonts are installed at the start of the first pass.
+        for pass in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if pass == 1
+                    && let Some(body) = body.take()
+                {
+                    body(ui.painter());
+                }
+            });
+            output.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn link_cell_text_stays_inside_the_cell_in_two_lines() {
+        let long_title = "Fulano no Instagram: uma legenda muito comprida que não cabe \
+            em nenhuma célula de tabela, nem larga nem estreita, e ainda segue"
+            .repeat(2);
+        let long_url = format!(
+            "https://www.instagram.com/p/{}/?utm_source=ig_web",
+            "a1B2".repeat(40)
+        );
+        let (first, second) = link_lines(&long_url, Some(&long_title));
+        assert_eq!(first, long_title);
+        let LinkSecond::Domain(domain) = second else {
+            panic!("a web link has a domain")
+        };
+        assert_eq!(domain, "instagram.com");
+        for width in [60.0, 140.0, 260.0, 520.0] {
+            let cell = Rect::from_min_size(pos2(100.0, 0.0), vec2(width, ROW_H));
+            with_painter(|painter| {
+                let galleys = [
+                    layout_line(painter, &first, theme::medium(14.0), Color32::WHITE, width),
+                    layout_line(
+                        painter,
+                        &long_url,
+                        theme::medium(14.0),
+                        Color32::WHITE,
+                        width,
+                    ),
+                    layout_line(
+                        painter,
+                        &domain,
+                        theme::regular(13.0),
+                        Color32::WHITE,
+                        width,
+                    ),
+                ];
+                for g in &galleys {
+                    assert_eq!(g.rows.len(), 1, "one row at {width}");
+                    assert!(g.size().x <= width + 0.5, "{} > {width}", g.size().x);
+                }
+                // Two lines, centred: both tops and bottoms inside the cell.
+                let heights = [galleys[0].size().y, galleys[2].size().y];
+                let tops = cell_tops(cell, &heights);
+                assert_eq!(tops.len(), 2);
+                assert!(tops[0] >= cell.top());
+                assert!(tops[1] >= tops[0] + heights[0]);
+                assert!(tops[1] + heights[1] <= cell.bottom());
+                // Centred: the same room above the first and below the last.
+                let above = tops[0] - cell.top();
+                let below = cell.bottom() - (tops[1] + heights[1]);
+                assert!((above - below).abs() < 0.01);
+            });
+        }
+    }
+
+    #[test]
+    fn a_phone_link_shows_the_number_once() {
+        let (first, second) = link_lines("tel:+5511999990000", None);
+        assert_eq!(first, "+5511999990000");
+        assert_eq!(second, LinkSecond::Phone);
+        // A preview title does not bring it back a second time.
+        let (first, second) = link_lines("TEL:+5511999990000", Some("tel:+5511999990000"));
+        assert_eq!(first, "+5511999990000");
+        assert_eq!(second, LinkSecond::Phone);
+    }
+
+    #[test]
+    fn a_link_without_a_title_shows_the_address_then_the_domain() {
+        let (first, second) = link_lines("https://www.example.com/a/b", None);
+        assert_eq!(first, "https://www.example.com/a/b");
+        assert_eq!(second, LinkSecond::Domain("example.com".into()));
+        let (first, _) = link_lines("https://example.com", Some("  "));
+        assert_eq!(first, "https://example.com");
     }
 
     #[test]
