@@ -17,10 +17,10 @@
 use egui::{Color32, Stroke, StrokeKind, Vec2};
 use fastframe_ui::metrics::{Corner, MenuMetrics};
 use fastframe_ui::{
-    BaseColors, ButtonConfiguration, ButtonStyle, Colors, ControlSizes, Elevation, FocusRing, Look,
-    MenuItemColors, MenuItemConfiguration, MenuStyle, PerSize, ShadowColors, ShadowShape, Shape,
-    Size, Theme, Tint, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, TypeScale,
-    TypeStyle, Weight, button_styles, menu_styles, toggle_styles,
+    BaseColors, ButtonConfiguration, ButtonRole, ButtonStyle, Colors, ControlSizes, Elevation,
+    FocusRing, Look, MenuItemColors, MenuItemConfiguration, MenuStyle, PerSize, ShadowColors,
+    ShadowShape, Shape, Size, Theme, Tint, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens,
+    TypeScale, TypeStyle, Weight, button_styles, menu_styles, toggle_styles,
 };
 
 use crate::theme::{self, Icon, Palette};
@@ -170,18 +170,29 @@ struct Menu {
 
 impl Menu {
     fn ink(&self, item: &MenuItemConfiguration<'_>) -> Color32 {
-        if item.state.enabled {
-            self.palette.text
-        } else {
+        if !item.state.enabled {
             self.palette.dim
+        } else if Self::danger(item) {
+            crate::ui::widgets::menu_danger_ink(&self.palette)
+        } else {
+            self.palette.text
         }
+    }
+
+    /// A row that deletes, leaves or blocks, drawn in the danger colour.
+    fn danger(item: &MenuItemConfiguration<'_>) -> bool {
+        item.state.enabled && item.role == ButtonRole::Destructive
     }
 }
 
 impl MenuStyle for Menu {
     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
         if item.highlighted && item.state.enabled {
-            item.paint_highlight(self.palette.menu_hover());
+            item.paint_highlight(if Self::danger(item) {
+                crate::ui::widgets::menu_danger_hover(&self.palette)
+            } else {
+                self.palette.menu_hover()
+            });
         }
         let secondary = if item.state.enabled {
             self.palette.secondary
@@ -189,7 +200,7 @@ impl MenuStyle for Menu {
             self.palette.dim
         };
         // The showcase draws a menu's icons in its labels' colour.
-        let icon = if self.palette.showcase() {
+        let icon = if self.palette.showcase() || Self::danger(item) {
             self.ink(item)
         } else {
             secondary

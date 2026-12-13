@@ -28,12 +28,14 @@ pub(super) fn menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &str)
     if !crate::blocking::eligible(chat, app.me.as_deref(), app.me_lid.as_deref()) {
         return;
     }
-    if super::menu::item_enabled(
-        ui,
-        Some(Icon::Ban),
-        &label(app, chat),
-        app.is_connected() && app.blocklist.editable(),
-    ) {
+    let enabled = app.is_connected() && app.blocklist.editable();
+    // Blocking cuts the contact off, in the danger colour; unblocking does not.
+    let chosen = if app.blocklist.contains(chat) {
+        super::menu::item_enabled(ui, Some(Icon::Ban), &label(app, chat), enabled)
+    } else {
+        super::menu::item_danger_enabled(ui, Some(Icon::Ban), &label(app, chat), enabled)
+    };
+    if chosen {
         app.actions
             .push(confirm(chat, !app.blocklist.contains(chat), false));
     }

@@ -27136,6 +27136,7 @@ mod tests {
                 Stop::Profile,
                 Stop::NewChat,
                 Stop::Sidebar,
+                Stop::ListMenu,
                 Stop::Search,
                 Stop::All,
                 Stop::Unread,
@@ -30722,7 +30723,11 @@ mod rail_tests {
         };
         for macos in [false, true] {
             let (_app, ctx) = open("chat", macos);
-            assert_eq!(in_header(&ctx), [Stop::NewChat, Stop::Sidebar], "{macos}");
+            assert_eq!(
+                in_header(&ctx),
+                [Stop::NewChat, Stop::Sidebar, Stop::ListMenu],
+                "{macos}"
+            );
             let (_app, ctx) = open("starred", macos);
             assert_eq!(in_header(&ctx), [Stop::Back], "{macos}");
             let (_app, ctx) = open("calls", macos);

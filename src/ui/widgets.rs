@@ -902,6 +902,51 @@ pub fn menu_item(ui: &mut Ui, palette: &Palette, icon: Option<Icon>, label: &str
     menu_item_enabled(ui, palette, icon, label, true)
 }
 
+/// A destructive or leaving row's hover: the danger colour, faint, so the
+/// row stays readable in the danger colour on it.
+pub fn menu_danger_hover(palette: &Palette) -> Color32 {
+    palette.danger.gamma_multiply(0.12)
+}
+
+/// A destructive row's icon and label: the danger colour, lifted toward the
+/// text colour only as far as 4.5:1 on its own hover over the popup needs.
+pub fn menu_danger_ink(palette: &Palette) -> Color32 {
+    let hover = palette.overlay.lerp_to_gamma(palette.danger, 0.12);
+    theme::readable_on(hover, palette.danger, palette.text, 4.5)
+}
+
+/// A row that deletes, leaves or logs out: icon and label in the danger
+/// colour, and a faint danger hover.
+pub fn menu_item_danger(ui: &mut Ui, palette: &Palette, icon: Option<Icon>, label: &str) -> bool {
+    menu_item_danger_enabled(ui, palette, icon, label, true)
+}
+
+/// [`menu_item_danger`], greyed out and not chosen unless `enabled`.
+pub fn menu_item_danger_enabled(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Option<Icon>,
+    label: &str,
+    enabled: bool,
+) -> bool {
+    let response = menu_item_danger_response(ui, palette, icon, label, enabled);
+    enabled && response.clicked()
+}
+
+/// [`menu_item_danger_enabled`]'s response, for a menu that needs the
+/// row's id.
+pub fn menu_item_danger_response(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Option<Icon>,
+    label: &str,
+    enabled: bool,
+) -> egui::Response {
+    menu_item_row(
+        ui, palette, icon, None, None, label, label, enabled, enabled, true,
+    )
+}
+
 pub fn menu_item_enabled(
     ui: &mut Ui,
     palette: &Palette,
@@ -952,7 +997,7 @@ pub fn menu_item_focusable(
     focusable: bool,
 ) -> egui::Response {
     menu_item_row(
-        ui, palette, icon, None, None, label, accessible, enabled, focusable,
+        ui, palette, icon, None, None, label, accessible, enabled, focusable, false,
     )
 }
 
@@ -971,6 +1016,7 @@ pub fn menu_check_item(ui: &mut Ui, palette: &Palette, label: &str, checked: boo
         label,
         true,
         true,
+        false,
     )
     .clicked()
 }
@@ -993,6 +1039,7 @@ pub fn menu_item_tinted(
         label,
         true,
         true,
+        false,
     )
     .clicked()
 }
@@ -1008,7 +1055,9 @@ fn menu_item_row(
     accessible: &str,
     enabled: bool,
     focusable: bool,
+    danger: bool,
 ) -> egui::Response {
+    let danger = danger && enabled;
     let width = ui.available_width();
     // A disabled row still takes the click, so it does not reach a widget
     // under the menu; `Sense::CLICK` is not focusable, so Tab skips it.
@@ -1046,10 +1095,20 @@ fn menu_item_row(
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(MENU_ROW_RADIUS),
-                palette.menu_hover(),
+                if danger {
+                    menu_danger_hover(palette)
+                } else {
+                    palette.menu_hover()
+                },
             );
         }
-        let color = if enabled { palette.text } else { palette.dim };
+        let color = if !enabled {
+            palette.dim
+        } else if danger {
+            menu_danger_ink(palette)
+        } else {
+            palette.text
+        };
         let (inset, size, gap, font) = if showcase {
             (11.0, 18.0, 29.0, 14.0)
         } else {
@@ -1067,6 +1126,8 @@ fn menu_item_row(
             icon.image(
                 if !enabled {
                     palette.dim
+                } else if danger {
+                    menu_danger_ink(palette)
                 } else if let Some(tint) = tint {
                     tint
                 } else if showcase || check.is_some() {
@@ -6124,6 +6185,33 @@ mod primary_label {
             assert_eq!(fill, egui::Color32::from_rgb(0x00, 0x80, 0x69));
             assert_eq!(palette.on_button_primary(fill), egui::Color32::WHITE);
             assert!(theme::contrast(egui::Color32::WHITE, fill) >= 4.5);
+        }
+    }
+}
+
+#[cfg(test)]
+mod danger_menu_rows {
+    use super::menu_danger_ink;
+    use crate::theme::{self, Palette};
+
+    /// A destructive menu row's label reads at 4.5:1 on the popup and on its
+    /// own danger hover, in every bundled theme and the four default ones.
+    #[test]
+    fn danger_rows_read_on_the_popup_and_their_hover() {
+        let mut palettes = vec![
+            Palette::light(),
+            Palette::dark(),
+            Palette::messages(),
+            Palette::messages_light(),
+        ];
+        palettes.extend(theme::presets().map(|preset| preset.palette));
+        for palette in palettes {
+            let ink = menu_danger_ink(&palette);
+            let hover = palette.overlay.lerp_to_gamma(palette.danger, 0.12);
+            for fill in [palette.overlay, hover] {
+                let ratio = theme::contrast(ink, fill);
+                assert!(ratio >= 4.5, "danger row at {ratio:.2}:1 on {fill:?}");
+            }
         }
     }
 }
