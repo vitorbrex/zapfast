@@ -169,7 +169,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 /// its column, whether the full list (not just the rail) is shown, and
 /// whether the info panel crowds the list out.
 fn list_layout(app: &App, ctx: &egui::Context, available: f32) -> (bool, bool, bool) {
-    let settings_list = app.page == Page::Settings && settings_list::applies(app, ctx);
+    let settings_list = app.page == Page::Settings && settings_list::applies(ctx);
     let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
         || settings_list
         || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
