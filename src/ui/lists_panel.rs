@@ -834,6 +834,8 @@ pub fn default_colour() -> &'static str {
 const PILL_HEIGHT: f32 = 32.0;
 /// The widest the pill gets: a longer name is cut with an ellipsis.
 const PILL_MAX: f32 = 184.0;
+/// Room added to the measured name so that a name that fits is never cut.
+const PILL_SLACK: f32 = 5.0;
 /// The narrowest worth drawing: the dot and the arrow with a cut name.
 const PILL_MIN: f32 = 64.0;
 /// Room inside the pill, before its mark and after its arrow.
@@ -908,7 +910,10 @@ pub fn pill_width(ui: &egui::Ui, app: &App, chat: &crate::model::Chat, room: f32
         0.0
     };
     let mark = if lists.is_empty() { 16.0 } else { PILL_DOT };
-    let want = (PILL_PAD + mark + 8.0 + name.size().x + more + 4.0 + PILL_ARROW + 8.0).ceil() + 1.0;
+    // A little slack over the measure: the name is cut only when the room
+    // truly falls short, never by a rounding of the text's width.
+    let want =
+        (PILL_PAD + mark + 8.0 + name.size().x + more + 4.0 + PILL_ARROW + 8.0).ceil() + PILL_SLACK;
     let width = want.min(PILL_MAX).min(room);
     if width < PILL_MIN { 0.0 } else { width.floor() }
 }
@@ -998,13 +1003,19 @@ pub fn header_pill(
             )
         });
         let more_room = more.as_ref().map_or(0.0, |galley| galley.size().x + 6.0);
-        let name = fitted(
-            ui,
-            &pill_text(app, chat),
-            theme::medium(13.0),
-            palette.text,
-            (arrow_left - 4.0 - more_room - x).max(0.0),
-        );
+        let room = (arrow_left - 4.0 - more_room - x).max(0.0);
+        let text = pill_text(app, chat);
+        // The name is cut only when it is wider than its room by more than
+        // the slack of the measure, so a name that fits is the same in both
+        // themes and at every window size.
+        let natural = ui
+            .painter()
+            .layout_no_wrap(text.clone(), theme::medium(13.0), palette.text);
+        let name = if natural.size().x <= room + PILL_SLACK {
+            natural
+        } else {
+            fitted(ui, &text, theme::medium(13.0), palette.text, room)
+        };
         let name_width = name.size().x;
         ui.painter()
             .galley(pos2(x, centre - name.size().y / 2.0), name, palette.text);
