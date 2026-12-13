@@ -68,9 +68,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             let entrance = ease_out(((now - started) / ENTRANCE).clamp(0.0, 1.0) as f32);
             let column = (rect.width() - 32.0).max(0.0);
             let bar_width = BAR_WIDTH.min(rect.width() - 64.0).max(0.0);
-            let galley =
-                ui.painter()
-                    .layout(label, theme::regular(14.0), palette.secondary, column);
+            let galley = ui.painter().layout(
+                label,
+                theme::TextStyle::Body.font(),
+                palette.secondary,
+                column,
+            );
             let height = LOGO_HEIGHT + LOGO_GAP + BAR_HEIGHT + TEXT_GAP + galley.size().y;
             let top = rect.center().y - height / 2.0 + RISE * (1.0 - entrance);
             ui.multiply_opacity(entrance);
@@ -140,7 +143,7 @@ fn footer(app: &App, ui: &egui::Ui, rect: Rect) {
     let palette = app.palette;
     let galley = ui.painter().layout_no_wrap(
         crate::i18n::gettext(app.locale, "End-to-end encrypted").into_owned(),
-        theme::regular(12.0),
+        theme::TextStyle::Meta.font(),
         palette.dim,
     );
     let icon = 12.0;

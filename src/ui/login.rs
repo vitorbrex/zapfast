@@ -72,7 +72,12 @@ pub(super) fn card(
                     ui.spacing_mut().item_spacing.y = 8.0;
                     theme::wordmark(ui, &palette, 32.0);
                     ui.add_space(8.0);
-                    theme::text(ui, tagline, theme::regular(14.0), palette.secondary);
+                    theme::text(
+                        ui,
+                        tagline,
+                        theme::TextStyle::Body.font(),
+                        palette.secondary,
+                    );
                     ui.add_space(16.0);
                     body(app, ui);
                 });
@@ -125,7 +130,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
                     locale,
                     "This computer was unlinked from your phone. Requesting a new code.",
                 ),
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.text,
             );
             ui.add_space(8.0);
@@ -141,7 +146,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(message)
-                        .font(theme::regular(14.0))
+                        .font(theme::TextStyle::Body.font())
                         .color(palette.danger),
                 )
                 .wrap(),
@@ -202,7 +207,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             locale,
             "Unofficial client. Using it may be against WhatsApp's terms of service.",
         ),
-        theme::regular(12.0),
+        theme::TextStyle::Meta.font(),
         palette.dim,
     );
 }
@@ -226,8 +231,6 @@ const STEP_DISC: f32 = 24.0;
 /// From a step disc's left edge to its text: the disc, then 16.
 const STEP_TEXT: f32 = STEP_DISC + 16.0;
 const STEP_SIZE: f32 = 17.0;
-/// The number inside a disc.
-const STEP_NUMBER: f32 = 13.0;
 /// Between a disc's edge and the line that joins it to the next, the same
 /// above and below.
 const STEP_LINE_GAP: f32 = 4.0;
@@ -274,7 +277,7 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
     // second line and the card grows to hold it.
     let title = ui.painter().layout(
         crate::i18n::gettext(locale, "Link this computer").into_owned(),
-        theme::regular(32.0),
+        theme::TextStyle::Display.font(),
         palette.text,
         column_width,
     );
@@ -307,7 +310,7 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
         .painter()
         .layout_no_wrap(
             crate::i18n::gettext(locale, "Link with phone number instead").into_owned(),
-            theme::medium(16.0),
+            theme::TextStyle::ListTitle.font(),
             palette.text,
         )
         .size()
@@ -320,7 +323,7 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
             "Unofficial client. Using it may be against WhatsApp's terms of service.",
         )
         .into_owned(),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.dim,
         // Beside the phone link, never under it: a longer translation of
         // the link narrows the notice, which wraps.
@@ -419,7 +422,7 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
                 // room above it than below.
                 let number = ui.painter().layout_no_wrap(
                     (index + 1).to_string(),
-                    theme::medium(STEP_NUMBER),
+                    theme::TextStyle::SecondaryMedium.font(),
                     palette.text,
                 );
                 let ink = super::widgets::section::ink(&number)
@@ -455,7 +458,7 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
                 &mut foot_ui,
                 &palette,
                 &crate::i18n::gettext(locale, "Link with phone number instead"),
-                theme::medium(16.0),
+                theme::TextStyle::ListTitle.font(),
                 Some(Icon::ChevronRight),
             )
             .clicked()
@@ -526,11 +529,11 @@ fn step_job(text: &str, width: f32, color: egui::Color32) -> egui::text::LayoutJ
         .filter_map(|word| rest.find(word).map(|at| (at, *word)))
         .min_by_key(|(at, _)| *at)
     {
-        append(&rest[..at], theme::regular(STEP_SIZE));
-        append(word, theme::semibold(STEP_SIZE));
+        append(&rest[..at], theme::TextStyle::Lead.font());
+        append(word, theme::TextStyle::TitleHeader.font());
         rest = &rest[at + word.len()..];
     }
-    append(rest, theme::regular(STEP_SIZE));
+    append(rest, theme::TextStyle::Lead.font());
     job
 }
 
@@ -539,12 +542,21 @@ pub(super) fn busy(ui: &mut egui::Ui, color: egui::Color32, label: &str) {
         let width = 24.0
             + 8.0
             + ui.painter()
-                .layout_no_wrap(label.to_owned(), theme::medium(14.0), color)
+                .layout_no_wrap(
+                    label.to_owned(),
+                    theme::TextStyle::LabelButton.font(),
+                    color,
+                )
                 .size()
                 .x;
         ui.add_space((ui.available_width() - width).max(0.0) / 2.0);
         theme::spinner(ui, 18.0, color);
-        theme::text(ui, label, theme::medium(14.0), ui.visuals().text_color());
+        theme::text(
+            ui,
+            label,
+            theme::TextStyle::LabelButton.font(),
+            ui.visuals().text_color(),
+        );
     });
 }
 
@@ -555,7 +567,7 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
     theme::paragraph(
         ui,
         crate::i18n::gettext(locale, "Link this computer"),
-        theme::medium(20.0),
+        theme::TextStyle::TitleDialog.font(),
         palette.text,
     );
     let side = 260.0;
@@ -576,7 +588,7 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
     if theme::link(
         ui,
         crate::i18n::gettext(locale, "Link with phone number instead"),
-        theme::medium(14.0),
+        theme::TextStyle::LabelButton.font(),
         palette.link,
     )
     .clicked()
@@ -592,12 +604,17 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
     theme::paragraph(
         ui,
         crate::i18n::gettext(locale, "Enter this code on your phone"),
-        theme::medium(20.0),
+        theme::TextStyle::TitleDialog.font(),
         palette.text,
     );
     if let Some(phone) = phone {
         let for_phone = crate::i18n::gettext(locale, "for +{phone}").replace("{phone}", phone);
-        theme::text(ui, for_phone, theme::regular(14.0), palette.secondary);
+        theme::text(
+            ui,
+            for_phone,
+            theme::TextStyle::Body.font(),
+            palette.secondary,
+        );
     }
     ui.add_space(8.0);
     let shown = if code.len() == 8 && !code.contains('-') {
@@ -610,7 +627,7 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
         .corner_radius(CornerRadius::same(theme::RADIUS))
         .inner_margin(Margin::symmetric(24, 12))
         .show(ui, |ui| {
-            theme::text(ui, &shown, theme::bold(30.0), palette.text);
+            theme::text(ui, &shown, theme::TextStyle::Code.font(), palette.text);
         });
     ui.add_space(8.0);
     let step1 = crate::i18n::gettext(locale, "Open WhatsApp on your phone");
@@ -632,7 +649,11 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
 fn copy_button(ui: &mut egui::Ui, palette: &theme::Palette, label: &str) -> egui::Response {
     let text = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.brand())
+        .layout_no_wrap(
+            label.to_owned(),
+            theme::TextStyle::BodyStrong.font(),
+            palette.brand(),
+        )
         .size()
         .x;
     let width = (text + 18.0 + 8.0 + 48.0).min(ui.available_width());
@@ -654,10 +675,15 @@ fn steps(ui: &mut egui::Ui, palette: &theme::Palette, steps: [&dyn AsRef<str>; 3
             theme::text(
                 ui,
                 format!("{}.", index + 1),
-                theme::medium(14.0),
+                theme::TextStyle::LabelButton.font(),
                 palette.accent,
             );
-            theme::paragraph(ui, step.as_ref(), theme::regular(14.0), palette.secondary);
+            theme::paragraph(
+                ui,
+                step.as_ref(),
+                theme::TextStyle::Body.font(),
+                palette.secondary,
+            );
         });
     }
 }

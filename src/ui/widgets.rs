@@ -864,9 +864,11 @@ pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool
 
 /// "@" in the round of a count badge: an unread message mentions us.
 pub fn mention_badge(ui: &Ui, palette: &Palette, at: egui::Pos2) -> f32 {
-    let galley =
-        ui.painter()
-            .layout_no_wrap("@".to_owned(), theme::semibold(12.0), palette.dot_ink());
+    let galley = ui.painter().layout_no_wrap(
+        "@".to_owned(),
+        theme::TextStyle::Badge.font(),
+        palette.dot_ink(),
+    );
     let rect = Rect::from_center_size(at, vec2(20.0, 20.0));
     ui.painter()
         .circle_filled(rect.center(), 10.0, palette.dot());
@@ -941,7 +943,11 @@ pub fn menu_width(ui: &Ui, labels: &[&str], icons: bool) -> f32 {
         .iter()
         .map(|label| {
             ui.painter()
-                .layout_no_wrap(label.to_string(), theme::regular(13.5), Color32::WHITE)
+                .layout_no_wrap(
+                    label.to_string(),
+                    theme::TextStyle::Compact.font(),
+                    Color32::WHITE,
+                )
                 .size()
                 .x
         })
@@ -1011,7 +1017,7 @@ pub fn submenu<R>(
         let x = rect.left() + 36.0;
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.to_string(),
-            theme::regular(13.5),
+            theme::TextStyle::Compact.font(),
             palette.text,
         );
         job.wrap = egui::text::TextWrapping {
@@ -1316,7 +1322,7 @@ fn menu_item_row(
         } else {
             palette.text
         };
-        let (inset, size, gap, font) = (11.0, 18.0, 29.0, 14.0);
+        let (inset, size, gap, font) = (11.0, 18.0, 29.0, theme::TextStyle::Body);
         let mut x = rect.left() + inset;
         let icon = match check {
             Some(true) => Some(Icon::Check),
@@ -1343,11 +1349,8 @@ fn menu_item_row(
         if icon.is_some() || check.is_some() || dropdown {
             x += gap;
         }
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            label.to_string(),
-            theme::regular(font),
-            color,
-        );
+        let mut job =
+            egui::text::LayoutJob::simple_singleline(label.to_string(), font.font(), color);
         job.wrap = egui::text::TextWrapping {
             max_width: (rect.right() - 10.0 - x).max(0.0),
             max_rows: 1,
@@ -1721,12 +1724,12 @@ pub fn empty_state(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body
     ui.vertical_centered(|ui| {
         theme::icon(ui, icon, 40.0, palette.dim);
         ui.add_space(8.0);
-        theme::text(ui, title, theme::semibold(16.0), palette.text);
+        theme::text(ui, title, theme::TextStyle::TitleCard.font(), palette.text);
         ui.add_space(2.0);
         ui.add(
             egui::Label::new(
                 egui::RichText::new(body)
-                    .font(theme::regular(13.5))
+                    .font(theme::TextStyle::Compact.font())
                     .color(palette.secondary),
             )
             .wrap()
@@ -1806,7 +1809,7 @@ pub fn search_field(
     Icon::Search
         .image(palette.secondary, 16.0)
         .paint_at(ui, icon_rect);
-    let format = egui::TextFormat::simple(theme::regular(14.0), palette.text);
+    let format = egui::TextFormat::simple(theme::TextStyle::Body.font(), palette.text);
     // A capital, from its top to the baseline, centres on the icons, which
     // is where a word reads as centred. Centring the line box left the
     // platform font's text a point or two below the magnifier, since its box
@@ -1849,9 +1852,9 @@ pub fn search_field(
         .hint_text(
             egui::RichText::new(hint)
                 .color(palette.dim)
-                .font(theme::regular(14.0)),
+                .font(theme::TextStyle::Body.font()),
         )
-        .font(theme::regular(14.0))
+        .font(theme::TextStyle::Body.font())
         .text_color(palette.text)
         .frame(egui::Frame::NONE)
         .margin(egui::Margin::ZERO)
@@ -1967,14 +1970,29 @@ fn credit_line(
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         if let Some(lead) = lead {
-            theme::text(ui, lead, theme::regular(13.0), palette.danger);
+            theme::text(ui, lead, theme::TextStyle::Secondary.font(), palette.danger);
         }
-        theme::text(ui, before, theme::regular(13.0), palette.secondary);
-        clicked = theme::link(ui, name, theme::medium(13.0), palette.link)
-            .on_hover_text(url)
-            .clicked();
+        theme::text(
+            ui,
+            before,
+            theme::TextStyle::Secondary.font(),
+            palette.secondary,
+        );
+        clicked = theme::link(
+            ui,
+            name,
+            theme::TextStyle::SecondaryMedium.font(),
+            palette.link,
+        )
+        .on_hover_text(url)
+        .clicked();
         if !after.is_empty() {
-            theme::text(ui, after, theme::regular(13.0), palette.secondary);
+            theme::text(
+                ui,
+                after,
+                theme::TextStyle::Secondary.font(),
+                palette.secondary,
+            );
         }
     });
     clicked
@@ -1991,12 +2009,17 @@ pub fn setting_row(
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.set_width((ui.available_width() - 260.0).max(120.0));
-            rich_text(ui, label, theme::medium(14.0), palette.text);
+            rich_text(
+                ui,
+                label,
+                theme::TextStyle::LabelButton.font(),
+                palette.text,
+            );
             if !description.is_empty() {
                 let description = line(
                     ui,
                     description,
-                    theme::regular(12.5),
+                    theme::TextStyle::Caption.font(),
                     palette.secondary,
                     ui.available_width(),
                     usize::MAX,
@@ -2056,7 +2079,12 @@ pub fn settings_group(
     if let Some(header) = header.filter(|header| !header.is_empty()) {
         ui.horizontal(|ui| {
             ui.add_space(theme::GROUP_PAD_X);
-            rich_text(ui, header, theme::medium(13.0), palette.secondary);
+            rich_text(
+                ui,
+                header,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.secondary,
+            );
         });
         ui.add_space(theme::GROUP_HEADER_GAP);
     }
@@ -2077,7 +2105,7 @@ pub fn settings_group(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(note)
-                            .font(theme::regular(12.0))
+                            .font(theme::TextStyle::Meta.font())
                             .color(palette.secondary),
                     )
                     .wrap(),
@@ -2164,7 +2192,7 @@ pub fn settings_row(
     let title = line(
         ui,
         label,
-        theme::regular(15.0),
+        theme::TextStyle::BodyLarge.font(),
         title_color,
         text_width,
         usize::MAX,
@@ -2173,7 +2201,7 @@ pub fn settings_row(
         line(
             ui,
             description,
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
             text_width,
             usize::MAX,
@@ -2272,7 +2300,7 @@ fn row_value(ui: &mut Ui, palette: &Palette, value: &str, icon: Option<Icon>, co
         let text = line(
             ui,
             value,
-            theme::regular(14.0),
+            theme::TextStyle::Body.font(),
             color,
             ui.available_width().clamp(60.0, 240.0),
             1,
@@ -2301,7 +2329,11 @@ fn value_below(ui: &Ui, lead: Option<Icon>, label: &str, description: &str, valu
         - (text_left + row_min_text(ui, label, description) + SETTING_CONTROL_GAP);
     let width = ui
         .painter()
-        .layout_no_wrap(value.to_owned(), theme::regular(14.0), Color32::WHITE)
+        .layout_no_wrap(
+            value.to_owned(),
+            theme::TextStyle::Body.font(),
+            Color32::WHITE,
+        )
         .size()
         .x;
     width + 4.0 + 18.0 > slot.min(240.0 + 4.0 + 18.0)
@@ -2316,7 +2348,11 @@ fn row_min_text(ui: &Ui, label: &str, description: &str) -> f32 {
     }
     let title = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), theme::regular(15.0), Color32::WHITE)
+        .layout_no_wrap(
+            label.to_owned(),
+            theme::TextStyle::BodyLarge.font(),
+            Color32::WHITE,
+        )
         .size()
         .x;
     title.ceil().min(ROW_MIN_TEXT)
@@ -2462,7 +2498,7 @@ pub fn dropdown(
         let x = rect.left() + 12.0;
         let mut job = egui::text::LayoutJob::simple_singleline(
             selected.to_owned(),
-            theme::regular(13.5),
+            theme::TextStyle::Compact.font(),
             palette.text,
         );
         job.wrap = egui::text::TextWrapping {
@@ -2584,7 +2620,7 @@ pub fn toggle_row(
 
 /// A text field in a settings row or form: filled, no border, rounded.
 pub fn settings_input<'t>(palette: &Palette, edit: egui::TextEdit<'t>) -> egui::TextEdit<'t> {
-    edit.font(theme::regular(14.0))
+    edit.font(theme::TextStyle::Body.font())
         .text_color(palette.text)
         .frame(
             egui::Frame::new()
@@ -2711,7 +2747,7 @@ pub fn check_row(ui: &mut Ui, palette: &Palette, key: &str, label: &str, on: &mu
     let galley = line(
         ui,
         label,
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         (width - CHECK - GAP).max(40.0),
         2,
@@ -3053,7 +3089,7 @@ pub fn bubble_shape(
 pub use fastframe_ui::paint::{MESSAGES_TEXT_SIZE, messages_balloon};
 
 /// The size of a message's text in ZapFast, every theme alike.
-pub const MESSAGE_TEXT_SIZE: f32 = 14.5;
+pub const MESSAGE_TEXT_SIZE: f32 = theme::TextStyle::Body.size();
 /// How much larger than Messages' own a ZapFast balloon is drawn: its
 /// geometry keeps Apple's proportions to the text it holds.
 pub const MESSAGES_SCALE: f32 = MESSAGE_TEXT_SIZE / MESSAGES_TEXT_SIZE;
@@ -3113,9 +3149,11 @@ fn soft_triangle(points: &[egui::Pos2], color: Color32, blur: f32) -> egui::Shap
 
 /// Small pill label used for date separators and pinned markers.
 pub fn chip(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), theme::medium(12.0), palette.secondary);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::TextStyle::MetaMedium.font(),
+        palette.secondary,
+    );
     let size = galley.size() + vec2(20.0, 10.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     if ui.is_rect_visible(rect) {
@@ -3223,10 +3261,10 @@ fn dotted_chip(
     };
     let painter = ui.painter();
     // The showcase's chips are WhatsApp's 14/600 labels.
-    let font = theme::semibold(14.0);
+    let font = theme::TextStyle::BodyStrong.font();
     let text = painter.layout_no_wrap(label.to_owned(), font, color);
-    let number =
-        (count > 0).then(|| painter.layout_no_wrap(count.to_string(), theme::regular(11.5), color));
+    let number = (count > 0)
+        .then(|| painter.layout_no_wrap(count.to_string(), theme::TextStyle::Micro.font(), color));
     let gap = 5.0;
     let dot_width = if dot.is_some() { 8.0 + gap } else { 0.0 };
     let width =
@@ -3390,7 +3428,7 @@ mod tests {
                     let line = line(
                         ui,
                         letter,
-                        crate::theme::semibold(13.0),
+                        crate::theme::TextStyle::SecondaryStrong.font(),
                         Color32::WHITE,
                         40.0,
                         1,
@@ -3413,7 +3451,8 @@ mod tests {
                     let above = ink.top() - (row.top() - 8.0);
                     assert!(above > section::LETTER_TO_AVATAR, "{letter}: above {above}");
                 }
-                let (cap_top, baseline) = section::cap_span(ui, crate::theme::regular(15.0));
+                let (cap_top, baseline) =
+                    section::cap_span(ui, crate::theme::TextStyle::BodyLarge.font());
                 let (top, _) = section::block_tops(200.0, (18.0, cap_top, baseline), None, 2.0);
                 assert!(((top + cap_top + top + baseline) / 2.0 - 200.0).abs() < 0.01);
             });
@@ -3449,7 +3488,7 @@ mod tests {
                         let (text, icon) = centered_title_with_trailing(
                             ui,
                             name,
-                            crate::theme::bold(19.0),
+                            crate::theme::TextStyle::TitleSection.font(),
                             Color32::WHITE,
                             27.0,
                             |ui| ui.min_rect(),
@@ -4553,12 +4592,12 @@ pub const FIELD_ICON_GAP: f32 = 17.0;
 pub const FIELD_ICON: f32 = 20.0;
 /// Room under one form field before the next one starts.
 pub const FIELD_GAP: f32 = 24.0;
-const FIELD_LABEL: f32 = 12.0;
-const FIELD_VALUE: f32 = 16.0;
+const FIELD_LABEL: f32 = theme::TextStyle::Meta.size();
+const FIELD_VALUE: f32 = theme::TextStyle::BodyLarge.size();
 const FIELD_VALUE_ROW: f32 = 24.0;
 const FIELD_LABEL_GAP: f32 = 8.0;
 const FIELD_LINE_GAP: f32 = 8.0;
-const FIELD_NOTE: f32 = 14.0;
+const FIELD_NOTE: f32 = theme::TextStyle::Body.size();
 
 /// What a [`form_field`] shows around its text.
 #[derive(Clone, Copy, Default)]
@@ -4616,7 +4655,7 @@ pub fn form_field(
         ui.painter()
             .layout(
                 note.to_owned(),
-                theme::regular(FIELD_NOTE),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
                 (width - lead).max(1.0),
             )
@@ -4636,7 +4675,7 @@ pub fn form_field(
     let response = ui.put(
         value_rect,
         edit.frame(egui::Frame::NONE)
-            .font(theme::regular(FIELD_VALUE))
+            .font(theme::TextStyle::BodyLarge.font())
             .text_color(palette.text)
             .margin(egui::Margin::ZERO)
             .desired_width(value_rect.width()),
@@ -4712,7 +4751,7 @@ pub fn form_field(
         };
         let galley = painter.layout(
             note.to_owned(),
-            theme::regular(FIELD_NOTE),
+            theme::TextStyle::Body.font(),
             color,
             rect.right() - text_left,
         );
@@ -4973,7 +5012,7 @@ pub fn switch_row(ui: &mut Ui, palette: &Palette, label: &str, on: &mut bool) ->
     let galley = line(
         ui,
         label,
-        theme::regular(15.0),
+        theme::TextStyle::BodyLarge.font(),
         palette.text,
         (response.rect.left() - rect.left() - 12.0).max(40.0),
         2,
@@ -5017,7 +5056,14 @@ pub fn form_switch_row(
     } else {
         palette.secondary
     };
-    let galley = line(ui, label, theme::regular(16.0), ink, text_width, 4);
+    let galley = line(
+        ui,
+        label,
+        theme::TextStyle::BodyLarge.font(),
+        ink,
+        text_width,
+        4,
+    );
     let height = (galley.size().y + 2.0 * PAD).max(MIN_HEIGHT);
     let rect = Rect::from_min_size(pos2(left, top), vec2(width, height));
     let row = ui.allocate_rect(
@@ -5102,7 +5148,7 @@ pub fn field_selector(
     let text = line(
         ui,
         &format!("{flag} {code}"),
-        theme::regular(FIELD_VALUE),
+        theme::TextStyle::BodyLarge.font(),
         palette.text,
         (chevron.left() - 4.0 - rect.left()).max(1.0),
         1,
@@ -5162,7 +5208,14 @@ pub fn country_row(
             ),
             palette.text,
         );
-        let code_line = line(ui, code, theme::regular(14.0), palette.secondary, 64.0, 1);
+        let code_line = line(
+            ui,
+            code,
+            theme::TextStyle::Body.font(),
+            palette.secondary,
+            64.0,
+            1,
+        );
         let check_left = rect.right() - PAD - CHECK;
         let code_left = check_left - 8.0 - code_line.size().x;
         code_line.paint(
@@ -5189,7 +5242,7 @@ pub fn country_row(
             line(
                 ui,
                 native,
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.secondary,
                 text_width,
                 1,
@@ -5220,7 +5273,7 @@ pub fn vote_pill(
     let ink = palette.text.gamma_multiply(0.8);
     let galley = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), theme::bold(12.0), ink);
+        .layout_no_wrap(label.to_owned(), theme::TextStyle::Badge.font(), ink);
     let star_size = if star { 12.0 + 4.0 } else { 0.0 };
     let size = vec2(galley.size().x + star_size + 2.0 * 8.0, 22.0);
     let rect = Rect::from_min_size(egui::pos2(right - size.x, centre_y - size.y / 2.0), size);
@@ -5389,7 +5442,8 @@ pub fn secondary_pill_tinted(
             Stroke::new(1.0, if danger { ink } else { field_line(palette) }),
             egui::StrokeKind::Inside,
         );
-        let galley = painter.layout_no_wrap(label.to_owned(), theme::semibold(14.0), ink);
+        let galley =
+            painter.layout_no_wrap(label.to_owned(), theme::TextStyle::BodyStrong.font(), ink);
         let icon_room = icon.map_or(0.0, |_| 18.0 + 8.0);
         let left = rect.center().x - (galley.size().x + icon_room) / 2.0;
         if let Some(icon) = icon {
@@ -5413,9 +5467,11 @@ pub fn secondary_pill_tinted(
 /// [`Palette::danger_fill`] with a white label. Hover and press darken it;
 /// no shadow, no gradient.
 pub fn danger_pill(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), Color32::WHITE);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::TextStyle::BodyStrong.font(),
+        Color32::WHITE,
+    );
     let width = (galley.size().x + 2.0 * 20.0).max(88.0).ceil();
     let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
@@ -5499,9 +5555,11 @@ pub fn dialog_footer(
 /// `surface_active` while pressed. No shadow. A dialog's footer puts them
 /// right-aligned, the primary last ([`dialog_footer`]).
 pub fn text_pill_width(ui: &Ui, label: &str) -> f32 {
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), Color32::WHITE);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::TextStyle::BodyStrong.font(),
+        Color32::WHITE,
+    );
     (galley.size().x + 2.0 * 20.0).max(88.0).ceil()
 }
 
@@ -5529,9 +5587,9 @@ pub fn text_pill_sized(
     } else {
         palette.text
     };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), theme::semibold(14.0), ink);
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), theme::TextStyle::BodyStrong.font(), ink);
     let width = fixed_width.unwrap_or_else(|| (galley.size().x + 2.0 * 20.0).max(88.0).ceil());
     let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -5711,7 +5769,7 @@ fn paint_theme_card(
     );
     let galley = painter.layout(
         name.to_owned(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         name_rect.width() - 2.0 * THEME_CARD_PAD,
     );
@@ -5794,9 +5852,12 @@ pub fn action_tile(
     label: &str,
     width: f32,
 ) -> egui::Response {
-    let galley = ui
-        .painter()
-        .layout(label.to_owned(), theme::regular(12.0), palette.text, width);
+    let galley = ui.painter().layout(
+        label.to_owned(),
+        theme::TextStyle::Meta.font(),
+        palette.text,
+        width,
+    );
     let height = ACTION_TILE_PILL.y + 8.0 + galley.size().y;
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);

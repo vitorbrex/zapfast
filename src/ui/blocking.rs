@@ -124,7 +124,7 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
     theme::text(
         ui,
         gettext(app.locale, "Blocked contacts"),
-        theme::semibold(20.0),
+        theme::TextStyle::TitlePage.font(),
         palette.text,
     );
     if app.blocklist.loading || app.blocklist.pending {
@@ -137,7 +137,7 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
                 app.locale,
                 "Connect to WhatsApp to block or unblock contacts.",
             ),
-            theme::regular(13.5),
+            theme::TextStyle::Compact.font(),
             palette.secondary,
         );
     }
@@ -145,7 +145,7 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
         theme::paragraph(
             ui,
             gettext(app.locale, "Could not load blocked contacts."),
-            theme::regular(13.5),
+            theme::TextStyle::Compact.font(),
             palette.secondary,
         );
         if ui
@@ -164,14 +164,18 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
         theme::paragraph(
             ui,
             gettext(app.locale, "No blocked contacts"),
-            theme::regular(13.5),
+            theme::TextStyle::Compact.font(),
             palette.secondary,
         );
     }
     let unblock = gettext(app.locale, "Unblock");
     let button_width = ui
         .painter()
-        .layout_no_wrap(unblock.to_string(), theme::semibold(13.0), palette.text)
+        .layout_no_wrap(
+            unblock.to_string(),
+            theme::TextStyle::SecondaryStrong.font(),
+            palette.text,
+        )
         .size()
         .x
         + 36.0
@@ -198,7 +202,7 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
                                 ui.set_min_width(ui.available_width());
-                                theme::text(ui, &name, theme::regular(14.0), palette.text);
+                                theme::text(ui, &name, theme::TextStyle::Body.font(), palette.text);
                             },
                         );
                         if ui

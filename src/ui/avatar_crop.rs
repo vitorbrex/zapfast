@@ -80,7 +80,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         theme::text(
                             ui,
                             gettext(locale, "Drag the image to adjust"),
-                            theme::bold(16.0),
+                            theme::TextStyle::TitleSubpage.font(),
                             palette.text,
                         );
                     });

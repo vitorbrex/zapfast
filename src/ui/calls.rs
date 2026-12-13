@@ -259,7 +259,7 @@ fn history(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         gettext(app.locale, "No matching calls"),
-                        theme::regular(13.0),
+                        theme::TextStyle::Secondary.font(),
                         palette.secondary,
                     );
                 });
@@ -430,9 +430,9 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
     }
     let left = rect.left() + 76.0;
     let right = button_rect.left() - 6.0;
-    let stamp_galley = ui
-        .painter()
-        .layout_no_wrap(stamp, theme::regular(11.5), palette.dim);
+    let stamp_galley =
+        ui.painter()
+            .layout_no_wrap(stamp, theme::TextStyle::Micro.font(), palette.dim);
     let name_top = rect.top() + 14.0;
     ui.painter().galley(
         pos2(right - stamp_galley.size().x, name_top + 2.0),
@@ -448,7 +448,7 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
     let name_line = widgets::line(
         ui,
         &label,
-        theme::medium(14.5),
+        theme::TextStyle::LabelButton.font(),
         name_color,
         (right - stamp_galley.size().x - 8.0 - left).max(0.0),
         1,
@@ -511,7 +511,7 @@ fn paint_summary(
     kind: &str,
     detail: Option<&str>,
 ) {
-    let font = theme::regular(13.0);
+    let font = theme::TextStyle::Secondary.font();
     let measure = |text: &str| {
         ui.painter()
             .layout_no_wrap(text.to_owned(), font.clone(), palette.secondary)
@@ -616,7 +616,7 @@ fn new_call_list(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         gettext(app.locale, "No matching contacts"),
-                        theme::regular(13.0),
+                        theme::TextStyle::Secondary.font(),
                         palette.secondary,
                     );
                 });
@@ -646,7 +646,12 @@ fn section(ui: &mut egui::Ui, palette: &theme::Palette, label: &str) {
             bottom: 8,
         })
         .show(ui, |ui| {
-            theme::text(ui, label, theme::medium(13.0), palette.accent);
+            theme::text(
+                ui,
+                label,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.accent,
+            );
         });
 }
 
@@ -673,10 +678,24 @@ fn person(app: &mut App, ui: &mut egui::Ui, id: &str, actions: &mut Vec<Action>)
         widgets::paint_avatar(ui, &palette, avatar_rect, &name, id, picture.as_deref());
         let left = rect.left() + 76.0;
         let width = (buttons.left() - 8.0 - left).max(0.0);
-        let name_line = widgets::line(ui, &name, theme::medium(14.5), palette.text, width, 1);
+        let name_line = widgets::line(
+            ui,
+            &name,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+            width,
+            1,
+        );
         name_line.paint(ui, pos2(left, rect.top() + 14.0), palette.text);
         if let Some(phone) = crate::model::phone_of(id).map(crate::util::phone) {
-            let phone_line = widgets::line(ui, &phone, theme::regular(13.0), palette.dim, width, 1);
+            let phone_line = widgets::line(
+                ui,
+                &phone,
+                theme::TextStyle::Secondary.font(),
+                palette.dim,
+                width,
+                1,
+            );
             phone_line.paint(ui, pos2(left, rect.top() + 38.0), palette.dim);
         }
     }
@@ -744,7 +763,12 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
             app.actions.push(Action::ShowNewCall(true));
         }
         ui.add_space(12.0);
-        theme::text(ui, label.as_ref(), theme::semibold(15.0), palette.text);
+        theme::text(
+            ui,
+            label.as_ref(),
+            theme::TextStyle::TitleCard.font(),
+            palette.text,
+        );
         ui.add_space(20.0);
         // The pane can be narrower than the column: keep 24 on each side.
         ui.set_max_width(360.0_f32.min(ui.available_width() - 48.0).max(120.0));
@@ -754,7 +778,7 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
                     locale,
                     "Call one person by voice or video, or choose a call in the list to see it.",
                 ))
-                .font(theme::regular(13.5))
+                .font(theme::TextStyle::Compact.font())
                 .color(palette.secondary),
             )
             .wrap()
@@ -1051,7 +1075,7 @@ mod tests {
                 .painter()
                 .layout_no_wrap(
                     text.to_owned(),
-                    crate::theme::regular(13.0),
+                    crate::theme::TextStyle::Secondary.font(),
                     egui::Color32::WHITE,
                 )
                 .size()

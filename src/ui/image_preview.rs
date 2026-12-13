@@ -366,7 +366,7 @@ fn draw_control(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 &label,
-                theme::medium(14.0),
+                theme::TextStyle::LabelButton.font(),
                 if response.hovered() {
                     palette.text
                 } else {
@@ -702,7 +702,7 @@ fn header(
         crate::ui::widgets::scrolling_text(
             ui,
             &title,
-            theme::semibold(14.0),
+            theme::TextStyle::BodyStrong.font(),
             palette.text,
             palette.overlay,
         );
@@ -1011,7 +1011,7 @@ fn pending(
             pos2(stage.center().x, disc.bottom() + 12.0),
             egui::Align2::CENTER_CENTER,
             error,
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.danger,
         );
     }
@@ -1027,7 +1027,7 @@ fn pending(
         button.center(),
         egui::Align2::CENTER_CENTER,
         crate::i18n::gettext(app.locale, "Download"),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.text,
     );
     response.widget_info(|| {
@@ -1180,7 +1180,7 @@ fn video(
                 pos2(media.center().x, media.bottom() - 18.0),
                 egui::Align2::CENTER_CENTER,
                 error,
-                theme::regular(12.5),
+                theme::TextStyle::Caption.font(),
                 palette.danger,
             );
         }
@@ -1740,7 +1740,7 @@ fn video_overlay(
     }
     let galley = ui.painter().layout_no_wrap(
         crate::audio::speed_label(app.video.speed()),
-        theme::tabular(fastframe_fonts::Weight::Medium, 14.0),
+        theme::TextStyle::LabelButton.tabular(),
         white,
     );
     let chip = Rect::from_center_size(
@@ -1836,7 +1836,7 @@ fn video_overlay(
             path: path.to_owned(),
         });
     }
-    let font = theme::tabular(fastframe_fonts::Weight::Medium, 14.0);
+    let font = theme::TextStyle::LabelButton.tabular();
     let total = status.total.as_secs() as u32;
     let elapsed = (status.position.as_secs() as u32).min(total);
     let left_text = crate::util::duration(elapsed);
@@ -2050,10 +2050,10 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
     let mut labels: Vec<_> = [
         preview
             .pack_name()
-            .map(|text| (text, theme::medium(14.5), palette.text)),
+            .map(|text| (text, theme::TextStyle::LabelButton.font(), palette.text)),
         preview
             .publisher()
-            .map(|text| (text, theme::regular(13.0), palette.secondary)),
+            .map(|text| (text, theme::TextStyle::Secondary.font(), palette.secondary)),
     ]
     .into_iter()
     .flatten()

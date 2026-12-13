@@ -186,13 +186,20 @@ fn paint_lines(
     trailing: f32,
 ) {
     let width = (content.right() - trailing - left).max(1.0);
-    let name = widgets::line(ui, name, theme::medium(16.0), palette.text, width, 1);
+    let name = widgets::line(
+        ui,
+        name,
+        theme::TextStyle::ListTitle.font(),
+        palette.text,
+        width,
+        1,
+    );
     match detail {
         Some(detail) => {
             let detail = widgets::line(
                 ui,
                 detail,
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
                 width,
                 1,
@@ -241,7 +248,12 @@ fn section(ui: &mut egui::Ui, palette: &Palette, text: &str) {
     Frame::new()
         .inner_margin(Margin::symmetric((INSET + PAD) as i8, 0))
         .show(ui, |ui| {
-            theme::text(ui, text, theme::medium(14.0), palette.secondary);
+            theme::text(
+                ui,
+                text,
+                theme::TextStyle::LabelButton.font(),
+                palette.secondary,
+            );
         });
     ui.add_space(8.0);
 }
@@ -293,7 +305,7 @@ fn index(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         gettext(app.locale, "No lists yet"),
-                        theme::regular(14.0),
+                        theme::TextStyle::Body.font(),
                         palette.secondary,
                     );
                 });
@@ -797,7 +809,7 @@ fn pick(app: &mut App, ui: &mut egui::Ui, mut draft: ListDraft) {
             theme::text(
                 ui,
                 gettext(locale, "No matching chats"),
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
             );
         });
@@ -896,14 +908,20 @@ fn pill_text(app: &App, chat: &crate::model::Chat) -> String {
 /// name gives way first, so the pill never pushes the header's buttons.
 pub fn pill_width(ui: &egui::Ui, app: &App, chat: &crate::model::Chat, room: f32) -> f32 {
     let lists = lists_of(app, chat);
-    let name =
-        ui.painter()
-            .layout_no_wrap(pill_text(app, chat), theme::medium(13.0), Color32::WHITE);
+    let name = ui.painter().layout_no_wrap(
+        pill_text(app, chat),
+        theme::TextStyle::SecondaryMedium.font(),
+        Color32::WHITE,
+    );
     let more = if lists.len() > 1 {
         let count = format!("+{}", lists.len() - 1);
         6.0 + ui
             .painter()
-            .layout_no_wrap(count, theme::medium(13.0), Color32::WHITE)
+            .layout_no_wrap(
+                count,
+                theme::TextStyle::SecondaryMedium.font(),
+                Color32::WHITE,
+            )
             .size()
             .x
     } else {
@@ -997,7 +1015,7 @@ pub fn header_pill(
             fitted(
                 ui,
                 &format!("+{}", lists.len() - 1),
-                theme::medium(13.0),
+                theme::TextStyle::SecondaryMedium.font(),
                 palette.secondary,
                 f32::INFINITY,
             )
@@ -1008,13 +1026,21 @@ pub fn header_pill(
         // The name is cut only when it is wider than its room by more than
         // the slack of the measure, so a name that fits is the same in both
         // themes and at every window size.
-        let natural = ui
-            .painter()
-            .layout_no_wrap(text.clone(), theme::medium(13.0), palette.text);
+        let natural = ui.painter().layout_no_wrap(
+            text.clone(),
+            theme::TextStyle::SecondaryMedium.font(),
+            palette.text,
+        );
         let name = if natural.size().x <= room + PILL_SLACK {
             natural
         } else {
-            fitted(ui, &text, theme::medium(13.0), palette.text, room)
+            fitted(
+                ui,
+                &text,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.text,
+                room,
+            )
         };
         let name_width = name.size().x;
         ui.painter()
@@ -1071,7 +1097,7 @@ pub fn header_pill(
                 let galley = fitted(
                     ui,
                     &name,
-                    theme::regular(14.0),
+                    theme::TextStyle::Body.font(),
                     palette.text,
                     check.left() - 12.0 - text_left,
                 );
