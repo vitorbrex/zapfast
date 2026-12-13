@@ -125,8 +125,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         NarrowView::Detail
     });
     let slide = narrow_slide(ctx, view);
-    // A call the reader stepped away from keeps a strip along the bottom.
-    call::strip(app, ui);
+    // A call the reader stepped away from keeps a card under the chat list. The list that hosts
+    // it draws the card; the window draws it here when no list does.
+    if !list_hosts_call_bar(app, ctx, list_only, slide.is_some(), ui.available_width()) {
+        call::bar(app, ui);
+    }
     match slide {
         Some(progress) => slide_in(app, ui, list_only, progress),
         None => main_view(app, ui, list_only),
@@ -162,6 +165,43 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     window_chrome(app, ui);
 }
 
+/// How `main_view` lays the list out: whether the Settings categories take
+/// its column, whether the full list (not just the rail) is shown, and
+/// whether the info panel crowds the list out.
+fn list_layout(app: &App, ctx: &egui::Context, available: f32) -> (bool, bool, bool) {
+    let settings_list = app.page == Page::Settings && settings_list::applies(app, ctx);
+    let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
+        || settings_list
+        || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
+    let mut list_width = chats::compact_width(ctx);
+    if full_list {
+        list_width += chats::list_width(ctx);
+    }
+    let crowded =
+        app.info_visible() && available - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
+    (settings_list, full_list, crowded)
+}
+
+/// Whether the chat list draws the call bar in its own column this frame.
+/// Where it does not (a window too narrow for the list, the rail alone, the
+/// Settings categories, a slide between views) the window hosts the bar.
+fn list_hosts_call_bar(
+    app: &App,
+    ctx: &egui::Context,
+    list_only: bool,
+    sliding: bool,
+    available: f32,
+) -> bool {
+    if sliding {
+        return false;
+    }
+    if narrow(ctx) {
+        return list_only;
+    }
+    let (settings_list, full_list, crowded) = list_layout(app, ctx, available);
+    full_list && !settings_list && !crowded
+}
+
 /// Whether a narrow window shows the list pane: the chat list with no chat
 /// open, or the Calls tab's history with no call picked from it. Its header's
 /// buttons, its rows and the rail beside it lead on to the rest.
@@ -195,16 +235,7 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     // step aside while the panel is open. The Calls tab's history needs the
     // full list pane: only the chats collapse into the rail's avatars.
     // The showcase's Settings list their categories in the list's column.
-    let settings_list = app.page == Page::Settings && settings_list::applies(app, ui.ctx());
-    let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
-        || settings_list
-        || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
-    let mut list_width = chats::compact_width(ui.ctx());
-    if full_list {
-        list_width += chats::list_width(ui.ctx());
-    }
-    let crowded = app.info_visible()
-        && ui.available_width() - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
+    let (settings_list, full_list, crowded) = list_layout(app, ui.ctx(), ui.available_width());
     if macos_title_strip(app, ui.ctx()) {
         title_strip(app, ui);
     }

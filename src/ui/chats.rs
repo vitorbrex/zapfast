@@ -29,6 +29,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .frame(frame);
     let response = panel.show(ui, |ui| {
         let card = cards.then(|| widgets::paint_card(ui, palette.sidebar()));
+        call_bar(app, ui);
         // With no search under it, the Updates header meets its rows.
         if app.page == Page::Updates {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -47,6 +48,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     });
     // Separate the panel from the conversation, as the header's line does.
     widgets::paint_edge_beside(ui, &palette, response.response.rect);
+}
+
+/// The card of a call put aside, at the foot of the list's column. A slide
+/// between views draws the list twice, so the window hosts the card then.
+fn call_bar(app: &mut App, ui: &mut egui::Ui) {
+    let sliding = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(slide_copy_id()))
+        .unwrap_or(false);
+    if !sliding {
+        super::call::bar(app, ui);
+    }
 }
 
 /// The chat list's width: three tenths of the window, as WhatsApp's own
@@ -79,6 +92,7 @@ pub fn full_show(app: &mut App, ui: &mut egui::Ui) {
                 super::new_chat_panel::show(app, ui);
                 return;
             }
+            call_bar(app, ui);
             egui::Panel::top("narrow-chat-header")
                 .show_separator_line(false)
                 .frame(Frame::NONE)
