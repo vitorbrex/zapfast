@@ -16271,16 +16271,17 @@ mod tests {
         frame_with(
             &mut app,
             &ctx,
-            vec![key(egui::Key::Tab, egui::Modifiers::NONE)],
+            vec![key(egui::Key::Tab, egui::Modifiers::SHIFT)],
         );
         render(&mut app, &ctx);
         let focused = ctx
             .memory(|memory| memory.focused())
             .and_then(|id| ctx.read_response(id))
-            .expect("Tab focuses a preview control");
+            .expect("Shift+Tab focuses a preview control");
         assert_eq!(focused.layer_id.id, egui::Id::unique("image-preview"));
 
-        // The first control is Close; Enter activates it.
+        // Close is the last control of the bar, so Shift+Tab lands on it;
+        // Enter activates it.
         frame_with(
             &mut app,
             &ctx,
@@ -17030,8 +17031,14 @@ mod tests {
         narrow(0.0);
         let shapes = narrow(0.0);
         let (x, width, clip) = find(&shapes, name);
-        let (fit, _, _) = find(&shapes, "Fit");
-        assert!(clip.right() < fit, "the name runs under the buttons");
+        // Narrow: the name shares row 1 with Close only, at the right margin
+        // (24 + the 32-point button); the other buttons are on row 2.
+        find(&shapes, "Fit");
+        assert!(
+            clip.right() <= 360.0 - 24.0 - 32.0,
+            "the name runs under Close (clip right {})",
+            clip.right()
+        );
         assert!(
             width > clip.width(),
             "the name should not fit in 360 points"

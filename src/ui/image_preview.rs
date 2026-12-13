@@ -17,10 +17,10 @@ use crate::theme::{self, Icon};
 use super::conversation::thumbnail_uri;
 
 /// Height of the header across the top.
-const HEADER: f32 = 56.0;
-/// Room between the header's actions and the window's side edges.
-const HEADER_MARGIN: f32 = 24.0;
-/// The one gap between the header's actions.
+const HEADER: f32 = theme::TOP_BAR_HEIGHT;
+/// Room between the window's side edge and the header's first and last control.
+const HEADER_PAD: f32 = 24.0;
+/// The gap between the controls of a group, all of them alike.
 const HEADER_GAP: f32 = 8.0;
 /// Height of the album strip along the bottom.
 const STRIP: f32 = 78.0;
@@ -98,7 +98,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             // caption buttons ZapFast draws over the window's corners.
             super::caption_drag(ui, header_rect);
             let room = super::caption_room(ui.ctx(), header_rect, 0.0);
-            let inset = header_rect.shrink2(vec2(HEADER_MARGIN, 0.0));
+            let inset = header_rect.shrink2(vec2(HEADER_PAD, 0.0));
             let inset = Rect::from_min_max(
                 inset.min + vec2(room.left, 0.0),
                 inset.max - vec2(room.right, 0.0),
@@ -185,7 +185,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 /// Header, stage and album strip across the window, top to bottom. Without an
 /// album the strip is empty and the stage runs to the bottom edge.
 fn panes(window: Rect, strip: bool) -> (Rect, Rect, Rect) {
-    let header = Rect::from_min_max(window.min, pos2(window.max.x, window.min.y + HEADER));
+    let header = Rect::from_min_max(
+        window.min,
+        pos2(window.max.x, window.min.y + header_height(window.width())),
+    );
     let strip_rect = if strip {
         Rect::from_min_max(pos2(window.min.x, window.max.y - STRIP), window.max)
     } else {
@@ -256,7 +259,218 @@ fn viewer_title(chat_title: String, sender: Option<&str>, group: bool) -> String
     }
 }
 
-/// Title, the actions that reach the message, and the zoom controls.
+/// Below this window width the header takes two rows.
+const NARROW: f32 = 760.0;
+
+/// Height of the header for a window `width` wide.
+fn header_height(width: f32) -> f32 {
+    if width < NARROW { 2.0 * HEADER } else { HEADER }
+}
+
+/// Width of the zoom label, fixed so "Fit" and "125%" take the same room and
+/// the controls beside it do not move.
+const SCALE_WIDTH: f32 = 56.0;
+/// Space on each side of the divider between two groups of the wide header.
+const GROUP_GAP: f32 = 12.0;
+/// Least space on each side of a divider, in the two-row header.
+const GROUP_GAP_MIN: f32 = 8.0;
+/// The divider between two groups: 1 px wide, in the border colour.
+const DIVIDER: Vec2 = vec2(1.0, 20.0);
+
+/// One control of the action bar.
+enum Control {
+    /// An icon button that pushes `actions` when clicked.
+    Button {
+        icon: Icon,
+        tip: String,
+        actions: Vec<Action>,
+    },
+    /// The wait for a download, in place of a button.
+    Busy,
+    /// The zoom label: the current scale, switching fit and original size.
+    Scale {
+        label: String,
+        tip: String,
+        action: Action,
+    },
+    /// Controls that did not fit, in a menu behind "⋯".
+    More(Vec<(String, Vec<Action>)>),
+}
+
+impl Control {
+    fn width(&self, side: f32) -> f32 {
+        match self {
+            Self::Scale { .. } => SCALE_WIDTH,
+            _ => side,
+        }
+    }
+}
+
+/// Width of a group of controls, `HEADER_GAP` apart.
+fn group_width(group: &[Control], side: f32) -> f32 {
+    let wide: f32 = group.iter().map(|control| control.width(side)).sum();
+    wide + HEADER_GAP * group.len().saturating_sub(1) as f32
+}
+
+fn draw_control(
+    app: &App,
+    ui: &mut egui::Ui,
+    side: f32,
+    control: Control,
+    actions: &mut Vec<Action>,
+) {
+    let palette = app.palette;
+    match control {
+        Control::Button {
+            icon,
+            tip,
+            actions: on_click,
+        } => {
+            if theme::icon_button_sized(
+                ui,
+                icon,
+                side,
+                theme::button::GLYPH_LG,
+                palette.secondary,
+                palette.text,
+                &tip,
+            )
+            .clicked()
+            {
+                actions.extend(on_click);
+            }
+        }
+        Control::Busy => {
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+            theme::paint_spinner(ui, rect, 18.0, palette.secondary);
+        }
+        Control::Scale { label, tip, action } => {
+            let (rect, response) = ui.allocate_exact_size(vec2(SCALE_WIDTH, side), Sense::click());
+            let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label)
+            });
+            theme::reveal_focus(&response);
+            if response.hovered() {
+                ui.painter().rect_filled(
+                    rect,
+                    CornerRadius::same((side / 2.0) as u8),
+                    palette.surface_hover,
+                );
+            }
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                &label,
+                theme::medium(14.0),
+                if response.hovered() {
+                    palette.text
+                } else {
+                    palette.secondary
+                },
+            );
+            if response.on_hover_text(tip).clicked() {
+                actions.push(action);
+            }
+        }
+        Control::More(items) => {
+            let response = theme::icon_button_sized(
+                ui,
+                Icon::Ellipsis,
+                side,
+                theme::button::GLYPH_LG,
+                palette.secondary,
+                palette.text,
+                crate::i18n::gettext(app.locale, "More actions").as_ref(),
+            );
+            egui::Popup::menu(&response)
+                .frame(crate::ui::widgets::menu_frame(&palette))
+                .show(|ui| {
+                    for (label, on_click) in items {
+                        if ui.button(label).clicked() {
+                            actions.extend(on_click);
+                        }
+                    }
+                });
+        }
+    }
+}
+
+/// The groups in one row, left to right: `HEADER_GAP` inside a group and
+/// `gap` on each side of the divider between two groups.
+fn draw_groups(
+    app: &App,
+    ui: &mut egui::Ui,
+    side: f32,
+    groups: Vec<Vec<Control>>,
+    gap: f32,
+    actions: &mut Vec<Action>,
+) {
+    let palette = app.palette;
+    ui.spacing_mut().item_spacing.x = 0.0;
+    for (index, group) in groups.into_iter().enumerate() {
+        if index > 0 {
+            ui.add_space(gap);
+            let (rect, _) = ui.allocate_exact_size(DIVIDER, Sense::hover());
+            ui.painter().rect_filled(rect, 0.0, palette.outline);
+            ui.add_space(gap);
+        }
+        for (position, control) in group.into_iter().enumerate() {
+            if position > 0 {
+                ui.add_space(HEADER_GAP);
+            }
+            draw_control(app, ui, side, control, actions);
+        }
+    }
+}
+
+/// The motion photo's clip: played over the photo, or back to the photo while
+/// it plays. A clip not downloaded yet is fetched first, and a failed
+/// download says why; a click tries again.
+fn motion_control(
+    app: &App,
+    preview: &PreviewState,
+    motion: &crate::model::Motion,
+    (chat, message): (&str, &str),
+) -> Control {
+    if matches!(motion.state, crate::model::MediaState::Downloading) {
+        return Control::Busy;
+    }
+    let playing = preview.motion().is_some();
+    let (icon, tip) = match &motion.state {
+        crate::model::MediaState::Failed(error) if !playing => (Icon::CircleAlert, error.clone()),
+        _ if playing => (
+            Icon::Image,
+            crate::i18n::gettext(app.locale, "Show the photo").into_owned(),
+        ),
+        _ => (
+            Icon::Play,
+            crate::i18n::gettext(app.locale, "Play motion photo").into_owned(),
+        ),
+    };
+    let action = match (playing, &motion.path) {
+        (true, _) => Action::ViewImage {
+            message: message.to_owned(),
+            card: None,
+        },
+        (false, Some(path)) => Action::ExpandVideo {
+            message: message.to_owned(),
+            path: path.clone(),
+        },
+        (false, None) => Action::DownloadMotion {
+            chat: chat.to_owned(),
+            message: message.to_owned(),
+        },
+    };
+    Control::Button {
+        icon,
+        tip,
+        actions: vec![action],
+    }
+}
+
+/// Title, and the controls in groups by what they act on: the view, the
+/// message, the file. Close comes last.
 fn header(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -267,6 +481,8 @@ fn header(
     actions: &mut Vec<Action>,
 ) {
     let palette = app.palette;
+    let width = ui.available_width();
+    let narrow = width + 2.0 * HEADER_PAD < NARROW;
     // The chat's name is the useful title once the viewer browses an album;
     // the file name is all there is for a picture opened on its own.
     let title = app
@@ -329,283 +545,241 @@ fn header(
             } => Some(motion.clone()),
             _ => None,
         });
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = HEADER_GAP;
-        // The actions are laid out from the right edge first, and the title
-        // takes what is left of the row, truncated: a long chat name used to
-        // run under the icons.
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if bar_button(
-                ui,
-                Icon::X,
-                &palette,
-                crate::i18n::gettext(app.locale, "Close preview (Esc)").as_ref(),
-            )
-            .clicked()
-            {
-                actions.push(Action::CloseImagePreview);
+    let locale = app.locale;
+    let tip = |text: &'static str| crate::i18n::gettext(locale, text).into_owned();
+    let button =
+        |icon: Icon, tip: String, actions: Vec<Action>| Control::Button { icon, tip, actions };
+
+    // 1. The view: zoom out, the scale, zoom in. A clip fills the stage at its
+    // own shape, so there is nothing to zoom while one is on screen.
+    let mut view = Vec::new();
+    if !clip {
+        view.push(button(
+            Icon::Minus,
+            tip("Zoom out"),
+            vec![Action::ZoomImageOut],
+        ));
+        view.push(if preview.is_fit() {
+            Control::Scale {
+                label: tip("Fit"),
+                tip: tip("Show at original size"),
+                action: Action::ImageActualSize,
             }
-            if let Some(path) = preview.path() {
-                if bar_button(
-                    ui,
-                    Icon::ExternalLink,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "Open in another app").as_ref(),
-                )
-                .clicked()
-                {
-                    actions.push(Action::OpenFile(path.to_owned()));
-                }
-                let copy_hint = format!(
-                    "{} ({})",
-                    crate::i18n::gettext(app.locale, "Copy image"),
-                    super::keys::label("Ctrl+C"),
-                );
-                // A clip is played, never decoded as an image, so copying it
-                // could only fail: the action is left out here, and the
-                // shortcut is gated on the same rule in `keys`.
-                if !clip && bar_button(ui, Icon::Copy, &palette, &copy_hint).clicked() {
-                    actions.push(Action::CopyImage(path.to_owned()));
-                }
+        } else {
+            Control::Scale {
+                label: format!("{:.0}%", preview.zoom() * 100.0),
+                tip: tip("Fit to the window (0)"),
+                action: Action::FitImage,
             }
-            if let Some(motion) = &motion {
-                motion_button(app, ui, preview, motion, chat, &message, actions);
+        });
+        view.push(button(
+            Icon::Plus,
+            tip("Zoom in"),
+            vec![Action::ZoomImageIn],
+        ));
+    }
+
+    // 2. What the message can do, when the viewer knows which one it is. A
+    // picture opened on its own has nothing to act on.
+    let mut acts = Vec::new();
+    if has_message {
+        // The viewer closes first when the action opens something of the
+        // chat's own: the viewer draws after them and would cover them.
+        acts.push(button(
+            Icon::Reply,
+            tip("Reply"),
+            vec![Action::CloseImagePreview, Action::Reply(message.clone())],
+        ));
+        acts.push(button(
+            Icon::Smile,
+            tip("React"),
+            vec![
+                Action::CloseImagePreview,
+                Action::OpenReactionPicker {
+                    chat: chat.to_owned(),
+                    message: message.clone(),
+                    beside_menu: false,
+                    from_list: false,
+                },
+            ],
+        ));
+        acts.push(button(
+            Icon::Forward,
+            tip("Forward"),
+            vec![
+                Action::CloseImagePreview,
+                Action::ShowDialog(Dialog::Forward {
+                    chat: chat.to_owned(),
+                    messages: vec![message.clone()],
+                }),
+            ],
+        ));
+        // Closing leaves the chat where it was, so the message the viewer was
+        // showing is brought into view. `ScrollTo` also pages older archive
+        // history toward it when it is not in the transcript yet.
+        acts.push(button(
+            Icon::MessageCircle,
+            tip("Show in the chat"),
+            vec![Action::CloseImagePreview, Action::ScrollTo(message.clone())],
+        ));
+    }
+
+    // 3. The file: a motion photo's clip, download or save, copy, open outside.
+    let mut file = Vec::new();
+    if let Some(motion) = &motion {
+        file.push(motion_control(app, preview, motion, (chat, &message)));
+    }
+    if has_message {
+        file.push(match saved.clone() {
+            // Already on the computer: hand it to the save dialog, the way the
+            // message menu does.
+            Some(path) => {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("attachment")
+                    .to_owned();
+                button(
+                    Icon::Download,
+                    tip("Save as…"),
+                    vec![
+                        Action::CloseImagePreview,
+                        Action::SaveAttachmentAs { path, name },
+                    ],
+                )
             }
-            // Zoom is for a picture: a clip fills the stage at its own shape,
-            // so the controls are left out while one is on screen.
-            if !clip {
-                // Right to left: zoom in, the current scale, zoom out.
-                if bar_button(
-                    ui,
-                    Icon::Plus,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "Zoom in").as_ref(),
-                )
-                .clicked()
-                {
-                    actions.push(Action::ZoomImageIn);
-                }
-                // One control shows the scale and switches between fitting the
-                // window and the original size.
-                let (label, hint, action) = if preview.is_fit() {
-                    (
-                        crate::i18n::gettext(app.locale, "Fit").into_owned(),
-                        crate::i18n::gettext(app.locale, "Show at original size"),
-                        Action::ImageActualSize,
-                    )
-                } else {
-                    (
-                        format!("{:.0}%", preview.zoom() * 100.0),
-                        crate::i18n::gettext(app.locale, "Fit to the window (0)"),
-                        Action::FitImage,
-                    )
-                };
-                if theme::soft_button(ui, &palette, None, &label, false)
-                    .on_hover_text(hint)
-                    .clicked()
-                {
-                    actions.push(action);
-                }
-                if bar_button(
-                    ui,
-                    Icon::Minus,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "Zoom out").as_ref(),
-                )
-                .clicked()
-                {
-                    actions.push(Action::ZoomImageOut);
-                }
-            }
-            // What the message itself can do, when the viewer knows which one
-            // it is. A picture opened on its own has nothing to act on.
-            if has_message {
-                if bar_button(
-                    ui,
-                    Icon::Reply,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "Reply").as_ref(),
-                )
-                .clicked()
-                {
-                    actions.push(Action::CloseImagePreview);
-                    actions.push(Action::Reply(message.clone()));
-                }
-                if bar_button(
-                    ui,
-                    Icon::Smile,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "React").as_ref(),
-                )
-                .clicked()
-                {
-                    // The viewer draws after the picker, so it has to go first:
-                    // otherwise the picker opens behind it and cannot be used.
-                    actions.push(Action::CloseImagePreview);
-                    actions.push(Action::OpenReactionPicker {
+            // Not here yet: fetch it, and return to the chat with it.
+            None => button(
+                Icon::Download,
+                tip("Download"),
+                vec![
+                    Action::CloseImagePreview,
+                    Action::Download {
+                        // Asked for in the viewer.
+                        manual: true,
+                        card: None,
                         chat: chat.to_owned(),
                         message: message.clone(),
-                        beside_menu: false,
-                        from_list: false,
-                    });
-                }
-                if bar_button(
-                    ui,
-                    Icon::Forward,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "Forward").as_ref(),
-                )
-                .clicked()
-                {
-                    actions.push(Action::CloseImagePreview);
-                    actions.push(Action::ShowDialog(Dialog::Forward {
-                        chat: chat.to_owned(),
-                        messages: vec![message.clone()],
-                    }));
-                }
-                match saved {
-                    // Already on the computer: hand it to the save dialog, the
-                    // way the message menu does.
-                    Some(path) => {
-                        let name = path
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .unwrap_or("attachment")
-                            .to_owned();
-                        if bar_button(
-                            ui,
-                            Icon::Download,
-                            &palette,
-                            crate::i18n::gettext(app.locale, "Save as…").as_ref(),
-                        )
-                        .clicked()
-                        {
-                            actions.push(Action::CloseImagePreview);
-                            actions.push(Action::SaveAttachmentAs { path, name });
-                        }
-                    }
-                    // Not here yet: fetch it, and return to the chat with it.
-                    None => {
-                        if bar_button(
-                            ui,
-                            Icon::Download,
-                            &palette,
-                            crate::i18n::gettext(app.locale, "Download").as_ref(),
-                        )
-                        .clicked()
-                        {
-                            actions.push(Action::CloseImagePreview);
-                            actions.push(Action::Download {
-                                // Asked for in the viewer.
-                                manual: true,
-                                card: None,
-                                chat: chat.to_owned(),
-                                message: message.clone(),
-                            });
-                        }
-                    }
-                }
-                if bar_button(
-                    ui,
-                    Icon::MessageCircle,
-                    &palette,
-                    crate::i18n::gettext(app.locale, "Show in the chat").as_ref(),
-                )
-                .clicked()
-                {
-                    // Closing leaves the chat where it was, so the message the
-                    // viewer was showing is brought into view. `ScrollTo` also
-                    // pages older archive history toward it when it is not in
-                    // the transcript yet, which is the usual case after
-                    // stepping back through the album.
-                    actions.push(Action::CloseImagePreview);
-                    actions.push(Action::ScrollTo(message.clone()));
-                }
-            }
-            // The title keeps one more gap clear of the actions.
-            ui.add_space(HEADER_GAP);
-            // Last, so it takes what the actions left, scrolling if it needs
-            // more rather than drawn under them.
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                crate::ui::widgets::scrolling_text(
-                    ui,
-                    &title,
-                    theme::semibold(14.0),
-                    palette.text,
-                    palette.overlay,
-                );
-            });
+                    },
+                ],
+            ),
         });
-    });
-}
-
-/// One action of the header: every one has the same touch target and glyph.
-fn bar_button(
-    ui: &mut egui::Ui,
-    icon: Icon,
-    palette: &theme::Palette,
-    tooltip: &str,
-) -> egui::Response {
-    theme::icon_button_sized(
-        ui,
-        icon,
-        theme::button::ICON_MD,
-        theme::button::GLYPH_MD,
-        palette.secondary,
-        palette.text,
-        tooltip,
-    )
-}
-
-/// Plays a motion photo's clip over the photo, or goes back to the photo
-/// while it plays. A clip not downloaded yet is fetched first, and a failed
-/// download says why; a click tries again.
-fn motion_button(
-    app: &App,
-    ui: &mut egui::Ui,
-    preview: &PreviewState,
-    motion: &crate::model::Motion,
-    chat: &str,
-    message: &str,
-    actions: &mut Vec<Action>,
-) {
-    let palette = app.palette;
-    if matches!(motion.state, crate::model::MediaState::Downloading) {
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
-        theme::paint_spinner(ui, rect, 18.0, palette.secondary);
-        return;
     }
-    let playing = preview.motion().is_some();
-    let (icon, hint) = match &motion.state {
-        crate::model::MediaState::Failed(error) if !playing => (
-            Icon::CircleAlert,
-            std::borrow::Cow::Borrowed(error.as_str()),
-        ),
-        _ if playing => (
-            Icon::Image,
-            crate::i18n::gettext(app.locale, "Show the photo"),
-        ),
-        _ => (
-            Icon::Play,
-            crate::i18n::gettext(app.locale, "Play motion photo"),
-        ),
+    if let Some(path) = preview.path() {
+        // A clip is played, never decoded as an image, so copying it could
+        // only fail: the action is left out here, and the shortcut is gated on
+        // the same rule in `keys`.
+        if !clip {
+            file.push(button(
+                Icon::Copy,
+                format!("{} ({})", tip("Copy image"), super::keys::label("Ctrl+C")),
+                vec![Action::CopyImage(path.to_owned())],
+            ));
+        }
+        file.push(button(
+            Icon::ExternalLink,
+            tip("Open in another app"),
+            vec![Action::OpenFile(path.to_owned())],
+        ));
+    }
+
+    let mut groups: Vec<Vec<Control>> = [view, acts, file]
+        .into_iter()
+        .filter(|group| !group.is_empty())
+        .collect();
+    let close = button(
+        Icon::X,
+        tip("Close preview (Esc)"),
+        vec![Action::CloseImagePreview],
+    );
+    let draw_title = |ui: &mut egui::Ui| {
+        // Takes what the controls leave and scrolls when it needs more,
+        // rather than running under them.
+        crate::ui::widgets::scrolling_text(
+            ui,
+            &title,
+            theme::semibold(14.0),
+            palette.text,
+            palette.overlay,
+        );
     };
-    if !bar_button(ui, icon, &palette, &hint).clicked() {
-        return;
-    }
-    actions.push(match (playing, &motion.path) {
-        (true, _) => Action::ViewImage {
-            message: message.to_owned(),
-            card: None,
-        },
-        (false, Some(path)) => Action::ExpandVideo {
-            message: message.to_owned(),
-            path: path.clone(),
-        },
-        (false, None) => Action::DownloadMotion {
-            chat: chat.to_owned(),
-            message: message.to_owned(),
-        },
+    ui.allocate_ui_with_layout(ui.available_size(), Layout::top_down(Align::Min), |ui| {
+        if narrow {
+            // Row 1: the title, and Close at the right margin.
+            let side = theme::button::ICON_SM;
+            ui.allocate_ui_with_layout(
+                vec2(width, HEADER),
+                Layout::right_to_left(Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    draw_control(app, ui, side, close, actions);
+                    ui.add_space(HEADER_GAP);
+                    ui.with_layout(Layout::left_to_right(Align::Center), draw_title);
+                },
+            );
+            // Row 2: the groups from margin to margin, the leftover space
+            // shared between them. When even the least space does not fit,
+            // the file group goes behind "⋯".
+            let divider = DIVIDER.x + 2.0 * GROUP_GAP_MIN;
+            let needed = |groups: &[Vec<Control>]| {
+                groups.iter().map(|g| group_width(g, side)).sum::<f32>()
+                    + divider * groups.len().saturating_sub(1) as f32
+            };
+            if groups.len() > 1
+                && needed(&groups) > width
+                && let Some(last) = groups.pop()
+            {
+                let items = last
+                    .into_iter()
+                    .filter_map(|control| match control {
+                        Control::Button { tip, actions, .. } => Some((tip, actions)),
+                        _ => None,
+                    })
+                    .collect();
+                groups.push(vec![Control::More(items)]);
+            }
+            let dividers = groups.len().saturating_sub(1);
+            let gap = if dividers == 0 {
+                0.0
+            } else {
+                let content = groups.iter().map(|g| group_width(g, side)).sum::<f32>();
+                let room = width - content - DIVIDER.x * dividers as f32;
+                (room / (2.0 * dividers as f32)).max(GROUP_GAP_MIN)
+            };
+            ui.allocate_ui_with_layout(
+                vec2(width, HEADER),
+                Layout::left_to_right(Align::Center),
+                |ui| draw_groups(app, ui, side, groups, gap, actions),
+            );
+        } else {
+            // One row: the title on the left; the groups, then Close, on the
+            // right, Close at the margin.
+            let side = theme::button::ICON_MD;
+            groups.push(vec![close]);
+            let dividers = groups.len() - 1;
+            let controls = groups.iter().map(|g| group_width(g, side)).sum::<f32>()
+                + (DIVIDER.x + 2.0 * GROUP_GAP) * dividers as f32;
+            let title_width = (width - controls - 2.0 * HEADER_PAD).max(0.0);
+            ui.allocate_ui_with_layout(
+                vec2(width, HEADER),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.allocate_ui_with_layout(
+                        vec2(title_width, HEADER),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            // Hold the whole width, so the groups sit at the
+                            // right edge and not just after the title.
+                            ui.set_min_size(vec2(title_width, HEADER));
+                            draw_title(ui);
+                        },
+                    );
+                    ui.add_space((width - title_width - controls).max(0.0));
+                    draw_groups(app, ui, side, groups, GROUP_GAP, actions);
+                },
+            );
+        }
     });
 }
 
@@ -1029,7 +1203,7 @@ fn strip_bar(
 ) {
     let palette = app.palette;
     let is_current = |item: &MediaItem| (item.id.as_str(), item.card) == current;
-    ui.painter().rect_filled(rect, 0.0, palette.shadow);
+    ui.painter().rect_filled(rect, 0.0, palette.overlay);
     let inner = rect.shrink2(vec2(STRIP_PAD, STRIP_PAD));
     // Only the room the row cannot fill becomes padding. Adding half the width
     // on each side whatever the row needs made the content wider than the
