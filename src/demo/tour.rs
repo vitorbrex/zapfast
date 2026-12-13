@@ -1573,13 +1573,13 @@ mod tests {
                 1usize,
                 "Leave group",
                 "Leave this group?",
-                "Leave group and archive",
+                "Also archive this group",
             ),
             (
                 9usize,
                 "Leave channel",
                 "Leave this channel?",
-                "Leave channel and archive",
+                "Also archive this channel",
             ),
         ] {
             let mut app = super::super::tests::app();

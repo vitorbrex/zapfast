@@ -581,32 +581,27 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
         theme::regular(13.0),
         palette.secondary,
     );
-    ui.horizontal(|ui| {
-        if widgets::text_pill(
-            ui,
-            &palette,
-            &crate::i18n::gettext(app.locale, "Lock chat"),
-            true,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::SetLocked(id.to_owned(), true));
-            app.actions.push(Action::CloseDialog);
-            if app.settings.chat_lock_code_hash.is_none() {
-                app.actions.push(Action::OpenLockedFolder);
-            }
+    ui.add_space(12.0);
+    // The design system's footer: Cancel, then Lock chat at the right edge.
+    let cancel = crate::i18n::gettext(app.locale, "Cancel");
+    let lock = crate::i18n::gettext(app.locale, "Lock chat");
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(&cancel),
+        Some((&lock, widgets::FooterAction::Primary)),
+        true,
+    );
+    if press.confirm {
+        app.actions.push(Action::SetLocked(id.to_owned(), true));
+        app.actions.push(Action::CloseDialog);
+        if app.settings.chat_lock_code_hash.is_none() {
+            app.actions.push(Action::OpenLockedFolder);
         }
-        if widgets::text_pill(
-            ui,
-            &palette,
-            &crate::i18n::gettext(app.locale, "Cancel"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::CloseDialog);
-        }
-    });
+    }
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
 }
 
 fn new_chat(app: &mut App, ui: &mut egui::Ui) {
@@ -1401,24 +1396,18 @@ fn showcase_confirm_row_as(
 ) -> bool {
     let palette = app.palette;
     let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    let mut confirmed = false;
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        confirmed = ui
-            .add_enabled_ui(enabled, |ui| {
-                if danger {
-                    showcase_button(ui, &palette, button, true)
-                } else {
-                    widgets::text_pill(ui, &palette, button, true)
-                }
-            })
-            .inner
-            .clicked();
-        if showcase_button(ui, &palette, &cancel, false).clicked() {
-            app.actions.push(Action::CloseDialog);
-        }
-    });
-    confirmed
+    // The design system's footer: one 40 px row. A bare `with_layout` here
+    // took all the height left, so the card grew to the window's.
+    let kind = if danger {
+        widgets::FooterAction::Danger
+    } else {
+        widgets::FooterAction::Primary
+    };
+    let press = widgets::dialog_footer(ui, &palette, Some(&cancel), Some((button, kind)), enabled);
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
+    press.confirm
 }
 
 /// The showcase's clear-chat confirmation, as WhatsApp Web asks it: the
@@ -1439,22 +1428,6 @@ fn confirm_clear_chat_showcase(app: &mut App, ui: &mut egui::Ui, id: &str) {
     if showcase_confirm_row(app, ui, &clear, true) {
         app.actions.push(Action::ClearChat(id.to_owned()));
         app.actions.push(Action::CloseDialog);
-    }
-}
-
-/// A showcase dialog button: a 40 px pill. `danger` is the design system's
-/// [`widgets::danger_pill`]; the quiet one is its label alone until the
-/// pointer finds it, with the same 20 px either side.
-fn showcase_button(
-    ui: &mut egui::Ui,
-    palette: &theme::Palette,
-    label: &str,
-    danger: bool,
-) -> egui::Response {
-    if danger {
-        widgets::danger_pill(ui, palette, label)
-    } else {
-        widgets::text_pill(ui, palette, label, false)
     }
 }
 
@@ -2404,52 +2377,55 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
         palette.text,
     );
     ui.add_space(12.0);
-    let leave_label = if channel {
+    leave_group_choice(app, ui, id, archived, channel);
+}
+
+/// The leave confirmation's foot: "Also archive" as a check box when the
+/// chat is not archived yet, then Cancel and the red Leave at the right
+/// edge. Two actions, never a third text-only button (WhatsApp asks the
+/// same with a check box).
+fn leave_group_choice(app: &mut App, ui: &mut egui::Ui, id: &str, archived: bool, channel: bool) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let key = egui::Id::unique(("leave-group-archive", id));
+    let mut archive = !archived && ui.data(|data| data.get_temp(key).unwrap_or(false));
+    if !archived {
+        let label = if channel {
+            crate::i18n::gettext(locale, "Also archive this channel")
+        } else {
+            crate::i18n::gettext(locale, "Also archive this group")
+        };
+        if widgets::check_row(ui, &palette, "leave-group-archive", &label, &mut archive) {
+            ui.data_mut(|data| data.insert_temp(key, archive));
+        }
+        ui.add_space(16.0);
+    }
+    let leave = if channel {
         crate::i18n::gettext(locale, "Leave channel")
     } else {
         crate::i18n::gettext(locale, "Leave group")
     };
-    if danger_button(ui, app, leave_label.as_ref()).clicked() {
+    let cancel = crate::i18n::gettext(locale, "Cancel");
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(&cancel),
+        Some((&leave, widgets::FooterAction::Danger)),
+        true,
+    );
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
+    if press.confirm {
         app.actions.push(Action::LeaveGroup {
             chat: id.to_owned(),
-            archive: false,
+            archive,
         });
     }
-    if !archived {
-        ui.add_space(4.0);
-        let archive_label = if channel {
-            crate::i18n::gettext(locale, "Leave channel and archive")
-        } else {
-            crate::i18n::gettext(locale, "Leave group and archive")
-        };
-        if widgets::text_pill(ui, &palette, archive_label.as_ref(), false).clicked() {
-            app.actions.push(Action::LeaveGroup {
-                chat: id.to_owned(),
-                archive: true,
-            });
-        }
-    }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::text_pill(
-                ui,
-                &palette,
-                crate::i18n::gettext(locale, "Cancel").as_ref(),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CloseDialog);
-            }
-        });
-    });
 }
 
 /// The showcase's leave confirmation: the plain card's heading and
-/// paragraph, then Cancel and the red Leave at the foot's right edge. Leave
-/// and archive, a quiet third choice, takes the foot's left edge when the
-/// three fit on one line, and its own line above them when they do not.
+/// paragraph, then [`leave_group_choice`].
 fn leave_group_showcase(
     app: &mut App,
     ui: &mut egui::Ui,
@@ -2459,78 +2435,12 @@ fn leave_group_showcase(
     channel: bool,
 ) {
     let palette = app.palette;
-    let locale = app.locale;
     let body = crate::i18n::gettext(
-        locale,
+        app.locale,
         "You will not receive new messages. The local history stays on this computer.",
     );
     showcase_question(ui, &palette, question, &[&body]);
-    let leave = if channel {
-        crate::i18n::gettext(locale, "Leave channel")
-    } else {
-        crate::i18n::gettext(locale, "Leave group")
-    };
-    let archive = (!archived).then(|| {
-        if channel {
-            crate::i18n::gettext(locale, "Leave channel and archive")
-        } else {
-            crate::i18n::gettext(locale, "Leave group and archive")
-        }
-    });
-    let cancel = crate::i18n::gettext(locale, "Cancel");
-    // As wide as `showcase_button` draws it.
-    let width = |label: &str| {
-        let text = ui
-            .painter()
-            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.text)
-            .size()
-            .x;
-        (text + 2.0 * 20.0).max(88.0).ceil()
-    };
-    let gap = 8.0;
-    let one_line = archive.as_ref().is_none_or(|archive| {
-        width(archive) + width(&leave) + width(&cancel) + 2.0 * gap + 16.0 <= ui.available_width()
-    });
-    let mut archive_clicked = false;
-    if let Some(archive) = archive.as_ref().filter(|_| !one_line) {
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), theme::button::TEXT_MD),
-            Layout::right_to_left(Align::Center),
-            |ui| {
-                archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
-            },
-        );
-        ui.add_space(gap);
-    }
-    // One 40 px row, as tall as its buttons: a plain `horizontal` would
-    // take the row's whole height and push the second line down.
-    let leave_clicked = ui
-        .allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), theme::button::TEXT_MD),
-            Layout::left_to_right(Align::Center),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                if let Some(archive) = archive.as_ref().filter(|_| one_line) {
-                    archive_clicked = showcase_button(ui, &palette, archive, false).clicked();
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    let leave_clicked = showcase_button(ui, &palette, &leave, true).clicked();
-                    if showcase_button(ui, &palette, &cancel, false).clicked() {
-                        app.actions.push(Action::CloseDialog);
-                    }
-                    leave_clicked
-                })
-                .inner
-            },
-        )
-        .inner;
-    if leave_clicked || archive_clicked {
-        app.actions.push(Action::LeaveGroup {
-            chat: id.to_owned(),
-            archive: archive_clicked,
-        });
-    }
+    leave_group_choice(app, ui, id, archived, channel);
 }
 
 fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
