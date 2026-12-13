@@ -1824,6 +1824,202 @@ pub fn time_slot(time: &egui::Galley, right: f32, baseline: f32, width: f32, hei
     )
 }
 
+/// A contact card's action strip: one row under the card, 44 points high.
+pub const CONTACT_CARD_ACTION_HEIGHT: f32 = 44.0;
+/// Between a contact card's avatar and its name.
+const CONTACT_CARD_GAP: f32 = 12.0;
+/// Under a contact card's avatar, for the time line that closes its top block.
+const CONTACT_CARD_TIME_ROOM: f32 = 6.0;
+
+/// What a [`contact_card`] shows.
+pub struct ContactCard<'a> {
+    /// The contact's name, on one line.
+    pub name: &'a str,
+    /// Colours the avatar when there is no picture.
+    pub avatar_id: &'a str,
+    pub picture: Option<&'a Path>,
+    /// Said when the pointer rests on the name or the avatar: the number the
+    /// actions act on, so the name cannot stand in for someone else.
+    pub hint: Option<&'a str>,
+    /// The text actions under the divider, left to right; with one, it takes
+    /// the whole strip. None draws no strip.
+    pub actions: &'a [&'a str],
+    /// The bubble is your own.
+    pub own: bool,
+    /// How far the bubble's padding runs beside the card and below it: the
+    /// divider and the strip's hover reach the bubble's edges through it.
+    pub bleed: Vec2,
+    /// The size of the time and ticks the footer draws in the top block.
+    pub time: Vec2,
+    pub id: egui::Id,
+}
+
+/// What [`contact_card`] drew.
+pub struct ContactCardShown {
+    /// The action clicked, by its place in [`ContactCard::actions`].
+    pub clicked: Option<usize>,
+    /// Where the footer puts the time and ticks: the top block's bottom right.
+    pub time: Rect,
+    pub rect: Rect,
+    /// Each action's cell, in order.
+    pub cells: Vec<Rect>,
+    /// The name's text as laid out.
+    pub name: Rect,
+    /// The hairline's y, when there is a strip.
+    pub divider: Option<(f32, egui::Rangef)>,
+}
+
+/// A shared contact: the avatar and the name side by side with the time at
+/// the end of the block, a hairline across the bubble, then text actions in
+/// the link green, each centred in its half of the strip. `palette` is the
+/// bubble's ([`Palette::on_bubble`]); `width` is the card's.
+pub fn contact_card(
+    ui: &mut Ui,
+    palette: &Palette,
+    card: &ContactCard<'_>,
+    width: f32,
+) -> ContactCardShown {
+    // The air between the time and the divider equals the air between the
+    // divider and the action label, so the line sits midway (proximity).
+    let label_height = line(
+        ui,
+        "Ag",
+        theme::TextStyle::LabelButton.font(),
+        palette.text,
+        100.0,
+        1,
+    )
+    .size()
+    .y;
+    let rule_gap = ((CONTACT_CARD_ACTION_HEIGHT - label_height) / 2.0).round();
+    let top_height = avatar_size::LG + CONTACT_CARD_TIME_ROOM + rule_gap;
+    let strip = if card.actions.is_empty() {
+        0.0
+    } else {
+        1.0 + CONTACT_CARD_ACTION_HEIGHT
+    };
+    // A bounded, left-aligned layout: own bubbles inherit right-to-left flow,
+    // which would otherwise stretch the card and make its width oscillate.
+    ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        ui.set_width(width);
+        let (rect, _) = ui.allocate_exact_size(vec2(width, top_height + strip), Sense::hover());
+        let avatar = Rect::from_min_size(rect.min, Vec2::splat(avatar_size::LG));
+        let name_left = avatar.right() + CONTACT_CARD_GAP;
+        let name = line(
+            ui,
+            card.name,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+            (rect.right() - name_left).max(1.0),
+            1,
+        );
+        let name_at = pos2(name_left, avatar.center().y - name.size().y / 2.0);
+        let time = Rect::from_min_size(
+            pos2(
+                rect.right() - card.time.x,
+                rect.top() + top_height - rule_gap - card.time.y,
+            ),
+            card.time,
+        );
+        if ui.is_rect_visible(rect) {
+            paint_avatar(ui, palette, avatar, card.name, card.avatar_id, card.picture);
+            name.paint(ui, name_at, palette.text);
+        }
+        if let Some(hint) = card.hint {
+            let head = Rect::from_min_max(rect.min, pos2(rect.right(), avatar.bottom()));
+            ui.interact(head, card.id.with("head"), Sense::hover())
+                .on_hover_text(hint);
+        }
+        let mut clicked = None;
+        let mut cells = Vec::new();
+        let mut divider_at = None;
+        let count = card.actions.len();
+        if count > 0 {
+            let divider = rect.top() + top_height;
+            let row = Rect::from_min_max(
+                pos2(rect.left() - card.bleed.x, divider + 1.0),
+                pos2(rect.right() + card.bleed.x, rect.bottom() + card.bleed.y),
+            );
+            divider_at = Some((divider, row.x_range()));
+            if ui.is_rect_visible(row) {
+                ui.painter()
+                    .hline(row.x_range(), divider + 0.5, palette.bubble_divider());
+            }
+            let color = palette.bubble_action(card.own);
+            let half = row.width() / count as f32;
+            for (index, label) in card.actions.iter().enumerate() {
+                let cell = Rect::from_min_max(
+                    pos2(row.left() + half * index as f32, row.top()),
+                    pos2(row.left() + half * (index + 1) as f32, row.bottom()),
+                );
+                cells.push(cell);
+                let corners = CornerRadius {
+                    sw: if index == 0 { BUBBLE_RADIUS } else { 0 },
+                    se: if index + 1 == count { BUBBLE_RADIUS } else { 0 },
+                    ..CornerRadius::ZERO
+                };
+                let response = ui.interact(cell, card.id.with(("action", index)), Sense::click());
+                response
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *label));
+                theme::reveal_focus(&response);
+                let text = line(
+                    ui,
+                    label,
+                    theme::TextStyle::LabelButton.font(),
+                    color,
+                    (half - 16.0).max(1.0),
+                    1,
+                );
+                if ui.is_rect_visible(cell) {
+                    if response.hovered() || response.has_focus() {
+                        let strength = if response.is_pointer_button_down_on() {
+                            0.08
+                        } else {
+                            0.04
+                        };
+                        ui.painter().rect_filled(
+                            cell,
+                            corners,
+                            palette.text.gamma_multiply(strength),
+                        );
+                    }
+                    let centre = pos2(
+                        cell.center().x,
+                        divider + 1.0 + CONTACT_CARD_ACTION_HEIGHT / 2.0,
+                    );
+                    if response.has_focus() {
+                        ui.painter().rect_stroke(
+                            Rect::from_center_size(
+                                centre,
+                                vec2(half - 8.0, CONTACT_CARD_ACTION_HEIGHT - 8.0),
+                            ),
+                            4.0,
+                            Stroke::new(1.0, color),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                    text.paint(ui, centre - text.size() / 2.0, color);
+                }
+                if response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    clicked = Some(index);
+                }
+            }
+        }
+        ContactCardShown {
+            clicked,
+            time,
+            rect,
+            cells,
+            name: Rect::from_min_size(name_at, name.size()),
+            divider: divider_at,
+        }
+    })
+    .inner
+}
+
 /// Where a search field's text was laid out last frame, for layout tests.
 pub fn search_galley_id(field: egui::Id) -> egui::Id {
     field.with("galley")
@@ -6808,6 +7004,134 @@ mod dropdown_tests {
             assert!(edge >= 3.0, "hover edge at {edge:.2}:1");
             let text = theme::contrast(palette.text, palette.menu_hover());
             assert!(text >= 4.5, "text on hover at {text:.2}:1");
+        }
+    }
+}
+
+#[cfg(test)]
+mod contact_card_tests {
+    use super::*;
+
+    const BLEED: Vec2 = Vec2::new(12.0, 8.0);
+
+    fn shown(name: &str, actions: &[&str], own: bool, width: f32) -> ContactCardShown {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let palette = Palette::dark().on_bubble(own);
+        let mut last = None;
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(width + 120.0, 400.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.add_space(20.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(60.0);
+                    last = Some(contact_card(
+                        ui,
+                        &palette,
+                        &ContactCard {
+                            name,
+                            avatar_id: "demo",
+                            picture: None,
+                            hint: None,
+                            actions,
+                            own,
+                            bleed: BLEED,
+                            time: vec2(44.0, 15.0),
+                            id: egui::Id::unique("card"),
+                        },
+                        width,
+                    ));
+                });
+            });
+            output.textures_delta.clear();
+        }
+        last.expect("drawn")
+    }
+
+    /// The divider sits midway: the air between the time and the line is the
+    /// air between the line and the label (proximity), within a pixel.
+    #[test]
+    fn the_divider_sits_midway_between_the_time_and_the_label() {
+        let card = shown("Jordan Rivera", &["Chat", "Add contact"], true, 300.0);
+        let (divider, _) = card.divider.expect("a divider");
+        let above = divider - card.time.bottom();
+        // The label is centred in the 44 px strip: its air is (44 - text) / 2.
+        assert!((11.0..=16.0).contains(&above), "air above the line {above}");
+    }
+
+    /// The two actions share one row: same top, same bottom, side by side
+    /// in equal halves, no stair-step.
+    #[test]
+    fn the_actions_stand_in_one_row_of_equal_halves() {
+        for own in [false, true] {
+            let card = shown("Jordan Rivera", &["Chat", "Add contact"], own, 300.0);
+            assert_eq!(card.cells.len(), 2);
+            let (a, b) = (card.cells[0], card.cells[1]);
+            assert_eq!((a.top(), a.bottom()), (b.top(), b.bottom()));
+            assert!((a.right() - b.left()).abs() < 0.01, "{a:?} {b:?}");
+            assert!((a.width() - b.width()).abs() < 0.01, "{a:?} {b:?}");
+            // The strip is 44 high; the bubble's bottom padding runs below.
+            assert!((a.height() - (CONTACT_CARD_ACTION_HEIGHT + BLEED.y)).abs() < 0.01);
+        }
+    }
+
+    /// The divider runs from one side of the bubble to the other, through
+    /// the padding, and the strip under it does the same.
+    #[test]
+    fn the_divider_and_the_strip_run_edge_to_edge() {
+        let card = shown("Jordan Rivera", &["Chat", "Add contact"], false, 300.0);
+        let (_, span) = card.divider.expect("a divider");
+        assert!((span.min - (card.rect.left() - BLEED.x)).abs() < 0.01);
+        assert!((span.max - (card.rect.right() + BLEED.x)).abs() < 0.01);
+        assert!((card.cells[0].left() - span.min).abs() < 0.01);
+        assert!((card.cells[1].right() - span.max).abs() < 0.01);
+    }
+
+    /// One action takes the whole strip; none draws no strip.
+    #[test]
+    fn a_single_action_takes_the_strip_and_none_draws_none() {
+        let one = shown("Jordan Rivera", &["Chat"], false, 300.0);
+        assert_eq!(one.cells.len(), 1);
+        assert!((one.cells[0].width() - (300.0 + 2.0 * BLEED.x)).abs() < 0.01);
+        let none = shown("Jordan Rivera", &[], false, 300.0);
+        assert!(none.cells.is_empty() && none.divider.is_none());
+        assert!(none.rect.height() < one.rect.height());
+    }
+
+    /// A name longer than the card is cut with an ellipsis inside the card,
+    /// centred on the avatar, and never reaches the time at the block's end.
+    #[test]
+    fn a_very_long_name_is_cut_and_stays_clear_of_the_time() {
+        let long = "Maximiliano de Albuquerque Montenegro Vasconcelos Filho";
+        for width in [300.0, 220.0] {
+            let card = shown(long, &["Chat", "Add contact"], false, width);
+            assert!(
+                card.name.right() <= card.rect.right() + 0.5,
+                "name ends at {} past {}",
+                card.name.right(),
+                card.rect.right()
+            );
+            assert!(
+                card.name.bottom() <= card.time.top(),
+                "{:?} {:?}",
+                card.name,
+                card.time
+            );
+            let axis = card.rect.top() + avatar_size::LG / 2.0;
+            assert!(
+                (card.name.center().y - axis).abs() <= 1.0,
+                "{:?}",
+                card.name
+            );
+            // The time sits at the block's bottom right.
+            assert!((card.time.right() - card.rect.right()).abs() < 0.01);
+            assert!(card.time.bottom() <= card.divider.expect("divider").0);
         }
     }
 }

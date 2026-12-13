@@ -2905,6 +2905,54 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     ));
                 app.open_chat = Some(chat.into());
             }
+            // The card's variants: sent and saved (one action), a very long
+            // name, and a reply under a quote.
+            "shared-contact-more" => {
+                let chat = SAMPLES[0].id;
+                let now = crate::util::now();
+                let vcard = |name: &str, number: &str| Content::Contact {
+                    display_name: name.into(),
+                    vcard: format!(
+                        "BEGIN:VCARD\nVERSION:3.0\nFN:{name}\nTEL;TYPE=CELL;waid={number}:+{number}\nEND:VCARD"
+                    ),
+                };
+                let messages = &mut app.conversations.entry(chat.into()).or_default().messages;
+                messages.push(message(
+                    chat,
+                    "shared-contact-sent",
+                    true,
+                    now - 120,
+                    vcard("Dorothy Vaughan", "12025550137"),
+                ));
+                messages.push(message(
+                    chat,
+                    "shared-contact-long",
+                    false,
+                    now - 60,
+                    vcard(
+                        "Maximiliano de Albuquerque Montenegro Vasconcelos Filho",
+                        "15550003333",
+                    ),
+                ));
+                let mut reply = message(
+                    chat,
+                    "shared-contact-quoted",
+                    false,
+                    now,
+                    vcard("Jordan Rivera", "15550002222"),
+                );
+                reply.quoted = Some(Quoted {
+                    labelled: None,
+                    chat: None,
+                    id: "shared-contact-sent".into(),
+                    sender: ME.into(),
+                    sender_name: None,
+                    summary: "Contact: Dorothy Vaughan".into(),
+                    mentions: Vec::new(),
+                });
+                messages.push(reply);
+                app.open_chat = Some(chat.into());
+            }
             "note-playing" => video_sample(app, Some("demo-note")),
             "interactive" | "interactive-media" => {
                 interactive_sample(app, part == "interactive-media")
@@ -11410,6 +11458,7 @@ mod tests {
             "video-playing",
             "video-expanded",
             "shared-contact",
+            "shared-contact-more",
             "note-playing",
             "empty",
             "rtl",

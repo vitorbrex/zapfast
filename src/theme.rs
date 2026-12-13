@@ -688,6 +688,20 @@ impl Palette {
         }
     }
 
+    /// The green of a text action inside a message bubble (a contact card's
+    /// "Chat"): the palette's link colour, pushed toward the text colour
+    /// just far enough to read at 4.5:1 on the bubble it sits on. Call it on
+    /// the bubble's palette ([`Palette::on_bubble`]).
+    pub fn bubble_action(&self, own: bool) -> Color32 {
+        let fill = if own { self.bubble_out } else { self.bubble_in };
+        readable_on(fill, self.link, self.text, 4.5)
+    }
+
+    /// The hairline that divides a bubble's card from its action strip.
+    pub fn bubble_divider(&self) -> Stroke {
+        Stroke::new(1.0, self.secondary.gamma_multiply(0.2))
+    }
+
     /// The soft shadow that lifts message bubbles and date chips off the
     /// wallpaper: two points down with a short blur, a little denser than
     /// the palette's own shadow colour, so custom themes steer it. A shadow
@@ -2788,10 +2802,35 @@ mod tests {
                         ("text", bubble.text, fill),
                         ("secondary", bubble.secondary, fill),
                         ("dim", bubble.dim, fill),
+                        ("text action", bubble.bubble_action(own), fill),
                     ],
                     4.5,
                 );
                 assert_readable(&name, &[("read ticks", bubble.read, fill)], 3.0);
+            }
+        }
+    }
+
+    /// The numbers behind the contact card's green: the link colour as the
+    /// palette has it, and the action token on the same bubble.
+    /// Run with `--nocapture` to read them.
+    #[test]
+    fn the_text_action_green_reads_on_the_default_bubbles() {
+        for (name, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
+            for own in [false, true] {
+                let fill = if own {
+                    palette.bubble_out
+                } else {
+                    palette.bubble_in
+                };
+                let bubble = palette.on_bubble(own);
+                let raw = contrast(palette.link, fill);
+                let action = contrast(bubble.bubble_action(own), fill);
+                println!(
+                    "{name} {}: link {raw:.2}:1, action {action:.2}:1",
+                    if own { "sent" } else { "received" }
+                );
+                assert!(action >= 4.5, "{name} own={own}: {action:.2}");
             }
         }
     }
