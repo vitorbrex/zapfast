@@ -1150,6 +1150,7 @@ fn all_unread_row(app: &App, ui: &mut egui::Ui, row: &crate::app::UnreadRow) -> 
                 community: None,
                 muted: row.muted,
                 pinned: false,
+                status: &[],
             },
         );
         // The account it came to, ringed in the row's own colour, where
@@ -2060,6 +2061,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     if ui.is_rect_visible(rect) {
         let picture = app.avatar(&chat.id);
         let community = super::communities::chat_badge(app, chat);
+        let status = super::updates::ring(&app.statuses, &chat.id);
         let RowLine {
             left,
             line_y,
@@ -2088,6 +2090,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
                     .map(|(name, color)| (name.as_str(), *color)),
                 muted,
                 pinned: chat.pinned,
+                status: &status,
             },
         );
         let mut x = left;
@@ -2255,6 +2258,9 @@ struct RowHead<'a> {
     community: Option<(&'a str, egui::Color32)>,
     muted: bool,
     pinned: bool,
+    /// The contact's live statuses, oldest first, and whether each was
+    /// seen: a ring around the picture while there are any.
+    status: &'a [bool],
 }
 
 /// Where a row's preview line goes, once [`paint_row_head`] drew the rest.
@@ -2274,6 +2280,8 @@ fn paint_row_head(
     head: &RowHead<'_>,
 ) -> RowLine {
     let showcase = palette.showcase();
+    // What the row's card leaves under the picture: the ring reads on it.
+    let mut backdrop = palette.panel;
     if showcase {
         // The reference lights the open row and the hovered one alike, and
         // a press a step more.
@@ -2285,14 +2293,18 @@ fn paint_row_head(
                 palette.highlight()
             };
             widgets::row_highlight(ui, palette, rect, fill);
+            backdrop = card_over(palette.panel, fill);
         }
     } else if head.selected {
         widgets::row_highlight(ui, palette, rect, palette.surface_active);
+        backdrop = card_over(palette.panel, palette.surface_active);
     } else if head.hovered {
         widgets::row_highlight(ui, palette, rect, palette.surface_hover);
+        backdrop = card_over(palette.panel, palette.surface_hover);
     }
     let avatar_rect = row_avatar(rect);
     widgets::paint_avatar(ui, palette, avatar_rect, head.title, head.id, head.picture);
+    widgets::paint_status_ring(ui, palette, avatar_rect, backdrop, head.status);
     if head.disappearing {
         widgets::paint_disappearing_badge(ui, palette, avatar_rect);
     }
@@ -2428,6 +2440,18 @@ fn summary_icon(summary: &str) -> Option<Icon> {
 }
 
 /// A chat row's avatar, centred in the row's height.
+/// `fill` (premultiplied, maybe translucent) laid over the opaque `under`:
+/// the colour a row's card shows.
+fn card_over(under: egui::Color32, fill: egui::Color32) -> egui::Color32 {
+    let rest = 1.0 - f32::from(fill.a()) / 255.0;
+    let mix = |top: u8, low: u8| (f32::from(top) + f32::from(low) * rest).round().min(255.0) as u8;
+    egui::Color32::from_rgb(
+        mix(fill.r(), under.r()),
+        mix(fill.g(), under.g()),
+        mix(fill.b(), under.b()),
+    )
+}
+
 fn row_avatar(rect: Rect) -> Rect {
     Rect::from_center_size(
         pos2(rect.left() + row_layout::AVATAR_CENTER, rect.center().y),

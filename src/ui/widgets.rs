@@ -670,6 +670,84 @@ fn placeholder(name: &str, id: &str) -> Placeholder {
     }
 }
 
+/// The status ring around an avatar: its stroke, and its gap to the picture.
+pub const STATUS_RING_WIDTH: f32 = 2.0;
+pub const STATUS_RING_GAP: f32 = 2.0;
+/// The arc left empty between two posts' segments.
+pub const STATUS_RING_SPACE: f32 = 4.0;
+
+/// The ring's colours on `backdrop`: the brand green for a post not seen
+/// yet, a grey for one seen. Both keep 3:1, as an icon does.
+pub fn status_ring_colors(palette: &Palette, backdrop: Color32) -> (Color32, Color32) {
+    (
+        theme::readable_on(backdrop, palette.brand(), palette.text, 3.0),
+        theme::readable_on(backdrop, palette.dim, palette.text, 3.0),
+    )
+}
+
+/// The segments of a ring of `count` posts at `radius`, as start and end
+/// angles in radians: clockwise from the top, oldest first, with
+/// [`STATUS_RING_SPACE`] between two. One post is a whole circle; so many
+/// that the spaces would eat the ring keep only as many as fit.
+pub fn status_ring_arcs(count: usize, radius: f32) -> Vec<(f32, f32)> {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    if count == 0 || radius <= 0.0 {
+        return Vec::new();
+    }
+    if count == 1 {
+        return vec![(-FRAC_PI_2, TAU - FRAC_PI_2)];
+    }
+    let circumference = TAU * radius;
+    let fit = (circumference / (2.0 * STATUS_RING_SPACE)).floor().max(1.0) as usize;
+    let count = count.min(fit);
+    let space = STATUS_RING_SPACE / radius;
+    let step = TAU / count as f32;
+    (0..count)
+        .map(|index| {
+            let start = -FRAC_PI_2 + step * index as f32 + space / 2.0;
+            (start, start + step - space)
+        })
+        .collect()
+}
+
+/// Rings `avatar` with one segment per post in `seen`, oldest first: green
+/// while not seen, grey once seen. Nothing for no posts. The ring stands
+/// [`STATUS_RING_GAP`] clear of the picture and keeps the row's size.
+pub fn paint_status_ring(
+    ui: &Ui,
+    palette: &Palette,
+    avatar: Rect,
+    backdrop: Color32,
+    seen: &[bool],
+) {
+    let radius = avatar.width() / 2.0 + STATUS_RING_GAP + STATUS_RING_WIDTH / 2.0;
+    let (fresh, old) = status_ring_colors(palette, backdrop);
+    let centre = avatar.center();
+    let arcs = status_ring_arcs(seen.len(), radius);
+    // Too many posts to draw one each: the last ones shown stand for the
+    // rest, so a ring with anything new still ends in green.
+    let skip = seen.len() - arcs.len();
+    for ((start, end), viewed) in arcs.into_iter().zip(&seen[skip..]) {
+        let color = if *viewed { old } else { fresh };
+        if seen.len() == 1 {
+            ui.painter()
+                .circle_stroke(centre, radius, Stroke::new(STATUS_RING_WIDTH, color));
+            continue;
+        }
+        let steps = (((end - start) * radius) / 2.0).ceil().max(2.0) as usize;
+        let points = (0..=steps)
+            .map(|step| {
+                let angle = start + (end - start) * step as f32 / steps as f32;
+                centre + radius * Vec2::angled(angle)
+            })
+            .collect::<Vec<_>>();
+        ui.painter().add(egui::Shape::line(
+            points,
+            Stroke::new(STATUS_RING_WIDTH, color),
+        ));
+    }
+}
+
 pub fn paint_disappearing_badge(ui: &Ui, palette: &Palette, avatar: Rect) {
     let size = (avatar.width() * 0.38).clamp(14.0, 18.0);
     let rect = Rect::from_center_size(
@@ -3134,6 +3212,56 @@ mod tests {
         assert_eq!(tall, Rect::from_min_max(pos2(0.0, 0.25), pos2(1.0, 0.75)));
     }
 
+    /// The status ring: one arc per post, clockwise from the top with an
+    /// even gap between them, and a whole circle for a single post.
+    #[test]
+    fn status_ring_arcs_split_the_circle_evenly() {
+        let radius = 27.0;
+        assert!(status_ring_arcs(0, radius).is_empty());
+        let one = status_ring_arcs(1, radius);
+        assert_eq!(one.len(), 1);
+        assert!((one[0].1 - one[0].0 - std::f32::consts::TAU).abs() < 1e-4);
+        for count in 2..=7 {
+            let arcs = status_ring_arcs(count, radius);
+            assert_eq!(arcs.len(), count);
+            assert!(
+                (arcs[0].0 + std::f32::consts::FRAC_PI_2).abs() < 0.2,
+                "{count}: starts at the top"
+            );
+            let length = arcs[0].1 - arcs[0].0;
+            for (start, end) in &arcs {
+                assert!(end > start);
+                assert!((end - start - length).abs() < 1e-4, "{count}: arcs differ");
+            }
+            for pair in arcs.windows(2) {
+                let gap = (pair[1].0 - pair[0].1) * radius;
+                assert!(gap >= STATUS_RING_SPACE - 1e-3, "{count}: gap {gap}");
+            }
+        }
+        // More posts than the ring can tell apart: it caps the arcs.
+        let many = status_ring_arcs(500, radius);
+        assert!(!many.is_empty() && many.len() < 500);
+    }
+
+    /// The ring's green (not seen) and grey (seen) read at 3:1 on the
+    /// list in both palettes, and stay different from each other.
+    #[test]
+    fn status_ring_colors_read_on_both_palettes() {
+        for palette in [Palette::dark(), Palette::light()] {
+            for backdrop in [palette.panel, palette.surface_hover, palette.surface_active] {
+                let (fresh, old) = status_ring_colors(&palette, backdrop);
+                assert!(
+                    crate::theme::contrast(fresh, backdrop) >= 3.0,
+                    "green {fresh:?} on {backdrop:?}"
+                );
+                assert!(
+                    crate::theme::contrast(old, backdrop) >= 3.0,
+                    "grey {old:?} on {backdrop:?}"
+                );
+                assert_ne!(fresh, old);
+            }
+        }
+    }
     /// A letter heading's ink sits on the avatars' axis and 8 px above the
     /// avatar of its group, whatever the letter's side bearings; a name's
     /// ink is centred on the avatar, not its box.

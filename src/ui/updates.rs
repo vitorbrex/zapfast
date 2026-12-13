@@ -253,19 +253,9 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
         &group.sender,
         picture.as_deref(),
     );
-    // The ring stands clear of the picture, inside the row's highlight.
-    ui.painter().circle_stroke(
-        avatar_rect.center(),
-        layout::AVATAR / 2.0 + RING_GAP + RING_WIDTH / 2.0,
-        (
-            RING_WIDTH,
-            if unseen {
-                palette.accent
-            } else {
-                palette.outline
-            },
-        ),
-    );
+    // One segment per post, as the chat list draws it.
+    let seen: Vec<bool> = group.statuses.iter().map(|status| status.viewed).collect();
+    widgets::paint_status_ring(ui, &palette, avatar_rect, palette.panel, &seen);
     let left = rect.left() + layout::TEXT_LEFT;
     let right = rect.right() - layout::RIGHT_INSET;
     let (stamp_color, line_color) = if unseen {
@@ -304,9 +294,18 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     .paint(ui, pos2(left, rect.top() + layout::LINE_TOP), line_color);
 }
 
-/// The ring around a poster's picture: its width, and its gap to the picture.
-const RING_WIDTH: f32 = 2.0;
-const RING_GAP: f32 = 2.0;
+/// A contact's live statuses for the ring on their picture, oldest first:
+/// whether each was seen. Empty when they posted nothing in 24 hours, and
+/// for our own posts.
+pub fn ring(statuses: &[StatusUpdate], sender: &str) -> Vec<bool> {
+    let now = crate::util::now();
+    let mut posts: Vec<&StatusUpdate> = statuses
+        .iter()
+        .filter(|status| status.sender == sender && !status.from_me && status.is_live(now))
+        .collect();
+    posts.sort_by_key(|status| status.timestamp);
+    posts.iter().map(|status| status.viewed).collect()
+}
 
 /// The pane beside the list: the viewer, the composer, or what Updates is.
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
