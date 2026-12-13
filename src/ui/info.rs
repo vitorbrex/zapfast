@@ -2390,7 +2390,7 @@ fn media_view(app: &mut App, ui: &mut egui::Ui, chat: &str, tab: MediaTab, overl
         egui::UiBuilder::new().max_rect(footer.shrink2(vec2(PAD, 16.0))),
         |ui| {
             let label = crate::i18n::gettext(app.locale, "View media from all chats");
-            all_chats = widgets::ds_primary_button(ui, &palette, &label).clicked();
+            all_chats = widgets::ds_primary_button_wide(ui, &palette, &label).clicked();
         },
     );
     if all_chats {

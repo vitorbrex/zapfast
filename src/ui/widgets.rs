@@ -4457,6 +4457,12 @@ pub fn ds_secondary_button(ui: &mut Ui, palette: &Palette, label: &str) -> egui:
     text_pill(ui, palette, label, false)
 }
 
+/// [`ds_primary_button`] as wide as its column.
+pub fn ds_primary_button_wide(ui: &mut Ui, palette: &Palette, label: &str) -> egui::Response {
+    let width = ui.available_width();
+    text_pill_sized(ui, palette, label, true, Some(width))
+}
+
 /// Height of a [`line_field`]: the text row, the room under it and the line.
 pub const LINE_FIELD_HEIGHT: f32 = LINE_FIELD_ROW + LINE_FIELD_GAP + LINE_FIELD_STROKE;
 const LINE_FIELD_ROW: f32 = 24.0;
@@ -4902,6 +4908,18 @@ pub fn dialog_footer(
 /// `surface_active` while pressed. No shadow. A dialog's footer puts them
 /// right-aligned, the primary last ([`dialog_footer`]).
 pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> egui::Response {
+    text_pill_sized(ui, palette, label, primary, None)
+}
+
+/// [`text_pill`] with an optional fixed width: a footer action fills its
+/// column, every other pill is as wide as its label.
+pub fn text_pill_sized(
+    ui: &mut Ui,
+    palette: &Palette,
+    label: &str,
+    primary: bool,
+    fixed_width: Option<f32>,
+) -> egui::Response {
     // A disabled primary is neutral, not a pale green: egui halves its
     // opacity, and the text colour still reads on a grey fill.
     let disabled = primary && !ui.is_enabled();
@@ -4915,7 +4933,7 @@ pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> 
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_owned(), theme::semibold(14.0), ink);
-    let width = (galley.size().x + 2.0 * 20.0).max(88.0).ceil();
+    let width = fixed_width.unwrap_or_else(|| (galley.size().x + 2.0 * 20.0).max(88.0).ceil());
     let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
