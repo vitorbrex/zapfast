@@ -4630,6 +4630,35 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     });
                 }
             }
+            // One reaction on a message we received and one on a message we
+            // sent, a repeated emoji and two different ones, to show the
+            // reaction pill the way a phone draws it.
+            "reaction-pill" => {
+                let chat = SAMPLES[0].id;
+                app.open_chat = Some(chat.to_owned());
+                let react = |app: &mut App, id: &str, emojis: &[(bool, &str)]| {
+                    if let Some(row) = app
+                        .conversations
+                        .get_mut(chat)
+                        .and_then(|conversation| conversation.message_mut(id))
+                    {
+                        for (mine, emoji) in emojis {
+                            row.reactions.push(Reaction {
+                                sender: if *mine {
+                                    ME.into()
+                                } else {
+                                    SAMPLES[0].id.into()
+                                },
+                                from_me: *mine,
+                                emoji: (*emoji).into(),
+                            });
+                        }
+                    }
+                };
+                react(app, "ada-voice", &[(false, "😁")]);
+                react(app, "ada-doc", &[(false, "👍"), (true, "👍")]);
+                react(app, "ada-link", &[(false, "😂")]);
+            }
             // The group photo with its reactions, and the day above it.
             "reactions" => {
                 app.open_chat = Some(SAMPLES[1].id.to_owned());
@@ -11395,6 +11424,7 @@ mod tests {
             "react-picker",
             "react-picker-empty",
             "react-custom",
+            "reaction-pill",
             "react-other",
             "calls",
             "calls-chat",

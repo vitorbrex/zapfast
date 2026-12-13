@@ -8240,22 +8240,56 @@ pub fn reactions_rect_id(chat: &str, message: &str) -> egui::Id {
     bubble_id(chat, message).with("reactions-rect")
 }
 
+/// The reaction pill: its height (and, with one reaction, its width), the
+/// emoji's size, the gap before the count, the side padding of a pill with a
+/// count, and the ring in the chat's colour around it.
+const REACTION_HEIGHT: f32 = 28.0;
+const REACTION_EMOJI: f32 = 16.0;
+const REACTION_GAP: f32 = 4.0;
+const REACTION_PAD: f32 = 8.0;
+const REACTION_RING: f32 = 2.0;
+
 fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mut Vec<Action>) {
     let palette = view.palette;
     let groups = reaction_groups(message);
-    let mine = message.reactions.iter().any(|reaction| reaction.from_me);
-    let label = format!(
-        "{} {}",
-        groups
-            .iter()
-            .take(3)
-            .map(|(emoji, _)| *emoji)
-            .collect::<Vec<_>>()
-            .join(" "),
-        message.reactions.len()
+    // One reaction is a round pill holding only its emoji; the count shows
+    // from two reactions on, whether they repeat an emoji or mix several.
+    let emojis = groups
+        .iter()
+        .take(3)
+        .map(|(emoji, _)| *emoji)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let total = message.reactions.len();
+    let label = format!("{emojis} {total}");
+    let emoji_line = widgets::line(
+        ui,
+        &emojis,
+        theme::regular(REACTION_EMOJI),
+        palette.text,
+        200.0,
+        1,
     );
-    let line = widgets::line(ui, &label, theme::regular(13.0), palette.text, 200.0, 1);
-    let (_, rect) = ui.allocate_space(line.size() + vec2(12.0, 6.0));
+    let count_line = (total > 1).then(|| {
+        widgets::line(
+            ui,
+            &total.to_string(),
+            theme::regular(12.0),
+            palette.text,
+            40.0,
+            1,
+        )
+    });
+    let content_width = emoji_line.size().x
+        + count_line
+            .as_ref()
+            .map_or(0.0, |count| REACTION_GAP + count.size().x);
+    let width = if count_line.is_some() {
+        content_width + 2.0 * REACTION_PAD
+    } else {
+        REACTION_HEIGHT
+    };
+    let (_, rect) = ui.allocate_space(vec2(width, REACTION_HEIGHT));
     ui.ctx()
         .data_mut(|data| data.insert_temp(reactions_rect_id(&message.chat, &message.id), rect));
     let response = ui.interact(
@@ -8264,19 +8298,29 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
         Sense::click(),
     );
     if ui.is_rect_visible(rect) {
-        let mut shadow = palette.bubble_shadow();
-        shadow.color = shadow.color.gamma_multiply(0.6);
-        ui.painter()
-            .add(shadow.as_shape(rect, CornerRadius::from(rect.height() / 2.0)));
-        ui.painter()
-            .rect_filled(rect, rect.height() / 2.0, palette.overlay);
+        // The pill takes its bubble's colour and a ring of the chat's own, so
+        // it reads as part of the bubble it hangs from, apart from the wall.
+        let fill = if message.from_me {
+            palette.bubble_out
+        } else {
+            palette.bubble_in
+        };
+        let radius = rect.height() / 2.0;
+        ui.painter().rect_filled(rect, radius, fill);
         ui.painter().rect_stroke(
-            rect,
-            rect.height() / 2.0,
-            Stroke::new(1.0, if mine { palette.accent } else { palette.chat }),
-            egui::StrokeKind::Inside,
+            rect.expand(REACTION_RING / 2.0),
+            radius + REACTION_RING / 2.0,
+            Stroke::new(REACTION_RING, palette.chat),
+            egui::StrokeKind::Middle,
         );
-        line.paint(ui, rect.center() - line.size() / 2.0, palette.text);
+        let mut x = rect.center().x - content_width / 2.0;
+        let paint_at =
+            |line: &widgets::Line, x: f32| pos2(x, rect.center().y - line.size().y / 2.0);
+        emoji_line.paint(ui, paint_at(&emoji_line, x), palette.text);
+        x += emoji_line.size().x + REACTION_GAP;
+        if let Some(count) = &count_line {
+            count.paint(ui, paint_at(count, x), palette.text);
+        }
     }
     let name = |reaction: &crate::model::Reaction| {
         if reaction.from_me {
