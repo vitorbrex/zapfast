@@ -10005,9 +10005,15 @@ impl App {
                 self.emoji_jump = None;
             }
             Action::InsertEmoji(emoji) => {
-                self.insert_in_composer(ctx, &emoji);
+                // With the call's chat beside the call, the emoji goes into
+                // that field and not into the chat behind the call.
+                if self.call.is_some() && self.call_chat_open && !self.call_surface_hidden {
+                    self.call_chat_draft.push_str(&emoji);
+                } else {
+                    self.insert_in_composer(ctx, &emoji);
+                    self.focus_composer = true;
+                }
                 self.remember_emoji(&emoji);
-                self.focus_composer = true;
             }
             Action::InsertEmojiCompletion { emoji, start, end } => {
                 let starts_with_colon = start

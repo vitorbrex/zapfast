@@ -14,7 +14,7 @@ use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, TextureOpt
 use crate::app::{App, CallPerson};
 use crate::calls::{CallOutcome, CallPhase, CallUpdate, PeerAudio, SilenceReason};
 use crate::i18n::{Locale, gettext};
-use crate::model::Action;
+use crate::model::{Action, PickerTab};
 use crate::theme::{self, Icon, Palette};
 use crate::ui::widgets;
 
@@ -36,7 +36,9 @@ const PILL_HANG_UP: Vec2 = vec2(72.0, 48.0);
 /// The gap between a card and the window edge, and between the two cards.
 const CARD_MARGIN: f32 = 8.0;
 /// The chat panel's width, as long as the window leaves it room.
-const CHAT_WIDTH: f32 = 336.0;
+const CHAT_WIDTH: f32 = 420.0;
+/// The height of the one line of text in the chat's field.
+const COMPOSER_LINE: f32 = 24.0;
 /// The plate under words drawn over a video picture: dark in either theme,
 /// because the picture is not themed.
 const VIDEO_SCRIM: Color32 = Color32::from_black_alpha(150);
@@ -161,7 +163,7 @@ fn split_cards(body: Rect, chat: bool) -> (Rect, Option<Rect>) {
             None,
         );
     }
-    let width = CHAT_WIDTH.min(body.width() * 0.45);
+    let width = CHAT_WIDTH.min(body.width() * 0.62);
     let panel = Rect::from_min_max(egui::pos2(right - width, top), egui::pos2(right, bottom));
     let card = Rect::from_min_max(
         egui::pos2(left, top),
@@ -174,7 +176,6 @@ fn split_cards(body: Rect, chat: bool) -> (Rect, Option<Rect>) {
 /// and a way to close it. Closing it leaves the call as it was.
 fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) {
     let locale = app.locale;
-    let lines = app.call_chat_lines();
     let can_send = app.call_chat_can_send();
     let chat = app
         .call
@@ -184,7 +185,14 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
     ui.painter()
         .rect_filled(panel, CornerRadius::same(CARD_RADIUS), palette.panel);
     let inner = panel.shrink(16.0);
+    // Clear of the caption buttons ZapFast draws over the window's corners:
+    // the close button sits left of them, on the title's row.
     let header = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
+    let room = super::caption_room(ui.ctx(), header, 120.0);
+    let header = Rect::from_min_max(
+        egui::pos2(header.left() + room.left, header.top() + room.top),
+        egui::pos2(header.right() - room.right, header.bottom() + room.top),
+    );
     let composer = Rect::from_min_max(egui::pos2(inner.left(), inner.bottom() - 48.0), inner.max);
     let list = Rect::from_min_max(
         egui::pos2(inner.left(), header.bottom() + 8.0),
@@ -192,7 +200,7 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
     );
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
-        ui.horizontal(|ui| {
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             theme::text(
                 ui,
                 gettext(locale, "Chat"),
@@ -201,7 +209,7 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let close = gettext(locale, "Close").into_owned();
-                if theme::icon_button(ui, Icon::X, 20.0, palette.secondary, palette.text, &close)
+                if theme::icon_button(ui, Icon::X, 16.0, palette.secondary, palette.text, &close)
                     .clicked()
                 {
                     app.call_chat_open = false;
@@ -210,58 +218,122 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
         });
     });
 
+    // The chat's own bubbles, in a narrow column: a picture, a sticker, a
+    // voice note or a document looks and acts as in the chat itself.
+    if can_send && app.open_chat.as_deref() != Some(chat.as_str()) {
+        // The attach menu, the picker and a picture's viewer all act on the
+        // chat that is open, so the call's chat is the open one.
+        app.actions.push(Action::OpenChat(chat.clone()));
+    }
+    let mut asked = Vec::new();
     ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .stick_to_bottom(true)
             .show(ui, |ui| {
+                ui.set_width(list.width() - 16.0);
                 ui.spacing_mut().item_spacing.y = 8.0;
-                for (mine, text) in &lines {
-                    let side = if *mine { Align::Max } else { Align::Min };
-                    ui.with_layout(Layout::top_down(side), |ui| {
-                        let fill = if *mine {
-                            palette.bubble_out
-                        } else {
-                            palette.bubble_in
-                        };
-                        Frame::new()
-                            .fill(fill)
-                            .corner_radius(CornerRadius::same(12))
-                            .inner_margin(Margin::symmetric(12, 8))
-                            .show(ui, |ui| {
-                                ui.set_max_width(list.width() * 0.8);
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(text.as_str())
-                                            .font(theme::medium(14.0))
-                                            .color(palette.text),
-                                    )
-                                    .wrap(),
-                                );
-                            });
-                    });
+                if can_send {
+                    asked = super::conversation::call_chat_bubbles(app, ui, &chat, 40);
                 }
             });
     });
+    app.actions.extend(asked);
 
     // The field and the send button, in one row of 48.
     let send = 40.0;
-    let field = Rect::from_min_size(composer.min, vec2(composer.width() - send - 8.0, 48.0));
+    // The attach menu and the emoji, GIF and sticker panel of the chat's own
+    // composer, one 40 point target each.
+    let tools_rect = Rect::from_min_size(
+        egui::pos2(composer.left(), composer.top() + 4.0),
+        Vec2::splat(send),
+    );
+    let smile_rect = Rect::from_min_size(
+        egui::pos2(tools_rect.right(), composer.top() + 4.0),
+        Vec2::splat(send),
+    );
+    let attach_label = gettext(locale, "Attach").into_owned();
+    let picker_label = gettext(locale, "Emoji, GIFs, and stickers").into_owned();
+    let tools_open = app.composer_tools_open;
+    let picker_open = app.picker.is_some();
+    let tools = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(tools_rect), |ui| {
+            ui.add_enabled_ui(can_send, |ui| {
+                theme::icon_button(
+                    ui,
+                    Icon::Plus,
+                    24.0,
+                    if tools_open {
+                        palette.accent
+                    } else {
+                        palette.secondary
+                    },
+                    palette.text,
+                    &attach_label,
+                )
+            })
+            .inner
+        })
+        .inner;
+    if let Some(chat_row) = app.chat(&chat).cloned() {
+        super::conversation::composer_tools_menu(app, &chat_row, &tools, true);
+    }
+    let smile = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(smile_rect), |ui| {
+            ui.add_enabled_ui(can_send, |ui| {
+                theme::icon_button(
+                    ui,
+                    Icon::Smile,
+                    24.0,
+                    if picker_open {
+                        palette.accent
+                    } else {
+                        palette.secondary
+                    },
+                    palette.text,
+                    &picker_label,
+                )
+            })
+            .inner
+        })
+        .inner;
+    app.picker_anchor = Some(smile.rect);
+    if smile.clicked() {
+        if app.composer_tools_open {
+            app.actions.push(Action::SetComposerTools(false));
+        }
+        app.actions.push(Action::TogglePicker(PickerTab::Emoji));
+    }
+    let field_left = smile_rect.right();
+    let field = Rect::from_min_max(
+        egui::pos2(field_left, composer.top()),
+        egui::pos2(composer.right() - send - 8.0, composer.bottom()),
+    );
     ui.painter()
         .rect_filled(field, CornerRadius::same(24), palette.surface);
     let mut submit = false;
+    // One line of text, centred on the field as the chat's own composer does:
+    // the same size and a hint in the dim colour.
+    let line = Rect::from_center_size(field.center(), vec2(field.width() - 20.0, COMPOSER_LINE));
     ui.scope_builder(
         egui::UiBuilder::new()
-            .max_rect(field.shrink2(vec2(16.0, 0.0)))
+            .max_rect(line)
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
             let response = ui.add_enabled(
                 can_send,
                 egui::TextEdit::singleline(&mut app.call_chat_draft)
-                    .hint_text(gettext(locale, "Type a message"))
-                    .font(theme::medium(14.0))
+                    .hint_text(
+                        egui::RichText::new(gettext(locale, "Type a message"))
+                            .color(palette.dim)
+                            .font(theme::regular(15.0)),
+                    )
+                    .font(theme::regular(15.0))
                     .text_color(palette.text)
-                    .desired_width(field.width() - 32.0)
+                    .desired_width(line.width())
+                    .align(egui::Align2::LEFT_CENTER)
+                    .min_size(line.size())
                     .frame(Frame::NONE),
             );
             if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {

@@ -3305,6 +3305,52 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 call_sample(app, false, part == "call-video-chat");
                 app.call_chat_open = true;
             }
+            // The same panel with only what carries media: a picture, a
+            // sticker, a document and a voice note, to read them in the column.
+            "call-chat-media" => {
+                call_sample(app, false, false);
+                app.call_chat_open = true;
+                let keep = ["ada-tall", "ada-sticker", "ada-doc"];
+                // A landscape picture, so it fits the column above the sticker
+                // and the document without being cut at the top.
+                let landscape = stock::save_photo(&app.dirs.media_cache_dir(), stock::LAUNCH);
+                if let Some(conversation) = app.conversations.get_mut(SAMPLES[0].id) {
+                    conversation
+                        .messages
+                        .retain(|message| keep.contains(&message.id.as_str()));
+                    for message in &mut conversation.messages {
+                        if message.id == "ada-tall" {
+                            message.forwarded = false;
+                            message.thumbnail = Some(stock::thumbnail(stock::LAUNCH));
+                            if let Content::Image { media, .. } = &mut message.content {
+                                media.path = Some(landscape.clone());
+                                media.width = Some(stock::LAUNCH.width);
+                                media.height = Some(stock::LAUNCH.height);
+                            }
+                        }
+                    }
+                }
+            }
+            // The panel with the emoji picker, the attach menu or the image
+            // viewer open over the call, to check they sit above it.
+            "call-chat-emoji" | "call-chat-attach" | "call-chat-viewer" => {
+                if part == "call-chat-viewer" {
+                    apply_flags(app, Some("preview"));
+                }
+                call_sample(app, false, false);
+                app.call_chat_open = true;
+                match part {
+                    "call-chat-emoji" => {
+                        app.picker = Some(crate::model::PickerTab::Emoji);
+                        app.picker_anchor = Some(egui::Rect::from_min_size(
+                            egui::pos2(520.0, 700.0),
+                            egui::vec2(40.0, 40.0),
+                        ));
+                    }
+                    "call-chat-attach" => app.composer_tools_open = true,
+                    _ => {}
+                }
+            }
             // The microphone off, on a video call so the corner badge shows too.
             "call-muted" => {
                 call_sample(app, false, true);
@@ -11351,6 +11397,10 @@ mod tests {
             "call",
             "call-active",
             "call-chat",
+            "call-chat-media",
+            "call-chat-emoji",
+            "call-chat-attach",
+            "call-chat-viewer",
             "call-video-chat",
             "call-muted",
             "call-more",
