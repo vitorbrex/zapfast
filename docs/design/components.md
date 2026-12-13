@@ -30,6 +30,7 @@ Use `form_field(ui, palette, Field { label, icon, help, error, trailing_width },
 | Line, error | 2 px, `palette.danger` |
 
 The focus line is green (`input_focus()`: brand green on dark, #008069 on light). `field_line` is only for outline pills and card borders, never an input line. Do not change these colours in a view.
+The keyboard focus ring is a different mark: 1 px `palette.accent` (neutral), see DESIGN.md, Feedback. Neutral or green ring is a pending decision (human).
 Error appears below the field after the user leaves the field or submits. It clears on edit.
 
 ## Settings
