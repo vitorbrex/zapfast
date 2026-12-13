@@ -3551,6 +3551,38 @@ mod tests {
         output.textures_delta.clear();
     }
 
+    /// The Downloads row shows the whole folder path: in a narrow window it
+    /// wraps at the separators, keeps every character and has no ellipsis.
+    #[test]
+    fn a_long_folder_path_wraps_at_its_separators_without_an_ellipsis() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let path = r"D:\Arquivos compartilhados\Equipe de atendimento\Downloads do ZapFast\2026\dezembro";
+            let shown = line(
+                ui,
+                path,
+                theme::regular(13.0),
+                Color32::WHITE,
+                160.0,
+                usize::MAX,
+            );
+            let galley = &shown.galley;
+            assert!(galley.rows.len() > 1, "{}", galley.rows.len());
+            assert!(galley.size().x <= 160.0, "{}", galley.size().x);
+            assert_eq!(galley.text(), path, "nothing is cut");
+            assert!(!galley.text().contains('…'));
+            for row in &galley.rows[..galley.rows.len() - 1] {
+                let last = row.glyphs.last().map(|glyph| glyph.chr);
+                assert!(
+                    matches!(last, Some('\\' | ' ')),
+                    "a row ends at a separator or a space: {last:?}"
+                );
+            }
+        });
+        output.textures_delta.clear();
+    }
+
     #[test]
     fn a_raised_frame_draws_its_edge_under_its_fill() {
         let palette = Palette::dark();
