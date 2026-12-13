@@ -4542,7 +4542,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     }
                 }
             }
-            "voice" => {
+            "voice" | "voice-playing" | "voice-paused" => {
                 // Use a valid clip for playback tests.
                 let tone: Vec<f32> = (0..crate::voice::RATE * 6)
                     .map(|i| {
@@ -4573,6 +4573,12 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                         *bars = waveform.clone();
                         *seconds = Some(6);
                     }
+                }
+                // A clip held mid-play or paused, for captures.
+                match part {
+                    "voice-playing" => app.player.hold_playing("ada-voice"),
+                    "voice-paused" => app.player.hold_paused("you-voice"),
+                    _ => {}
                 }
             }
             "recording" => app.recording = Some(crate::audio::Recorder::rehearsal()),
@@ -29058,8 +29064,8 @@ mod bubble_detail_tests {
                 "{id}: the bubble closes under the time ({footer:?} in {frame:?})"
             );
             assert!(
-                // The waveform band, a 4-point gap and the duration's line.
-                frame.height() <= 62.0,
+                // The 40-point control row, a 4-point gap and the duration's line.
+                frame.height() <= 70.0,
                 "{id}: no line of its own for the time ({footer:?} in {frame:?})"
             );
         }

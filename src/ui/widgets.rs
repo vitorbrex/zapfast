@@ -5357,25 +5357,6 @@ pub fn voice_waveform(
     }
 }
 
-/// The round badge a voice message wears while it rests, in the place of
-/// the speed chip: a soft disc with the accent's microphone, painted
-/// centred in `rect`.
-pub fn paint_voice_badge(ui: &Ui, palette: &Palette, rect: Rect, diameter: f32) {
-    ui.painter().circle_filled(
-        rect.center(),
-        diameter / 2.0,
-        palette.accent.gamma_multiply(0.22),
-    );
-    let glyph = Rect::from_center_size(rect.center(), Vec2::splat(diameter));
-    theme::paint_icon(
-        ui,
-        Icon::Mic,
-        glyph,
-        theme::button::GLYPH_MD,
-        palette.accent,
-    );
-}
-
 /// Guards the design system's inputs and buttons: a raw egui `TextEdit`,
 /// `Button`, `Checkbox` or `selectable_label` outside the DS helpers fails,
 /// unless it is listed here with the reason it stays.
