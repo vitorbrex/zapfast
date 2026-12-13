@@ -443,12 +443,9 @@ pub struct Settings {
     /// The interface's typeface.
     pub font: FontChoice,
     /// Windows and Linux: draw ZapFast's own title bar and window buttons
-    /// instead of the desktop's. On by default on Windows, so the window
-    /// wears the design system's colours; off on Linux, which keeps the
-    /// desktop's frame. A saved choice stays. Known risk: on some Intel
-    /// graphics drivers a frameless window shows a black band at the top and
-    /// its clicks land below where they are drawn (Spotifast #348, #554);
-    /// Appearance > Custom title bar turns it off.
+    /// instead of the desktop's. Off by default: on some Intel graphics
+    /// drivers a frameless window shows a black band at the top and its
+    /// clicks land below where they are drawn (Spotifast #348, #554).
     pub custom_titlebar: bool,
     /// Interface language. `None` follows the operating system's locale.
     pub interface_language: Option<crate::i18n::Locale>,
@@ -594,7 +591,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             messages_theme: false,
             font: FontChoice::System,
-            custom_titlebar: cfg!(windows),
+            custom_titlebar: false,
             interface_language: None,
             custom_theme: None,
             custom_theme_cache: None,
