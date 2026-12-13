@@ -119,8 +119,8 @@ fn row_icon(source: &str) -> Option<Icon> {
         // Storage and files
         "Message archive" => Icon::Archive,
         "Downloads" => Icon::Download,
-        "Change…" => Icon::Paperclip,
-        "Use default" => Icon::RotateLeft,
+        "Open folder" => Icon::Inbox,
+        "Restore default folder" => Icon::RotateLeft,
         "Log" => Icon::FileText,
         // Help and about
         "Keyboard shortcuts" => Icon::Keyboard,
@@ -1420,7 +1420,7 @@ fn sections(app: &App) -> Vec<Section> {
     files.nav(
         translated(locale, "Message archive"),
         app.account().dirs.archive_db().display().to_string(),
-        open_folder.clone(),
+        open_folder,
         Some(Icon::ExternalLink),
         move |app| app.actions.push(Action::OpenFolder(state)),
     );
@@ -1430,27 +1430,36 @@ fn sections(app: &App) -> Vec<Section> {
         .download_folder
         .clone()
         .unwrap_or_else(|| app.account().dirs.media_cache_dir());
+    // The downloads row says where the folder is and changes it, said as
+    // only this folder changing. In a narrow window its value moves under
+    // the title, as every value does, instead of covering the path.
     files.nav(
         translated(locale, "Downloads"),
         media.display().to_string(),
-        open_folder,
+        gettext(locale, "Change download folder…").into_owned(),
+        Some(Icon::ChevronRight),
+        |app| app.actions.push(Action::PickDownloadFolder),
+    );
+    files.nav(
+        translated(locale, "Open folder"),
+        "",
+        "",
         Some(Icon::ExternalLink),
         move |app| {
             let _ = std::fs::create_dir_all(&media);
             app.actions.push(Action::OpenFolder(media));
         },
     );
-    files.nav(
-        translated(locale, "Change…"),
-        "",
-        "",
-        Some(Icon::ChevronRight),
-        |app| app.actions.push(Action::PickDownloadFolder),
-    );
     if custom {
-        files.nav(translated(locale, "Use default"), "", "", None, |app| {
-            app.actions.push(Action::SetDownloadFolder(None));
-        });
+        files.nav(
+            translated(locale, "Restore default folder"),
+            "",
+            "",
+            None,
+            |app| {
+                app.actions.push(Action::SetDownloadFolder(None));
+            },
+        );
     }
     files.group(None);
     files.block(
