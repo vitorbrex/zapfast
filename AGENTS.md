@@ -389,7 +389,7 @@ protocol. These notes are for coding agents and new contributors.
   `omarchy_previous_templates`, so untouched installed copies are upgraded. Native packages ship optional hooks and templates, preserving
   existing per-user files. `reload-themes` uses the single-instance channel
   without opening a window.
-- Read DESIGN.md before changing any UI.
+- Read DESIGN.md and its linked files before changing any UI. Its rules are mandatory; if a task breaks one, stop and say which.
 - `src/theme.rs` owns colours, fonts, and icons; `src/ui/widgets.rs` the
   shared controls. New icons go in `assets/icons/` as 24px Lucide-style SVGs
   and in the `fastframe_icons::icons!` table; an icon fastframe-icons already

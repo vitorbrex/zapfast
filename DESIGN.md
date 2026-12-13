@@ -1,6 +1,9 @@
 # ZapFast design rules
 
 Read this file before you change any UI code. It is the rule set for people and AI agents.
+
+**These rules are mandatory.** An AI agent that works on this product must read this file and the two linked files in full before it changes UI, layout, colour, text or behaviour. If the task and a rule disagree, the rule wins: stop and say which rule blocks the task. Do not guess, do not create a new look, and do not deliver work that breaks a rule here.
+
 Detail lives in two linked files. The code is the truth: if a number here and the code differ, the code wins. Then fix this file.
 
 - [Scales and numbers](docs/design/scales.md): spacing, type, radii, avatars, buttons, icons, rows.
