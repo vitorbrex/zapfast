@@ -620,6 +620,9 @@ fn caption_gap(room: f32) -> f32 {
     if room > 0.0 { 8.0 } else { 0.0 }
 }
 
+/// Between the header's list pill and the button beside it.
+const HEADER_PILL_GAP: f32 = 8.0;
+
 /// The space between two of a vibrant header's buttons, beyond their glass.
 const BUTTON_GAP: f32 = 12.0;
 /// What the chat header needs beside the caption buttons ZapFast draws: its
@@ -743,7 +746,19 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 } else {
                     (buttons, call_buttons, divider)
                 };
-                let right_controls = controls_width(buttons, palette.vibrant()) + extra + divider;
+                let mut right_controls =
+                    controls_width(buttons, palette.vibrant()) + extra + divider;
+                // The list pill takes what the avatar, a readable name and
+                // the buttons leave; the name of the list gives way first.
+                let pill_room = ui.available_width()
+                    - right_controls
+                    - (widgets::avatar_size::MD + 14.0)
+                    - 140.0
+                    - HEADER_PILL_GAP;
+                let pill = super::lists_panel::pill_width(ui, app, chat, pill_room);
+                if pill > 0.0 {
+                    right_controls += pill + HEADER_PILL_GAP;
+                }
                 // On a vibrant window the name and the buttons sit on glass
                 // pills, drawn beneath them once they are measured.
                 let name_pill = ui.painter().add(egui::Shape::Noop);
@@ -1303,6 +1318,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                 }
                             }
                         }
+                    }
+                    // The chat's list, left of the video button.
+                    if pill > 0.0 {
+                        ui.add_space(HEADER_PILL_GAP);
+                        super::lists_panel::header_pill(ui, app, &palette, chat, pill);
                     }
                     // A narrow window shows the list or the chat, not both;
                     // this is the way back to the list.

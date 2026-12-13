@@ -5274,7 +5274,6 @@ mod raw_controls {
             "group_description_field",
             "four-line description",
         ),
-        ("labels.rs", "manager", "inline rename of a label row"),
         (
             "media_gallery.rs",
             "search_field",

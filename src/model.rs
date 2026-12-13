@@ -2716,6 +2716,82 @@ pub enum InfoView {
     PollResults,
 }
 
+/// A list (local label) being made or edited in the Lists panel, next to
+/// what it was when the form opened, so Save knows whether anything changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListDraft {
+    /// `None` while the list is being made.
+    pub id: Option<String>,
+    pub name: String,
+    pub color_hex: String,
+    /// The chats in the list, in the order they were added.
+    pub chats: Vec<ChatId>,
+    saved_name: String,
+    saved_color: String,
+    saved_chats: Vec<ChatId>,
+}
+
+impl ListDraft {
+    /// An empty form for a new list of `color_hex`.
+    pub fn new(color_hex: &str) -> Self {
+        Self::of(None, "", color_hex, Vec::new())
+    }
+
+    /// The form of a list that exists, with the chats that wear it.
+    pub fn of(id: Option<String>, name: &str, color_hex: &str, chats: Vec<ChatId>) -> Self {
+        Self {
+            id,
+            name: name.to_owned(),
+            color_hex: color_hex.to_owned(),
+            saved_name: name.to_owned(),
+            saved_color: color_hex.to_owned(),
+            saved_chats: chats.clone(),
+            chats,
+        }
+    }
+
+    /// Whether the form holds anything the list does not.
+    pub fn changed(&self) -> bool {
+        self.name != self.saved_name
+            || !self.color_hex.eq_ignore_ascii_case(&self.saved_color)
+            || self.chats.len() != self.saved_chats.len()
+            || self
+                .chats
+                .iter()
+                .any(|chat| !self.saved_chats.contains(chat))
+    }
+
+    /// Whether Save does anything: a name, and a change to save.
+    pub fn can_save(&self) -> bool {
+        !self.name.trim().is_empty() && (self.id.is_none() || self.changed())
+    }
+
+    /// The chats the list had when the form opened.
+    pub fn saved_chats(&self) -> &[ChatId] {
+        &self.saved_chats
+    }
+
+    /// Adds the chat to the list, or takes it off when it is in.
+    pub fn toggle(&mut self, chat: &str) {
+        if let Some(at) = self.chats.iter().position(|held| held == chat) {
+            self.chats.remove(at);
+        } else {
+            self.chats.push(chat.to_owned());
+        }
+    }
+}
+
+/// The step the Lists panel shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ListsView {
+    /// Every list, with its chat count.
+    Index,
+    /// Making or editing one list.
+    Form(ListDraft),
+    /// Picking the chats of the list in the form.
+    Pick(ListDraft),
+}
+
 /// The info panel beside the conversation. It can show a member of the open
 /// group, so its chat is not always the open one.
 #[derive(Clone, Debug, PartialEq)]
@@ -2748,8 +2824,8 @@ pub enum Dialog {
         blocked: bool,
         from_list: bool,
     },
-    /// Manages the local labels.
-    Labels,
+    /// Confirms deleting a list (a local label), which takes it off its chats.
+    ConfirmDeleteList(String),
     /// Confirms deleting a chat, which cannot be undone.
     ConfirmDeleteChat(ChatId),
     /// Confirms clearing a chat's messages, which cannot be undone.
@@ -3539,17 +3615,24 @@ pub enum Action {
         chat: ChatId,
         labels: Vec<String>,
     },
-    /// Creates a label from the name and colour in the manager dialog.
-    CreateLabel {
-        name: String,
-        color_hex: String,
-    },
     /// Renames and recolours a label.
     UpdateLabel {
         id: String,
         name: String,
         color_hex: String,
     },
+    /// Shows the Lists panel (the local labels) in the chat list's place.
+    OpenLists,
+    /// Leaves the Lists panel.
+    CloseLists,
+    /// One step back in the Lists panel; from its first step, out of it.
+    ListsBack,
+    /// Opens the form of a new list.
+    NewList,
+    /// Opens the form of an existing list.
+    EditList(String),
+    /// Saves the list the form shows: creates it or applies the changes.
+    SaveList,
     /// Deletes a label and takes it off every chat.
     DeleteLabel(String),
     /// Shows or leaves the archived chats.

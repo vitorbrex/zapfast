@@ -175,9 +175,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 | Dialog::MessageInfo { .. } => {
                     420.0_f32.min((ui.ctx().content_rect().width() - 64.0).max(180.0))
                 }
-                Dialog::Labels => 460.0,
                 Dialog::AddGroupMembers(_) => 420.0,
-                Dialog::ConfirmResetInviteLink(_)
+                Dialog::ConfirmDeleteList(_)
+                | Dialog::ConfirmResetInviteLink(_)
                 | Dialog::ConfirmRemoveMember { .. }
                 | Dialog::ConfirmJoinCallLink { .. } => 380.0,
             };
@@ -194,7 +194,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     message,
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
-                Dialog::Labels => super::labels::manager(app, ui, &palette),
+                Dialog::ConfirmDeleteList(id) => confirm_delete_list(app, ui, &id),
                 Dialog::Shortcuts if showcase_plain => shortcuts_showcase(app, ui),
                 Dialog::MediaGallery => {}
                 Dialog::Shortcuts => shortcuts(app, ui),
@@ -1364,6 +1364,7 @@ fn plain_in_showcase(dialog: &Dialog) -> bool {
             | Dialog::ConfirmDeleteSelection { .. }
             | Dialog::ConfirmRemoveStickerPack { .. }
             | Dialog::ConfirmStartOver
+            | Dialog::ConfirmDeleteList(_)
             | Dialog::ConfirmResetInviteLink(_)
             | Dialog::ConfirmRemoveMember { .. }
             | Dialog::ConfirmJoinCallLink { .. }
@@ -2215,6 +2216,32 @@ pub(super) fn confirm_destructive(
 
 /// Asks before revoking a group's invite link: everyone holding the old
 /// one loses the way in.
+/// Asks before a list is deleted. The chats keep everything but the list.
+fn confirm_delete_list(app: &mut App, ui: &mut egui::Ui, id: &str) {
+    let locale = app.locale;
+    let name = app
+        .labels
+        .iter()
+        .find(|label| label.id == id)
+        .map(|label| label.name.clone())
+        .unwrap_or_default();
+    let heading = crate::i18n::gettext(locale, "Delete this list?");
+    let body = crate::i18n::gettext(
+        locale,
+        "The list \"{name}\" goes away. Its chats stay where they are.",
+    )
+    .replace("{name}", &name);
+    let button = crate::i18n::gettext(locale, "Delete list");
+    confirm_destructive(
+        app,
+        ui,
+        &heading,
+        &[&body],
+        &button,
+        [Action::DeleteLabel(id.to_owned())],
+    );
+}
+
 fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;

@@ -2914,12 +2914,22 @@ impl Worker {
 
     /// Creates a label. The app refuses a full set or a taken name first,
     /// in the user's language; the archive checks again and says nothing.
-    fn create_label(&mut self, name: String, color_hex: String) {
+    fn create_label(&mut self, name: String, color_hex: String, chats: Vec<ChatId>) {
         match self
             .archive
             .create_label(&name, &color_hex, crate::util::now())
         {
-            Ok(Some(_)) => self.emit_labels(),
+            Ok(Some(label)) => {
+                self.emit_labels();
+                for chat in chats {
+                    let mut worn = self.archive.chat_labels(&chat).unwrap_or_default();
+                    worn.push(label.id.clone());
+                    if let Err(error) = self.archive.set_chat_labels(&chat, &worn) {
+                        log::warn!("could not assign the new label: {error}");
+                    }
+                    self.emit_chat(&chat);
+                }
+            }
             Ok(None) => log::info!("label not created: full, empty, or taken"),
             Err(error) => log::warn!("could not create label: {error}"),
         }
@@ -9929,7 +9939,11 @@ impl Worker {
                     .map_err(|error| error.to_string())
                 });
             }
-            Command::CreateLabel { name, color_hex } => self.create_label(name, color_hex),
+            Command::CreateLabel {
+                name,
+                color_hex,
+                chats,
+            } => self.create_label(name, color_hex, chats),
             Command::UpdateLabel {
                 id,
                 name,

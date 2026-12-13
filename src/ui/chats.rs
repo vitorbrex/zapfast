@@ -33,7 +33,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         if app.page == Page::Updates {
             ui.spacing_mut().item_spacing.y = 0.0;
         }
-        if super::new_chat_panel::active(app) {
+        if super::lists_panel::active(app) {
+            super::lists_panel::show(app, ui);
+        } else if super::new_chat_panel::active(app) {
             super::new_chat_panel::show(app, ui);
         } else {
             header(app, ui);
@@ -69,6 +71,10 @@ pub fn full_show(app: &mut App, ui: &mut egui::Ui) {
     egui::CentralPanel::default()
         .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
         .show(ui, |ui| {
+            if super::lists_panel::active(app) {
+                super::lists_panel::show(app, ui);
+                return;
+            }
             if super::new_chat_panel::active(app) {
                 super::new_chat_panel::show(app, ui);
                 return;
@@ -614,6 +620,7 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
     let locale = app.locale;
     let new_group = crate::i18n::gettext(locale, "New group");
     let starred = crate::i18n::gettext(locale, "Starred messages");
+    let lists = crate::i18n::gettext(locale, "Lists");
     let settings = crate::i18n::gettext(locale, "Settings");
     let log_out = crate::i18n::gettext(locale, "Log out");
     let mut chosen = None;
@@ -627,6 +634,7 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
             let rows = [
                 (Icon::Users, new_group.as_ref(), Action::StartNewGroup),
                 (Icon::Star, starred.as_ref(), Action::ToggleStarred),
+                (Icon::Tag, lists.as_ref(), Action::OpenLists),
                 (Icon::PanelLeft, hide, Action::ToggleSidebar),
                 (
                     Icon::Settings,

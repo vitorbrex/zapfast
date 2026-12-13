@@ -14,8 +14,8 @@ use crate::i18n::Locale;
 use crate::image_preview::PreviewState;
 use crate::model::{
     AccountId, Action, Chat, ChatFilter, ChatId, ChatMedia, Contact, Content, Delivery, Dialog,
-    Gif, GifError, InfoPanel, InfoView, Label, Media, MediaState, Message, Page, PickerTab, Scroll,
-    SidebarDisplayMode, StickerPack, StickerShelf, Toast, ToastKind,
+    Gif, GifError, InfoPanel, InfoView, Label, ListDraft, ListsView, Media, MediaState, Message,
+    Page, PickerTab, Scroll, SidebarDisplayMode, StickerPack, StickerShelf, Toast, ToastKind,
 };
 use crate::nav::{History, Location};
 use crate::paths::AppDirs;
@@ -845,12 +845,19 @@ pub struct App {
     /// Demo/test: keep this starred row's context menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_list_menu: Option<(ChatId, String)>,
-    /// Name typed in the label manager.
-    pub label_name: String,
-    /// Colour the manager will use for the next label.
-    pub label_color: String,
-    /// Label being renamed, with the name being typed.
-    pub label_editing: Option<(String, String)>,
+    /// The Lists panel's step, while the panel replaces the chat list.
+    pub lists: Option<ListsView>,
+    /// What is typed in the chat picker of the Lists panel.
+    pub lists_search: String,
+    /// Demo/test: the list whose row menu the panel keeps open.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_lists_menu: Option<String>,
+    /// Demo/test: keep the colour popup of the list form open.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_lists_colours: bool,
+    /// Demo/test: keep the chat header's list menu open.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_list_pill: bool,
     /// Label the chat list shows; `None` shows every chat.
     pub label_filter: Option<String>,
     /// Chats opened from the Unread list, kept there until the filter changes.
@@ -1849,9 +1856,14 @@ impl App {
             sidebar_visible: true,
             #[cfg(any(test, feature = "demo"))]
             open_list_menu: None,
-            label_name: String::new(),
-            label_color: crate::archive::DEFAULT_COLOR.to_owned(),
-            label_editing: None,
+            lists: None,
+            lists_search: String::new(),
+            #[cfg(any(test, feature = "demo"))]
+            open_lists_menu: None,
+            #[cfg(any(test, feature = "demo"))]
+            open_lists_colours: false,
+            #[cfg(any(test, feature = "demo"))]
+            open_list_pill: false,
             label_filter: None,
             unread_kept: HashSet::new(),
             show_all_unread: false,
@@ -3298,12 +3310,15 @@ impl App {
             // A deleted label is not shown at the next start either.
             self.remember_list_filter();
         }
-        if self
-            .label_editing
-            .as_ref()
-            .is_some_and(|(id, _)| !known.contains(id))
-        {
-            self.label_editing = None;
+        // A form of a list that is gone has nothing left to save.
+        let gone = match &self.lists {
+            Some(ListsView::Form(draft) | ListsView::Pick(draft)) => {
+                draft.id.as_ref().is_some_and(|id| !known.contains(id))
+            }
+            _ => false,
+        };
+        if gone {
+            self.lists = Some(ListsView::Index);
         }
     }
 
@@ -3347,9 +3362,87 @@ impl App {
         }
     }
 
+    /// Saves the list the Lists panel's form shows: makes it with its chats,
+    /// or applies the name, the colour and the chats that changed. A name
+    /// that is taken, or a full set of lists, stays in the form with a toast.
+    fn save_list(&mut self) {
+        let Some(ListsView::Form(draft)) = self.lists.clone() else {
+            return;
+        };
+        let name: String = draft
+            .name
+            .trim()
+            .chars()
+            .take(crate::archive::NAME_LIMIT)
+            .collect();
+        if name.is_empty() || !draft.can_save() {
+            return;
+        }
+        if draft.id.is_none() && self.labels.len() >= crate::archive::LABEL_LIMIT {
+            self.toast_error(
+                crate::i18n::gettext(
+                    self.locale,
+                    "You have {limit} lists, the most ZapFast keeps.",
+                )
+                .replace("{limit}", &crate::archive::LABEL_LIMIT.to_string()),
+            );
+            return;
+        }
+        if let Some(refusal) = self.label_name_refusal(&name, draft.id.as_deref()) {
+            self.toast_error(refusal);
+            return;
+        }
+        match draft.id.clone() {
+            None => self.backend.send(Command::CreateLabel {
+                name,
+                color_hex: draft.color_hex.clone(),
+                chats: draft.chats.clone(),
+            }),
+            Some(id) => {
+                let before = self.labels.iter().find(|label| label.id == id);
+                if before.is_none_or(|label| {
+                    label.name != name || !label.color_hex.eq_ignore_ascii_case(&draft.color_hex)
+                }) {
+                    self.backend.send(Command::UpdateLabel {
+                        id: id.clone(),
+                        name,
+                        color_hex: draft.color_hex.clone(),
+                    });
+                }
+                let added = draft
+                    .chats
+                    .iter()
+                    .filter(|chat| !draft.saved_chats().contains(chat))
+                    .map(|chat| (chat, true));
+                let removed = draft
+                    .saved_chats()
+                    .iter()
+                    .filter(|chat| !draft.chats.contains(chat))
+                    .map(|chat| (chat, false));
+                for (chat, wear) in added.chain(removed) {
+                    let mut labels = self
+                        .chats
+                        .iter()
+                        .find(|known| &known.id == chat)
+                        .map(|known| known.labels.clone())
+                        .unwrap_or_default();
+                    labels.retain(|worn| worn != &id);
+                    if wear {
+                        labels.push(id.clone());
+                    }
+                    self.backend.send(Command::SetChatLabels {
+                        chat: chat.clone(),
+                        labels,
+                    });
+                }
+            }
+        }
+        self.lists = Some(ListsView::Index);
+    }
+
     /// Why a label name cannot be used, if it cannot. `except` is the label
     /// being renamed, which may keep its own name.
-    fn label_name_refusal(&self, name: &str, except: Option<&str>) -> Option<String> {
+    pub fn label_name_refusal(&self, name: &str, except: Option<&str>) -> Option<String> {
         let taken = self.labels.iter().any(|label| {
             Some(label.id.as_str()) != except && label.name.to_lowercase() == name.to_lowercase()
         });
@@ -8170,7 +8263,7 @@ impl App {
     }
 
     /// Applies one model action after drawing the views, respecting the app lock and account state.
-    fn apply(&mut self, action: Action, ctx: &egui::Context) {
+    pub(crate) fn apply(&mut self, action: Action, ctx: &egui::Context) {
         self.all_unread_stale = true;
         if self.app_lock.is_locked() && !allowed_while_locked(&action) {
             // A clicked notification opens its message once unlocked, and a
@@ -10460,29 +10553,45 @@ impl App {
             Action::SetChatLabels { chat, labels } => {
                 self.backend.send(Command::SetChatLabels { chat, labels });
             }
-            Action::CreateLabel { name, color_hex } => {
-                let name = name.trim().to_owned();
-                if name.is_empty() {
-                    return;
-                }
-                if self.labels.len() >= crate::archive::LABEL_LIMIT {
-                    self.toast_error(
-                        crate::i18n::gettext(
-                            self.locale,
-                            "You have {limit} labels, the most ZapFast keeps.",
-                        )
-                        .replace("{limit}", &crate::archive::LABEL_LIMIT.to_string()),
-                    );
-                    return;
-                }
-                if let Some(refusal) = self.label_name_refusal(&name, None) {
-                    self.toast_error(refusal);
-                    return;
-                }
-                self.backend.send(Command::CreateLabel { name, color_hex });
-                self.label_name.clear();
-                self.label_color = crate::archive::DEFAULT_COLOR.to_owned();
+            Action::OpenLists => {
+                self.page = Page::Chats;
+                self.lists = Some(ListsView::Index);
+                self.lists_search.clear();
             }
+            Action::CloseLists => {
+                self.lists = None;
+                self.lists_search.clear();
+            }
+            Action::ListsBack => {
+                self.lists = match self.lists.take() {
+                    Some(ListsView::Pick(draft)) => {
+                        self.lists_search.clear();
+                        Some(ListsView::Form(draft))
+                    }
+                    Some(ListsView::Form(_)) => Some(ListsView::Index),
+                    _ => None,
+                };
+            }
+            Action::NewList => {
+                self.page = Page::Chats;
+                self.lists = Some(ListsView::Form(ListDraft::new(
+                    crate::archive::DEFAULT_COLOR,
+                )));
+            }
+            Action::EditList(id) => {
+                if let Some(label) = self.labels.iter().find(|label| label.id == id) {
+                    let chats = self
+                        .chats
+                        .iter()
+                        .filter(|chat| self.chat_wears(chat, &id))
+                        .map(|chat| chat.id.clone())
+                        .collect();
+                    let draft = ListDraft::of(Some(id), &label.name, &label.color_hex, chats);
+                    self.page = Page::Chats;
+                    self.lists = Some(ListsView::Form(draft));
+                }
+            }
+            Action::SaveList => self.save_list(),
             Action::UpdateLabel {
                 id,
                 name,
@@ -10504,7 +10613,6 @@ impl App {
             }
             Action::DeleteLabel(id) => {
                 self.backend.send(Command::DeleteLabel(id));
-                self.label_editing = None;
             }
             // Reading a chat must not pull its row out from under the pointer.
             // Only the filtered list sends this: search results and
@@ -21175,15 +21283,14 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = app();
         app.labels = vec![label("label-1", "Work")];
-        app.label_name = "work".into();
-        app.apply(
-            Action::CreateLabel {
-                name: " work ".into(),
-                color_hex: "#3b82f6".into(),
-            },
-            &ctx,
+        let mut draft = ListDraft::new("#3b82f6");
+        draft.name = " work ".into();
+        app.lists = Some(ListsView::Form(draft));
+        app.apply(Action::SaveList, &ctx);
+        assert!(
+            matches!(&app.lists, Some(ListsView::Form(draft)) if draft.name == " work "),
+            "the typed name stays to be fixed"
         );
-        assert_eq!(app.label_name, "work", "the typed name stays to be fixed");
         assert!(
             app.toasts
                 .iter()
@@ -21261,7 +21368,12 @@ mod tests {
         let ctx = egui::Context::default();
         app.labels = vec![label("label-1", "Work"), label("label-2", "Home")];
         app.label_filter = Some("label-2".into());
-        app.label_editing = Some(("label-2".into(), "Hous".into()));
+        app.lists = Some(ListsView::Form(ListDraft::of(
+            Some("label-2".into()),
+            "Hous",
+            "#3b82f6",
+            Vec::new(),
+        )));
         events
             .send(Event::Labels(vec![label("label-1", "Work")]))
             .unwrap();
@@ -21270,9 +21382,10 @@ mod tests {
             app.label_filter.is_none(),
             "the list falls back to showing every chat"
         );
-        assert!(
-            app.label_editing.is_none(),
-            "the editor let go of the label"
+        assert_eq!(
+            app.lists,
+            Some(ListsView::Index),
+            "the form let go of the label"
         );
     }
 
