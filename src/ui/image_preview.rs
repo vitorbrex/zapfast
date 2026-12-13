@@ -1674,13 +1674,8 @@ fn video_overlay(
     let panel_open = ctx
         .data(|data| data.get_temp::<bool>(panel_key))
         .unwrap_or(false);
-    let focused = ctx.memory(|memory| {
-        memory.focused().is_some_and(|id| {
-            ["play", "speed", "volume", "mute", "seek", "back", "level"]
-                .iter()
-                .any(|name| key.with(name) == id)
-        })
-    });
+    // A control reached by the keyboard keeps the bar on screen.
+    let focused = ctx.memory(|memory| memory.focused().is_some());
     let recent = now - last < OVERLAY_HIDE_AFTER;
     let shown = !playing || focused || panel_open || recent;
     if playing && shown && !focused && !panel_open {
