@@ -1612,20 +1612,41 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
                 {
                     return;
                 }
-                let (icon, label, action) = match favorite {
-                    Some(saved) => (
-                        Icon::StarOff,
-                        "Remove from favorites",
-                        Action::ForgetSticker(saved),
-                    ),
+                // Adding is the brand's outlined pill with an empty star;
+                // removing is the same pill in the danger colour with a
+                // filled star, so the two never read alike.
+                let (label, action, remove) = match favorite {
+                    Some(saved) => ("Remove from favorites", Action::ForgetSticker(saved), true),
                     None => (
-                        Icon::Star,
                         "Add to favorites",
                         Action::SaveSticker(preview.path().to_owned()),
+                        false,
                     ),
                 };
                 let label = crate::i18n::gettext(app.locale, label);
-                let button = theme::soft_button(ui, &palette, Some(icon), &label, false);
+                let button = ui
+                    .scope(|ui| {
+                        ui.set_max_width(side.min(280.0));
+                        if remove {
+                            crate::ui::widgets::secondary_pill_tinted(
+                                ui,
+                                &palette,
+                                Some(Icon::StarFill),
+                                &label,
+                                palette.danger,
+                                Some(palette.warning),
+                                true,
+                            )
+                        } else {
+                            crate::ui::widgets::secondary_pill(
+                                ui,
+                                &palette,
+                                Some(Icon::Star),
+                                &label,
+                            )
+                        }
+                    })
+                    .inner;
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(sticker_favorite_id(), button.rect));
                 if button.clicked() {
