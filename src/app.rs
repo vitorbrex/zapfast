@@ -1481,10 +1481,13 @@ const TRAY_COLOUR_EVERY: Duration = Duration::from_secs(3);
 
 /// The tray icon's colour on a panel that is dark or light. An unknown panel
 /// keeps the app's own full-colour icon, which reads on either; so does the
-/// macOS menu bar, where it is the template the bar recolours.
-fn tray_colour(panel_dark: Option<bool>) -> fastframe_tray::IconColour {
+/// macOS menu bar, where it is the template the bar recolours. Windows keeps
+/// the full-colour icon on every taskbar: its green mark on the dark tile
+/// stands out where a grey shape got lost among the other icons.
+fn tray_colour(panel_dark: Option<bool>, full_colour: bool) -> fastframe_tray::IconColour {
     use fastframe_tray::IconColour;
     match panel_dark {
+        _ if full_colour => IconColour::Original,
         Some(true) => IconColour::White,
         Some(false) => IconColour::Black,
         None => IconColour::Original,
@@ -2633,9 +2636,9 @@ impl App {
         }
     }
 
-    /// Keeps the tray icon monochrome against the panel, as the macOS menu
-    /// bar does by itself (#518). Windows has no signal without a window, so
-    /// this asks every few seconds.
+    /// Keeps the tray icon monochrome against a Linux panel, as the macOS
+    /// menu bar does by itself (#518); Windows keeps the full-colour icon.
+    /// A panel has no signal without a window, so this asks every few seconds.
     fn sync_tray_colour(&mut self, now: Instant) {
         if self
             .tray_colour_checked
@@ -2644,7 +2647,14 @@ impl App {
             return;
         }
         self.tray_colour_checked = Some(now);
-        let colour = tray_colour(self.panel_is_dark());
+        // Windows draws the full-colour icon, so its taskbar need not be read.
+        let full_colour = cfg!(windows);
+        let panel = if full_colour {
+            None
+        } else {
+            self.panel_is_dark()
+        };
+        let colour = tray_colour(panel, full_colour);
         if let Some(tray) = &mut self.tray {
             tray.set_icon_colour(colour);
         }
@@ -17801,9 +17811,13 @@ mod tests {
     #[test]
     fn the_tray_icon_is_monochrome_against_a_known_panel() {
         use fastframe_tray::IconColour;
-        assert_eq!(super::tray_colour(Some(true)), IconColour::White);
-        assert_eq!(super::tray_colour(Some(false)), IconColour::Black);
-        assert_eq!(super::tray_colour(None), IconColour::Original);
+        assert_eq!(super::tray_colour(Some(true), false), IconColour::White);
+        assert_eq!(super::tray_colour(Some(false), false), IconColour::Black);
+        assert_eq!(super::tray_colour(None, false), IconColour::Original);
+        // Windows keeps the green mark on any taskbar, dark or light.
+        for panel in [Some(true), Some(false), None] {
+            assert_eq!(super::tray_colour(panel, true), IconColour::Original);
+        }
     }
 
     #[test]
