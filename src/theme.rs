@@ -67,6 +67,20 @@ pub struct Palette {
     /// WhatsApp's: only the built-in Messages palettes choose another.
     #[serde(skip)]
     pub bubbles: BubbleStyle,
+    /// The design-system layout the palette belongs to, fixed by its base
+    /// colours: the chat theme's bubble colour and background never move it.
+    #[serde(skip)]
+    pub showcase: Showcase,
+}
+
+/// The design-system layout a palette belongs to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Showcase {
+    /// Neither: a custom theme or Messages.
+    #[default]
+    No,
+    Dark,
+    Light,
 }
 
 /// The shape of message bubbles.
@@ -123,6 +137,7 @@ impl Palette {
             link: Color32::from_rgb(0x21, 0xc0, 0x63),
             read: Color32::from_rgb(0x53, 0xbd, 0xeb),
             bubbles: BubbleStyle::WhatsApp,
+            showcase: Showcase::Dark,
         }
     }
 
@@ -158,6 +173,7 @@ impl Palette {
             link: Color32::from_rgb(0x64, 0xd2, 0xff),
             read: Color32::from_rgb(0x64, 0xd2, 0xff),
             bubbles: BubbleStyle::Messages,
+            showcase: Showcase::No,
         }
     }
 
@@ -191,6 +207,7 @@ impl Palette {
             link: Color32::from_rgb(0x00, 0x66, 0xcc),
             read: Color32::from_rgb(0x00, 0x66, 0xcc),
             bubbles: BubbleStyle::Messages,
+            showcase: Showcase::No,
         }
     }
 
@@ -228,6 +245,7 @@ impl Palette {
             link: Color32::from_rgb(0x1b, 0x87, 0x55),
             read: Color32::from_rgb(0x00, 0x7b, 0xfc),
             bubbles: BubbleStyle::WhatsApp,
+            showcase: Showcase::Light,
         }
     }
 
@@ -270,7 +288,7 @@ impl Palette {
     pub fn brand(&self) -> Color32 {
         if self.showcase_dark() {
             Color32::from_rgb(0x21, 0xc0, 0x63)
-        } else if *self == Self::light() {
+        } else if self.showcase == Showcase::Light {
             Color32::from_rgb(0x1d, 0xaa, 0x61)
         } else {
             self.accent
@@ -280,14 +298,27 @@ impl Palette {
     /// Whether this is one of the showcase themes measured from the
     /// reference (the `vitrine` branch replaces Light and Dark).
     pub fn showcase(&self) -> bool {
-        self.showcase_dark() || self.same_family(&Self::light())
+        self.showcase != Showcase::No
     }
 
     /// Whether this is the dark showcase or a palette derived from it, such
     /// as [`Palette::on_bubble`]'s: a bubble's contents keep the showcase's
     /// rules (no raised edge, no shadow) though their greys moved.
     pub fn showcase_dark(&self) -> bool {
-        self.same_family(&Self::dark())
+        self.showcase == Showcase::Dark
+    }
+
+    /// The palette with its showcase family read from its colours. Call it
+    /// on a palette as the theme resolves it, before a chat theme changes the
+    /// sent bubble or wallpaper: a custom theme equal to Dark or Light is
+    /// that showcase.
+    pub fn classified(mut self) -> Self {
+        if self.same_family(&Self::dark()) {
+            self.showcase = Showcase::Dark;
+        } else if self.same_family(&Self::light()) {
+            self.showcase = Showcase::Light;
+        }
+        self
     }
 
     /// Same theme, give or take the greys [`Palette::on_bubble`] adjusts.
@@ -395,7 +426,7 @@ impl Palette {
     /// opaque.
     pub fn rail(&self) -> Color32 {
         // The showcase's rail is the navigation bar's own tone.
-        if *self == Self::dark() || *self == Self::light() {
+        if self.showcase != Showcase::No {
             return if self.dark {
                 self.window
             } else {
@@ -1925,6 +1956,39 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The design-system layout never depends on the chat theme: whichever
+    /// theme of the list, and every bubble colour, recolours the sent bubble
+    /// only, so the showcase stays what the base palette made it.
+    #[test]
+    fn a_chat_theme_keeps_the_design_system_layout() {
+        let bases = [
+            (Palette::dark(), Showcase::Dark),
+            (Palette::light(), Showcase::Light),
+        ];
+        let mut colours: Vec<[u8; 3]> = crate::wallpaper::THEMES.iter().map(|t| t.bubble).collect();
+        colours.extend(crate::wallpaper::BUBBLES);
+        for (base, family) in bases {
+            // A palette read back from settings carries no family.
+            let base = Palette {
+                showcase: Showcase::No,
+                ..base
+            }
+            .classified();
+            assert_eq!(base.showcase, family);
+            for colour in &colours {
+                let mut palette = base;
+                palette.bubble_out = crate::wallpaper::sent_fill(*colour, palette.dark);
+                assert!(palette.showcase(), "{colour:?} lost the layout");
+                assert_eq!(palette.showcase_dark(), family == Showcase::Dark);
+                // The bubble's own contents keep it too.
+                assert_eq!(palette.on_bubble(true).showcase, family);
+                assert_eq!(palette.rail(), base.rail());
+            }
+        }
+        // Messages and custom themes stay outside it.
+        assert!(!Palette::messages().classified().showcase());
+    }
 
     /// A sized icon button is as wide and tall as its step on the scale,
     /// whatever its glyph, and a sized round one as its diameter.
