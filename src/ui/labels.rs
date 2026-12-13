@@ -16,9 +16,9 @@ use crate::theme::{self, Icon, Palette};
 use super::focus::{Stop, TabStop};
 use super::widgets;
 
-/// Colours offered when a list is made or edited, in rows of five. Each one
-/// keeps at least 3:1 against the panel and surface colours of both themes, so
-/// the dot stays visible (tested).
+/// Colours offered when a list is made or edited, in rows of five. `color_of`
+/// draws each one with at least 3:1 against the panel and surface colours of
+/// both themes, so the dot stays visible (tested).
 pub const PRESET_COLORS: [&str; 20] = [
     "#ff2e74", "#e83615", "#c25ae0", "#ff4901", "#bc7c55", "#9b8d01", "#bf7f00", "#a88652",
     "#619b14", "#849329", "#9d71ff", "#2f9a8f", "#0095d3", "#3b82f6", "#7b7b7b", "#e5508f",
@@ -35,7 +35,12 @@ pub fn chip_row_id() -> egui::Id {
     egui::Id::unique("label-chip-row")
 }
 
-/// Reads a `#rrggbb` colour, falling back to the theme accent.
+/// Contrast a label colour keeps against the light surfaces it is drawn on.
+const LIGHT_DOT_CONTRAST: f32 = 3.1;
+
+/// Reads a `#rrggbb` colour, falling back to the theme accent. On a light
+/// theme a colour too pale for its surface is darkened just enough to keep
+/// 3:1, so the dot never fades; the stored hex is left as it was.
 pub fn color_of(palette: &Palette, hex: &str) -> Color32 {
     let digits = hex.trim_start_matches('#');
     if digits.len() != 6 {
@@ -43,7 +48,23 @@ pub fn color_of(palette: &Palette, hex: &str) -> Color32 {
     }
     let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
     match (channel(0), channel(2), channel(4)) {
-        (Some(red), Some(green), Some(blue)) => Color32::from_rgb(red, green, blue),
+        (Some(red), Some(green), Some(blue)) => {
+            let colour = Color32::from_rgb(red, green, blue);
+            if palette.dark {
+                return colour;
+            }
+            let surfaces = [palette.panel, palette.surface, palette.surface_hover];
+            let visible = |c: Color32| {
+                surfaces
+                    .iter()
+                    .all(|&surface| theme::contrast(c, surface) >= LIGHT_DOT_CONTRAST)
+            };
+            (1..=40)
+                .map(|step| colour.lerp_to_gamma(Color32::BLACK, step as f32 / 100.0))
+                .find(|&c| visible(c))
+                .filter(|_| !visible(colour))
+                .unwrap_or(colour)
+        }
         _ => palette.accent,
     }
 }
