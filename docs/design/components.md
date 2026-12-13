@@ -24,11 +24,12 @@ Use `form_field(ui, palette, Field { label, icon, help, error, trailing_width },
 | Value | 16 (`FIELD_VALUE`), row 24 (`FIELD_VALUE_ROW`) |
 | Label gap, line gap | 8 (`FIELD_LABEL_GAP`, `FIELD_LINE_GAP`) |
 | Help or error note | 14 (`FIELD_NOTE`), 6 below the line |
-| Line, idle | 1 px, `field_line` colour |
-| Line, focus | 2 px (1 to 2 over 0.15 s), colour `palette.accent` |
+| Line, idle | 1 px, `palette.input_line()` (≥3:1 on every surface) |
+| Line, hover | 1 px, `palette.input_line_hover()` (one step stronger) |
+| Line, focus | 2 px (1 to 2 over 0.15 s), `palette.input_focus()` (green) |
 | Line, error | 2 px, `palette.danger` |
 
-The code uses `palette.accent` for the focus line. This is neutral (light on dark, dark on light), not green. Do not change the focus colour in a view.
+The focus line is green (`input_focus()`: brand green on dark, #008069 on light). `field_line` is only for outline pills and card borders, never an input line. Do not change these colours in a view.
 Error appears below the field after the user leaves the field or submits. It clears on edit.
 
 ## Settings

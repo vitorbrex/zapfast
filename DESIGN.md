@@ -49,7 +49,7 @@ The spacing guard test `ui::widgets::spacing_scale` fails on an off-scale gap. O
 - Body text on its background: contrast at least 4.5:1. Icons and non-text marks: at least 3:1.
 - Test with `theme::contrast`. Fix a weak colour with `theme::readable_on(background, color, toward, target)`.
 - Bubble text on bubble colour follows the same 4.5:1 rule, for every bubble colour and wallpaper.
-- Primary button: fill `palette.brand()`, label `palette.on_accent` (use `text_pill(primary)` or `ds_primary_button`). This is what the code does today; do not hard-code another green in a view.
+- Primary button: fill `palette.button_primary()` (#008069 in both showcase themes; hover and press `button_primary_step(1|2)`), label `palette.on_button_primary(fill)` (white, 4.89:1). Use `text_pill(primary)`, `ds_primary_button`, `confirm_button` or `next_disc`. Badges, icons, rings and links keep `palette.brand()`. Do not hard-code another green in a view.
 - Danger button: fill `palette.danger_fill`, white label (`danger_pill`, or `FooterAction::Danger` in `dialog_footer`). Use it only for a destructive action: delete, leave, block, unlink, turn off, decline.
 - `palette.danger` is for danger text and icons only. Never use it as a fill under white text.
 - Do not use colour alone to show a state. Add an icon or text.

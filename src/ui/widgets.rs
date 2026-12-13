@@ -4159,7 +4159,8 @@ pub struct Field<'a> {
     pub trailing_width: f32,
 }
 
-/// The idle underline of a form field (the reference's input border).
+/// The hairline border of outlined pills and theme cards. A form
+/// field's underline is [`Palette::input_line`].
 fn field_line(palette: &Palette) -> Color32 {
     if palette.dark {
         Color32::from_rgb(0x3E, 0x40, 0x42)
@@ -4232,6 +4233,9 @@ pub fn form_field(
     let lit = ui
         .ctx()
         .animate_bool_with_time(response.id.with("field-lit"), focused, 0.15);
+    let hot =
+        ui.ctx()
+            .animate_bool_with_time(response.id.with("field-hot"), response.hovered(), 0.1);
     let painter = ui.painter();
     if let Some(icon) = field.icon {
         let center = pos2(rect.left() + FIELD_ICON / 2.0, value_rect.center().y);
@@ -4262,7 +4266,10 @@ pub fn form_field(
         (palette.danger, 2.0)
     } else {
         (
-            field_line(palette).lerp_to_gamma(palette.accent, lit),
+            palette
+                .input_line()
+                .lerp_to_gamma(palette.input_line_hover(), hot)
+                .lerp_to_gamma(palette.input_focus(), lit),
             egui::lerp(1.0..=2.0, lit),
         )
     };
@@ -4470,8 +4477,9 @@ const LINE_FIELD_GAP: f32 = 4.0;
 const LINE_FIELD_STROKE: f32 = 2.0;
 
 /// WDS text field with no box and no floating label (`enquete-wds.md` §2):
-/// the text, its placeholder (`edit`'s hint) and a 2 px line under it, in
-/// the text colour with focus and `lines-outline-default` without.
+/// the text, its placeholder (`edit`'s hint) and the same underline as
+/// [`form_field`]: 1 px [`Palette::input_line`], a step stronger under the
+/// pointer, 2 px [`Palette::input_focus`] with focus.
 /// `trailing_width` keeps room right of the text for `trailing`.
 pub fn line_field(
     ui: &mut Ui,
@@ -4498,16 +4506,17 @@ pub fn line_field(
     let lit =
         ui.ctx()
             .animate_bool_with_time(response.id.with("line-lit"), response.has_focus(), 0.15);
-    let idle = if palette.dark {
-        Color32::from_rgb(0x75, 0x77, 0x78)
-    } else {
-        Color32::from_rgb(0x8C, 0x8C, 0x8C)
-    };
-    let line_y = rect.bottom() - LINE_FIELD_STROKE;
+    let hot =
+        ui.ctx()
+            .animate_bool_with_time(response.id.with("line-hot"), response.hovered(), 0.1);
+    let thickness = egui::lerp(1.0..=LINE_FIELD_STROKE, lit);
     ui.painter().rect_filled(
-        Rect::from_min_max(pos2(rect.left(), line_y), rect.max),
+        Rect::from_min_max(pos2(rect.left(), rect.bottom() - thickness), rect.max),
         0.0,
-        idle.lerp_to_gamma(palette.text, lit),
+        palette
+            .input_line()
+            .lerp_to_gamma(palette.input_line_hover(), hot)
+            .lerp_to_gamma(palette.input_focus(), lit),
     );
     if let Some(trailing) = trailing {
         let slot = Rect::from_min_max(
