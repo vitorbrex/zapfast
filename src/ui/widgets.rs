@@ -1081,7 +1081,7 @@ pub fn menu_item_danger_response(
     enabled: bool,
 ) -> egui::Response {
     menu_item_row(
-        ui, palette, icon, None, None, label, label, enabled, enabled, true,
+        ui, palette, icon, None, None, label, label, enabled, enabled, true, false,
     )
 }
 
@@ -1135,7 +1135,7 @@ pub fn menu_item_focusable(
     focusable: bool,
 ) -> egui::Response {
     menu_item_row(
-        ui, palette, icon, None, None, label, accessible, enabled, focusable, false,
+        ui, palette, icon, None, None, label, accessible, enabled, focusable, false, false,
     )
 }
 
@@ -1155,8 +1155,68 @@ pub fn menu_check_item(ui: &mut Ui, palette: &Palette, label: &str, checked: boo
         true,
         true,
         false,
+        true,
     )
     .clicked()
+}
+
+/// What a [`dropdown_menu`] row picked: one of its options, or one of the
+/// actions after them (as "Choose a file…").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropdownPick {
+    Option(usize),
+    Action(usize),
+}
+
+/// The design system's dropdown list, the one every dropdown of the app
+/// opens: its `options` (label, whether chosen) as check rows, whose labels
+/// all start at the same x, the check column kept on every row; then, after
+/// a divider, its `actions`, rows that do something rather than pick a
+/// value, their labels on the options' x. A hovered row shows a 1 px edge
+/// of at least 3:1 against the menu. Returns what was picked this frame.
+pub fn dropdown_menu(
+    ui: &mut Ui,
+    palette: &Palette,
+    options: &[(String, bool)],
+    actions: &[String],
+) -> Option<DropdownPick> {
+    let mut picked = None;
+    for (index, (option, chosen)) in options.iter().enumerate() {
+        if menu_check_item(ui, palette, option, *chosen) {
+            picked = Some(DropdownPick::Option(index));
+        }
+    }
+    if !actions.is_empty() {
+        if !options.is_empty() {
+            menu_separator(ui, palette);
+        }
+        for (index, action) in actions.iter().enumerate() {
+            let clicked = menu_item_row(
+                ui, palette, None, None, None, action, action, true, true, false, true,
+            )
+            .clicked();
+            if clicked {
+                picked = Some(DropdownPick::Action(index));
+            }
+        }
+    }
+    picked
+}
+
+/// The edge a hovered [`dropdown_menu`] row draws: the menu's own outline
+/// colour, at least 3:1 against the menu's fill, so the row under the pointer
+/// shows on every theme without darkening its fill under the label.
+fn dropdown_hover_edge(palette: &Palette) -> Color32 {
+    // The popup's own edge, stepped further toward the text until it
+    // reaches 3:1 against the menu's fill in this palette.
+    let menu = palette.popover();
+    let mut edge = palette.popover_edge();
+    let mut step = 0.0;
+    while crate::theme::contrast(edge, menu) < 3.0 && step < 1.0 {
+        step += 0.05;
+        edge = crate::theme::blend(palette.popover_edge(), palette.text, step);
+    }
+    edge
 }
 
 /// A menu row whose icon keeps its own color, as the attach menu's.
@@ -1178,6 +1238,7 @@ pub fn menu_item_tinted(
         true,
         true,
         false,
+        false,
     )
     .clicked()
 }
@@ -1194,6 +1255,9 @@ fn menu_item_row(
     enabled: bool,
     focusable: bool,
     danger: bool,
+    // A row of a dropdown list: the check column kept even on a row with no
+    // check (an action), and an edge on hover.
+    dropdown: bool,
 ) -> egui::Response {
     let danger = danger && enabled;
     let width = ui.available_width();
@@ -1239,6 +1303,14 @@ fn menu_item_row(
                     palette.menu_hover()
                 },
             );
+            if dropdown {
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::same(MENU_ROW_RADIUS),
+                    egui::Stroke::new(1.0, dropdown_hover_edge(palette)),
+                    egui::StrokeKind::Inside,
+                );
+            }
         }
         let color = if !enabled {
             palette.dim
@@ -1277,7 +1349,7 @@ fn menu_item_row(
             )
             .paint_at(ui, icon_rect);
         }
-        if icon.is_some() || check.is_some() {
+        if icon.is_some() || check.is_some() || dropdown {
             x += gap;
         }
         let mut job = egui::text::LayoutJob::simple_singleline(
@@ -2284,8 +2356,8 @@ pub fn choice_menu_id(label: &str) -> egui::Id {
 }
 
 /// A setting picked from a list: the row shows the current choice and opens
-/// a menu of the others, a check beside the chosen one. Returns the index
-/// picked this frame.
+/// a [`dropdown_menu`] of the options, a check beside the chosen one, and
+/// after them its `actions`. Returns what was picked this frame.
 #[allow(clippy::too_many_arguments)]
 pub fn choice_row(
     ui: &mut Ui,
@@ -2296,8 +2368,9 @@ pub fn choice_row(
     lead: Option<Icon>,
     selected: &str,
     options: &[(String, bool)],
+    actions: &[String],
     extra: impl FnOnce(&mut Ui),
-) -> Option<usize> {
+) -> Option<DropdownPick> {
     let mut picked = None;
     let below = value_below(ui, lead, label, description, selected);
     let shown = if below {
@@ -2333,13 +2406,116 @@ pub fn choice_row(
             egui::ScrollArea::vertical()
                 .max_height(CHOICE_MENU_HEIGHT)
                 .show(ui, |ui| {
-                    for (index, (option, chosen)) in options.iter().enumerate() {
-                        if menu_check_item(ui, palette, option, *chosen) {
-                            picked = Some(index);
-                        }
-                    }
+                    picked = dropdown_menu(ui, palette, options, actions);
                 });
         });
+    picked
+}
+
+/// Where a [`dropdown`] sits: the edge of its button and of its menu (at
+/// least 3:1 against what is behind it), whether the menu opens above the
+/// button (a dropdown at the bottom of the window), and whether the demo and
+/// the tests hold the menu open.
+#[derive(Clone, Copy, Debug)]
+pub struct DropdownPlace {
+    pub edge: Color32,
+    pub open_up: bool,
+    pub force_open: bool,
+}
+
+/// Height of a [`dropdown`]'s button.
+const DROPDOWN_HEIGHT: f32 = 32.0;
+
+/// A dropdown outside a settings row (a call's microphone or speaker): a
+/// `width`-wide button with the current choice, `selected`, and a chevron,
+/// that opens the [`dropdown_menu`] of `options` and `actions`. `label` names
+/// it for a screen reader. Returns what was picked this frame.
+#[allow(clippy::too_many_arguments)]
+pub fn dropdown(
+    ui: &mut Ui,
+    palette: &Palette,
+    id_salt: impl egui::AsIdSalt,
+    label: &str,
+    selected: &str,
+    width: f32,
+    options: &[(String, bool)],
+    actions: &[String],
+    place: DropdownPlace,
+) -> Option<DropdownPick> {
+    let id = ui.make_persistent_id(id_salt);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, DROPDOWN_HEIGHT), Sense::hover());
+    let response = ui.interact(rect, id, Sense::click());
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), label);
+        info.current_text_value = Some(selected.to_owned());
+        info
+    });
+    theme::reveal_focus(&response);
+    let popup = id.with("dropdown-menu");
+    let open = egui::Popup::is_id_open(ui.ctx(), popup);
+    if ui.is_rect_visible(rect) {
+        let radius = CornerRadius::same(MENU_ROW_RADIUS);
+        if response.hovered() || open {
+            ui.painter()
+                .rect_filled(rect, radius, palette.surface_hover);
+        }
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            egui::Stroke::new(1.0, place.edge),
+            egui::StrokeKind::Inside,
+        );
+        let chevron = Rect::from_center_size(
+            pos2(rect.right() - 10.0 - 8.0, rect.center().y),
+            Vec2::splat(16.0),
+        );
+        Icon::ChevronDown
+            .image(palette.secondary, 16.0)
+            .paint_at(ui, chevron);
+        let x = rect.left() + 12.0;
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            selected.to_owned(),
+            theme::regular(13.5),
+            palette.text,
+        );
+        job.wrap = egui::text::TextWrapping {
+            max_width: (chevron.left() - 6.0 - x).max(0.0),
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('\u{2026}'),
+        };
+        let galley = crate::bidi::layout_job(ui, job);
+        ui.painter().galley(
+            pos2(x, rect.center().y - galley.size().y / 2.0),
+            galley,
+            palette.text,
+        );
+    }
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let mut picked = None;
+    let menu = egui::Popup::menu(&response)
+        .id(popup)
+        .align(if place.open_up {
+            egui::RectAlign::TOP_START
+        } else {
+            egui::RectAlign::BOTTOM_START
+        })
+        .gap(4.0)
+        .width(width)
+        .frame(menu_frame(palette).stroke(egui::Stroke::new(1.0, place.edge)));
+    let menu = if place.force_open {
+        menu.open_memory(Some(egui::SetOpenCommand::Bool(true)))
+    } else {
+        menu
+    };
+    menu.show(|ui| {
+        theme::no_focus_ring_in_layer(ui);
+        egui::ScrollArea::vertical()
+            .max_height(CHOICE_MENU_HEIGHT)
+            .show(ui, |ui| {
+                picked = dropdown_menu(ui, palette, options, actions);
+            });
+    });
     picked
 }
 
@@ -6033,7 +6209,6 @@ mod raw_controls {
     /// `(file, function)`: raw controls that stay, with the reason.
     const ALLOWED: &[(&str, &str, &str)] = &[
         ("call.rs", "chat_panel", "composer of the call chat"),
-        ("call.rs", "show", "items of the device combo box"),
         (
             "chat_export.rs",
             "show",
@@ -6562,6 +6737,72 @@ mod danger_menu_rows {
                 let ratio = theme::contrast(ink, fill);
                 assert!(ratio >= 4.5, "danger row at {ratio:.2}:1 on {fill:?}");
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod dropdown_tests {
+    use super::*;
+    use crate::theme::{self, Palette};
+
+    /// Every label of the dropdown list, chosen or not, option or action,
+    /// starts at the same x: the check column is kept on every row.
+    #[test]
+    fn every_dropdown_label_starts_at_one_x() {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let options = vec![
+            ("Pidgin".to_owned(), false),
+            ("Pidgin alert".to_owned(), true),
+            ("None".to_owned(), false),
+        ];
+        let actions = vec!["Choose a file…".to_owned()];
+        let labels = ["Pidgin", "Pidgin alert", "None", "Choose a file…"];
+        for palette in [Palette::light(), Palette::dark()] {
+            let mut xs = Vec::new();
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 400.0))),
+                    ..Default::default()
+                };
+                let output = ctx.run_ui(input, |ui| {
+                    ui.set_width(240.0);
+                    dropdown_menu(ui, &palette, &options, &actions);
+                });
+                let mut output = output;
+                output.textures_delta.clear();
+                xs = output
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Text(text) if labels.contains(&text.galley.text()) => {
+                            Some((text.galley.text().to_owned(), text.pos.x))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+            }
+            assert_eq!(xs.len(), labels.len(), "labels drawn: {xs:?}");
+            let first = xs[0].1;
+            for (label, x) in &xs {
+                assert!((x - first).abs() < 0.5, "{label} at {x}, first at {first}");
+            }
+        }
+    }
+
+    /// A hovered dropdown row shows: its 1 px edge reaches 3:1 against the
+    /// menu, and the text still reads at 4.5:1 on the hover fill, in every
+    /// bundled theme and the two default ones.
+    #[test]
+    fn a_hovered_dropdown_row_shows_and_reads() {
+        let mut palettes = vec![Palette::light(), Palette::dark()];
+        palettes.extend(theme::presets().map(|preset| preset.palette));
+        for palette in palettes {
+            let edge = theme::contrast(dropdown_hover_edge(&palette), palette.popover());
+            assert!(edge >= 3.0, "hover edge at {edge:.2}:1");
+            let text = theme::contrast(palette.text, palette.menu_hover());
+            assert!(text >= 4.5, "text on hover at {text:.2}:1");
         }
     }
 }

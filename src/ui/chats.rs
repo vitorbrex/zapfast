@@ -3038,6 +3038,8 @@ fn sound_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
         if let Some(name) = &custom {
             super::menu::check_item(ui, name, true);
         }
+        // The action, apart from the choices, last.
+        ui.separator();
         if super::menu::item(ui, None, choose.as_ref()) {
             app.actions.push(Action::PickChatSound(chat.id.clone()));
             ui.close();
