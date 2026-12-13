@@ -968,4 +968,24 @@ mod tests {
             assert!(ratio >= 3.0, "{photo:?}: {ratio}");
         }
     }
+
+    /// The check on a selected colour of the grid, and the ring around it
+    /// against the panel, keep 3:1 (WCAG 1.4.11) for every colour and mode.
+    #[test]
+    fn the_selected_swatch_keeps_its_check_and_ring_visible() {
+        for palette in [Palette::dark(), Palette::light()] {
+            for base in engine::BUBBLES {
+                let fill = engine::sent_fill(base, palette.dark);
+                let check = theme::contrast(on(fill), fill);
+                assert!(check >= 3.0, "check on {base:02x?}: {check:.2}");
+            }
+            let ring = theme::contrast(ring_color(&palette), palette.window)
+                .min(theme::contrast(ring_color(&palette), palette.panel));
+            assert!(
+                ring >= 3.0,
+                "ring on the panel, dark {}: {ring:.2}",
+                palette.dark
+            );
+        }
+    }
 }
