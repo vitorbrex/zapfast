@@ -1377,6 +1377,87 @@ pub fn underlined_link(
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A one-line text button in the link colour, such as the action of a toast.
+/// It underlines on hover and shows the hand, so it reads as clickable.
+pub fn text_link(
+    ui: &mut Ui,
+    palette: &Palette,
+    label: &str,
+    font: egui::FontId,
+) -> egui::Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, palette.link);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(0.0, 6.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    theme::reveal_focus(&response);
+    let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+    let underline = at.y + galley.size().y;
+    let width = galley.size().x;
+    ui.painter().galley(at, galley, palette.link);
+    if response.hovered() || response.has_focus() {
+        ui.painter().hline(
+            rect.left()..=rect.left() + width,
+            underline,
+            Stroke::new(1.0, palette.link),
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A value the user can copy with one click (a phone number, an e-mail):
+/// one line starting at `at` (its left edge, vertically centred). On hover or
+/// focus the hand shows, the text takes the primary ink, a soft fill sits
+/// behind it and a copy icon follows it; the tooltip says what a click does.
+/// The row that holds it keeps its own click for everything outside this box.
+#[allow(clippy::too_many_arguments)]
+pub fn copyable_text(
+    ui: &mut Ui,
+    palette: &Palette,
+    at: egui::Pos2,
+    max_width: f32,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    label: &str,
+) -> egui::Response {
+    const ICON: f32 = 16.0;
+    const PAD: f32 = 4.0;
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((max_width - ICON - PAD * 3.0).max(0.0));
+    let galley = ui.painter().layout_job(job);
+    let size = galley.size();
+    let text_rect = Rect::from_min_size(pos2(at.x, at.y - size.y / 2.0), size);
+    let hit = Rect::from_min_max(
+        text_rect.min - vec2(PAD, 2.0),
+        text_rect.max + vec2(PAD * 2.0 + ICON, 2.0),
+    );
+    let id = ui
+        .scope_id()
+        .with(("copyable-text", text, at.x as i32, at.y as i32));
+    let response = ui
+        .interact(hit, id, Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    theme::reveal_focus(&response);
+    let active = response.hovered() || response.has_focus();
+    if active {
+        ui.painter()
+            .rect_filled(hit, CornerRadius::same(theme::RADIUS), palette.list_hover());
+    }
+    let ink = if active { palette.text } else { color };
+    ui.painter().galley(text_rect.min, galley, ink);
+    if active {
+        let icon = Rect::from_center_size(
+            pos2(text_rect.right() + PAD + ICON / 2.0, text_rect.center().y),
+            Vec2::splat(ICON),
+        );
+        theme::paint_icon(ui, Icon::Copy, icon, ICON, palette.text);
+    }
+    response
+}
+
 pub fn empty_state(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body: &str) {
     ui.add_space(48.0);
     ui.vertical_centered(|ui| {

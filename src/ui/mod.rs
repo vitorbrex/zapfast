@@ -745,12 +745,12 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let palette = app.palette;
-    let lifetime = crate::app::INFO_TOAST_LIFETIME.as_secs_f32();
-    // Errors carry buttons, so the area must take clicks while one is shown.
+    // Errors and toasts with a button carry controls, so the area must take
+    // clicks while one is shown.
     let has_error = app
         .toasts
         .iter()
-        .any(|toast| toast.kind == ToastKind::Error);
+        .any(|toast| toast.kind == ToastKind::Error || toast.action.is_some());
     let mut actions = Vec::new();
     // Stay clear of the composer: an error waiting to be dismissed must not
     // cover the send button.
@@ -769,6 +769,7 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                 let error = toast.kind == ToastKind::Error;
                 // Errors appear at once: fading in needs frames that an idle
                 // window does not draw.
+                let lifetime = toast.lifetime().as_secs_f32();
                 let alpha = if error {
                     1.0
                 } else {
@@ -797,7 +798,21 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                             palette.text,
                             (ctx.content_rect().width() - 150.0).clamp(80.0, 360.0),
                         );
-                        let buttons = if error { 2.0 * 26.0 + 12.0 } else { 0.0 };
+                        let action_label = toast.action.as_ref().map(|_| {
+                            crate::i18n::gettext(app.locale, "Show in folder").into_owned()
+                        });
+                        let action_width = action_label.as_ref().map_or(0.0, |label| {
+                            ui.painter()
+                                .layout_no_wrap(label.clone(), theme::medium(13.5), palette.accent)
+                                .size()
+                                .x
+                                + 24.0
+                        });
+                        let buttons = if error {
+                            2.0 * 26.0 + 12.0
+                        } else {
+                            action_width
+                        };
                         let text = widgets::line(
                             ui,
                             &toast.message,
@@ -822,6 +837,33 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                             ui.ctx().data_mut(|data| {
                                 data.insert_temp(toast_close_id(index).with("text"), rect);
                             });
+                            if let (Some(label), Some(action)) =
+                                (action_label.as_ref(), toast.action.as_ref())
+                            {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        let response = widgets::text_link(
+                                            ui,
+                                            &palette,
+                                            label,
+                                            theme::medium(13.5),
+                                        );
+                                        if response.clicked() {
+                                            let crate::model::ToastAction::ShowInFolder {
+                                                chat,
+                                                message,
+                                                path,
+                                            } = action.clone();
+                                            actions.push(Action::ShowFileInFolder {
+                                                chat,
+                                                message,
+                                                path,
+                                            });
+                                        }
+                                    },
+                                );
+                            }
                             if error {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),

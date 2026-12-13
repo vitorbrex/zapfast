@@ -168,6 +168,8 @@ impl ScrollRoute {
 const COMPOSING_TIMEOUT: Duration = Duration::from_secs(4);
 /// How long an info toast stays, including its fade.
 pub const INFO_TOAST_LIFETIME: Duration = Duration::from_millis(3200);
+/// A toast with a button stays long enough to be clicked.
+pub const ACTION_TOAST_LIFETIME: Duration = Duration::from_millis(7000);
 /// Error toasts kept on screen at once; older ones give way to newer ones.
 const MAX_ERROR_TOASTS: usize = 3;
 /// Typing-state timeout when no stop event arrives.
@@ -6954,8 +6956,15 @@ impl App {
                 }
             }
         };
+        let manual = card.is_none()
+            && self
+                .manual_downloads
+                .remove(&(chat.to_owned(), id.to_owned()));
         match applied {
             Ok(path) => {
+                if manual && !want_video && !want_voice {
+                    self.toast_downloaded(chat, id, path.clone());
+                }
                 if want_video {
                     self.video_wanted = None;
                     self.actions.push(Action::PlayVideo {
@@ -6977,6 +6986,28 @@ impl App {
                     self.voice_wanted = None;
                 }
             }
+        }
+    }
+
+    /// Tells the reader a file they asked for is on disk, in which folder, and
+    /// offers to reveal it.
+    fn toast_downloaded(&mut self, chat: &str, id: &str, path: PathBuf) {
+        // Only the folder's own name: the full path is long and shows the
+        // account's user name.
+        let folder = path
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let message = crate::i18n::gettext(self.locale, "Downloaded to {folder}")
+            .replace("{folder}", &folder);
+        self.toast(message);
+        if let Some(toast) = self.toasts.last_mut() {
+            toast.action = Some(crate::model::ToastAction::ShowInFolder {
+                chat: chat.to_owned(),
+                message: id.to_owned(),
+                path,
+            });
         }
     }
 
@@ -7946,7 +7977,7 @@ impl App {
         }
         self.typing.retain(|_, typers| !typers.is_empty());
         self.toasts.retain(|toast| {
-            toast.kind == ToastKind::Error || toast.created.elapsed() < INFO_TOAST_LIFETIME
+            toast.kind == ToastKind::Error || toast.created.elapsed() < toast.lifetime()
         });
         if self.settings.check_for_updates
             && !self.backend.is_offline()
@@ -8908,6 +8939,10 @@ impl App {
                 }
                 self.viewer_media_state
                     .insert(message.clone(), MediaState::Downloading);
+                if manual {
+                    self.manual_downloads
+                        .insert((chat.clone(), message.clone()));
+                }
                 self.backend.send(Command::Download {
                     manual,
                     card,
@@ -9226,6 +9261,10 @@ impl App {
             Action::CopyText(text) => {
                 ctx.copy_text(text);
                 self.toast(crate::i18n::gettext(self.locale, "Copied"));
+            }
+            Action::CopyNumber(text) => {
+                ctx.copy_text(text);
+                self.toast(crate::i18n::gettext(self.locale, "Number copied"));
             }
             Action::CopyImage(path) => {
                 self.backend.send(Command::PrepareClipboardImage(path));
@@ -11686,6 +11725,7 @@ impl App {
             message,
             kind: ToastKind::Info,
             created: Instant::now(),
+            action: None,
         });
         while self
             .toasts
@@ -11787,6 +11827,7 @@ impl App {
             message,
             kind: ToastKind::Error,
             created: Instant::now(),
+            action: None,
         });
     }
 
@@ -14336,6 +14377,34 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Copying a number answers with a toast, and puts the number on the
+    /// clipboard (the demo's own fictional one).
+    #[test]
+    fn copying_a_number_says_so() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.apply(Action::CopyNumber("+15550001111".into()), &ctx);
+        let toast = app.toasts.last().expect("a toast confirms the copy");
+        assert_eq!(toast.message, "Number copied");
+        assert!(toast.action.is_none());
+    }
+
+    /// A finished manual download names its folder and offers to show it; the
+    /// toast with a button stays longer than a plain one.
+    #[test]
+    fn a_finished_download_offers_to_show_the_folder() {
+        let mut app = app();
+        let path = PathBuf::from("Downloads").join("notes.pdf");
+        app.toast_downloaded("chat@s.whatsapp.net", "m1", path.clone());
+        let toast = app.toasts.last().expect("a toast reports the download");
+        assert_eq!(toast.message, "Downloaded to Downloads");
+        assert!(matches!(
+            &toast.action,
+            Some(crate::model::ToastAction::ShowInFolder { path: shown, .. }) if *shown == path
+        ));
+        assert!(toast.lifetime() > INFO_TOAST_LIFETIME);
     }
 
     /// Editing owns a distinct history from another message and the draft.
