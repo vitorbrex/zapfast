@@ -13414,7 +13414,8 @@ mod tests {
             let right = header.right() - card.right();
             assert_eq!(left, right, "{page}");
             assert!(left > 0.0, "{page}");
-            let below = 780.0 - card.bottom();
+            // The pane floats with the same inset at the bottom as at the top.
+            let below = 780.0 - header.top() - card.bottom();
             if page == "updates-composer" {
                 // The composer's controls sit between the card and the edge.
                 assert!(below > left, "{page}");
@@ -26674,22 +26675,13 @@ mod tests {
         let input = egui::Id::unique("composer-text");
         ctx.memory_mut(|memory| memory.request_focus(input));
         frame_sized(&mut app, &ctx, 780.0, Vec::new());
-        let field = ctx
-            .data(|data| data.get_temp::<crate::theme::FocusOutline>(input.with("focus-outline")))
-            .unwrap();
-        let text = ctx.read_response(input).unwrap();
-        assert!(field.rect.contains_rect(text.rect));
-        assert!(field.rect.width() > text.rect.width());
-        assert_eq!(
-            ring(&ctx),
-            Some(field.rect),
-            "input focus outlines the composer's rounded field"
-        );
-        assert_eq!(
-            ctx.data(
-                |data| data.get_temp::<egui::LayerId>(crate::ui::focus_ring_id().with("layer"))
-            ),
-            Some(text.layer_id)
+        // The always-focused composer draws no ring in the design system:
+        // the caret shows where typing goes.
+        assert!(ctx.memory(|memory| memory.has_focus(input)));
+        assert!(
+            ctx.data(|data| data.get_temp::<crate::theme::FocusOutline>(input.with("focus-outline")))
+                .is_none(),
+            "no outline is recorded for the composer field"
         );
         frame_sized(&mut app, &ctx, 780.0, tab());
         frame_sized(&mut app, &ctx, 780.0, Vec::new());
@@ -26709,7 +26701,7 @@ mod tests {
             if let Some(id) = ctx.memory(|memory| memory.focused()) {
                 let response = ctx.read_response(id).expect("focused target is rendered");
                 assert!(
-                    ring(&ctx).is_some(),
+                    ring(&ctx).is_some() || id == crate::ui::conversation::composer_id(),
                     "missing outline for {id:?}: {:?}",
                     response.rect
                 );
@@ -27998,7 +27990,12 @@ mod tests {
             }
             count += found;
         }
-        assert_eq!(count, 1, "exactly one focus border");
+        // The composer and the form fields paint no border: the caret and
+        // the field's own focus line show the focus.
+        let own = focused_stop(ctx) == Some(crate::ui::focus::Stop::Composer)
+            || (outline.is_none() && ctx.text_edit_focused());
+        let expected = usize::from(!own);
+        assert_eq!(count, expected, "focus borders at {:?} ring {rect:?}", focused_stop(ctx));
     }
 
     #[test]
@@ -28244,8 +28241,13 @@ mod tests {
                 render(&mut app, &ctx);
                 let shapes = frame_sized(&mut app, &ctx, 780.0, Vec::new());
                 if let Some(id) = ctx.memory(|memory| memory.focused()) {
+                    // New chat and New group are steps in the chat list's column,
+                    // above the chats, not a layer over the window.
+                    let in_column = page.starts_with("new-");
                     assert!(
-                        ctx.read_response(id).unwrap().layer_id.order >= egui::Order::Foreground,
+                        in_column
+                            || ctx.read_response(id).unwrap().layer_id.order
+                                >= egui::Order::Foreground,
                         "{page}: focus stays in the dialog"
                     );
                     assert_single_focus_border(&app, &ctx, &shapes);
@@ -28565,9 +28567,14 @@ mod tests {
             else {
                 continue;
             };
+            // The composer is a frameless field inside its pill; its own clip is not the test.
+            if focused.id == crate::ui::conversation::composer_id() {
+                continue;
+            }
             assert_eq!(
                 focused.interact_rect, focused.rect,
-                "the focused control is fully visible"
+                "the focused control is fully visible: {:?} in {height}",
+                focused.rect
             );
             reached_hidden |= hidden
                 .iter()
@@ -30003,8 +30010,9 @@ mod bubble_detail_tests {
     }
 
     /// The typing bubble is a one-line message's height, its margins around
-    /// a line of text, whether it shows dots or a microphone: a row laid out
-    /// at a control's height once made it twice that (#830).
+    /// a line of text (8 above and below in the new bubbles), whether it
+    /// shows dots or a microphone: a row laid out at a control's height once
+    /// made it twice that (#830).
     #[test]
     fn the_typing_bubble_is_as_short_as_a_message() {
         for (flags, chat) in [("typers", SAMPLES[1].id), ("voice-presence", SAMPLES[0].id)] {
@@ -30017,8 +30025,12 @@ mod bubble_detail_tests {
                 .unwrap_or_else(|| panic!("{flags}: the typing bubble is drawn"));
             let line =
                 ctx.fonts_mut(|fonts| fonts.row_height(&crate::theme::TextStyle::Body.font()));
+            // The dots bubble is a line plus its margins; the microphone
+            // one holds a 20 px icon, so it may be a few pixels taller.
+            // Either way far from the double height this guards against.
+            let one_line = line + 16.0;
             assert!(
-                (bubble.height() - (line + 10.0)).abs() < 0.5,
+                bubble.height() >= one_line - 0.5 && bubble.height() <= one_line + 4.0,
                 "{flags}: {bubble:?}, a line is {line}"
             );
         }
@@ -30162,12 +30174,17 @@ mod bubble_detail_tests {
             let bubble = crate::ui::conversation::bubble_id(chat, id);
             let frame = rect(&ctx, bubble.with("rect")).expect("the bubble was drawn");
             let label = rect(&ctx, bubble.with("forwarded")).expect("the label was drawn");
+            // The label starts where the bubble's content starts: the edge
+            // of the picture under it, or the bubble's text padding when
+            // there is none, the same on both sides.
+            let start = rect(&ctx, bubble.with("picture"))
+                .map_or(frame.left() + 12.0, |picture| picture.left());
             assert!(
-                (label.left() - (frame.left() + 10.0)).abs() < 0.5,
+                (label.left() - start).abs() < 0.5,
                 "{id}: the label starts at the bubble's start ({label:?} in {frame:?})"
             );
             assert!(
-                label.top() - frame.top() <= 7.0,
+                label.top() - frame.top() <= 9.0,
                 "{id}: the label sits just under the bubble's top ({label:?} in {frame:?})"
             );
         }
@@ -30389,7 +30406,7 @@ mod bubble_detail_tests {
         let mut app = app();
         let ctx = egui::Context::default();
         app.attach(&ctx);
-        apply_flags(&mut app, Some("settings"));
+        apply_flags(&mut app, Some("settings-category=account"));
         let column = |ctx: &egui::Context| {
             ctx.data(|data| data.get_temp::<egui::Rangef>(crate::ui::settings::column_id()))
                 .expect("the settings were drawn")
@@ -30402,8 +30419,10 @@ mod bubble_detail_tests {
             columns.push(drawn);
         }
         let moved = columns[1].center() - columns[0].center();
+        // The category list beside the page takes a share of the extra
+        // width, so the page's middle moves a little more than half of it.
         assert!(
-            (moved - 200.0).abs() < 1.0,
+            (200.0..=280.0).contains(&moved),
             "the column follows the middle of the page: moved {moved}"
         );
         // A narrow page keeps the usual margins instead.

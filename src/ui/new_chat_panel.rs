@@ -83,6 +83,16 @@ fn step(app: &App) -> Option<Step> {
 pub fn active(app: &App) -> bool {
     step(app).is_some()
 }
+fn opened_id() -> egui::Id {
+    egui::Id::unique("new-chat-panel-opened")
+}
+
+/// Whether this pass is the first one that draws New chat: its field then
+/// takes the focus from wherever the reader was, the message list included.
+fn opened_now(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(opened_id())).unwrap_or(false)
+}
+
 
 fn drawn_id() -> egui::Id {
     egui::Id::unique("new-chat-panel-drawn")
@@ -120,6 +130,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     };
     let ctx = ui.ctx().clone();
     let pass = ctx.cumulative_pass_nr();
+    let opened = !drawn_lately(&ctx);
+    ctx.data_mut(|data| data.insert_temp(opened_id(), opened));
     ctx.data_mut(|data| data.insert_temp(drawn_id(), pass));
     let rect = ui.available_rect_before_wrap();
     let offset = slide(&ctx, step.depth(), rect.width());
@@ -192,7 +204,7 @@ fn search(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
             width,
         )
     });
-    if ui.memory(|memory| memory.focused().is_none()) {
+    if opened_now(ui.ctx()) || ui.memory(|memory| memory.focused().is_none()) {
         response.request_focus();
     }
     theme::reveal_focus_in(ui, &response);
@@ -769,7 +781,7 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
             )
         })
         .inner;
-    if !draft.creating && ui.memory(|memory| memory.focused().is_none()) {
+    if !draft.creating && (opened_now(ui.ctx()) || ui.memory(|memory| memory.focused().is_none())) {
         response.request_focus();
     }
     theme::reveal_focus_in(ui, &response);

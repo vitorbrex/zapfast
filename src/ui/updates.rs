@@ -351,7 +351,7 @@ fn header(
     let mut close = false;
     let rect = Frame::new()
         .fill(palette.panel)
-        .inner_margin(Margin::symmetric(16, 8))
+        .inner_margin(Margin::symmetric(16, 10))
         .show(ui, |ui| {
             let room = super::pane::caption_header(ui, vec2(14.0, 8.0));
             ui.horizontal(|ui| {

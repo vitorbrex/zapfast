@@ -710,12 +710,22 @@ fn dialogs_opened_from_the_message_list_give_focus_back() {
         let scenario = format!("{step} from the message list");
         assert!(trace.app.dialog.is_some(), "{scenario} opens a dialog");
         trace.assert_clean(press, &scenario);
-        assert_eq!(
-            trace.frames[press + 1].layer,
-            Some(crate::ui::dialogs::modal_id()),
-            "{scenario}: focus is in the dialog\n{}",
-            trace.dump(press)
-        );
+        if step == "Ctrl+N" {
+            // New chat is a step in the chat list's column, not a modal
+            // layer: focus is in its search field.
+            assert!(
+                trace.frames[press + 1].name.contains("Search name or number"),
+                "{scenario}: focus is in the New chat field\n{}",
+                trace.dump(press)
+            );
+        } else {
+            assert_eq!(
+                trace.frames[press + 1].layer,
+                Some(crate::ui::dialogs::modal_id()),
+                "{scenario}: focus is in the dialog\n{}",
+                trace.dump(press)
+            );
+        }
         escape_back_to_the_list(&mut trace, &row, &scenario);
         assert!(trace.app.dialog.is_none(), "{scenario}");
     }

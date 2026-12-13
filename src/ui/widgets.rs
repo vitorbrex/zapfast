@@ -5829,9 +5829,13 @@ pub fn text_pill_sized(
     } else {
         palette.text
     };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(label.to_owned(), theme::TextStyle::BodyStrong.font(), ink);
+    // A right-to-left label is placed in visual order, as fastframe-ui's
+    // button does for its own.
+    let galley = fastframe_ui::bidi::reorder(ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::TextStyle::BodyStrong.font(),
+        ink,
+    ));
     let width = fixed_width.unwrap_or_else(|| (galley.size().x + 2.0 * 20.0).max(88.0).ceil());
     let (rect, response) = ui.allocate_exact_size(vec2(width, PILL_HEIGHT), Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);

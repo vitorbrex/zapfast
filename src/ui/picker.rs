@@ -180,6 +180,8 @@ fn tabs(app: &mut App, ui: &mut egui::Ui, palette: &Palette, current: PickerTab,
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .on_hover_text(labels[index].as_ref());
+        #[cfg(any(test, feature = "demo"))]
+        crate::ui::focus::name_button(ui.ctx(), labels[index].as_ref(), response.id);
         let active = tab == current;
         if active {
             ui.painter()

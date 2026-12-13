@@ -177,7 +177,7 @@ fn list_layout(app: &App, ctx: &egui::Context, available: f32) -> (bool, bool, b
         || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
     let mut list_width = chats::compact_width(ctx);
     if full_list {
-        list_width += chats::list_width(ctx);
+        list_width += chats::list_width(app, ctx);
     }
     let crowded =
         app.info_visible() && available - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;

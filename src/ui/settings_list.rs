@@ -111,7 +111,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let response = egui::Panel::left("settings-list")
         .resizable(false)
-        .exact_size(super::chats::list_width(ui.ctx()))
+        .exact_size(super::chats::list_width(app, ui.ctx()))
         .show_separator_line(false)
         .frame(if super::widgets::cards(&palette) {
             super::widgets::card_frame(&palette, false, true)

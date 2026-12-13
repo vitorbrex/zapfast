@@ -24,7 +24,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     };
     let panel = egui::Panel::left("chats")
         .resizable(false)
-        .exact_size(list_width(ui.ctx()))
+        .exact_size(list_width(app, ui.ctx()))
         .show_separator_line(false)
         .frame(frame);
     let response = panel.show(ui, |ui| {
@@ -46,6 +46,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             widgets::paint_card_corners(ui, &palette, card);
         }
     });
+    resize_handle(app, ui, response.response.rect, cards);
     // Separate the panel from the conversation, as the header's line does.
     widgets::paint_edge_beside(ui, &palette, response.response.rect);
 }
@@ -62,14 +63,67 @@ fn call_bar(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The chat list's width: three tenths of the window, as WhatsApp's own
-/// list takes, and never narrower than its header and chips need.
-pub fn list_width(ctx: &egui::Context) -> f32 {
-    (ctx.content_rect().width() * LIST_SHARE)
+/// The chat list's width: the width the reader dragged it to, or, with
+/// none saved, three tenths of the window as WhatsApp's own list takes,
+/// never narrower than its header and chips need.
+pub fn list_width(app: &App, ctx: &egui::Context) -> f32 {
+    let share = (ctx.content_rect().width() * LIST_SHARE)
         .round()
-        .max(LIST_MIN_WIDTH)
+        .max(LIST_MIN_WIDTH);
+    if app.settings.sidebar_width > 0.0 {
+        app.settings.sidebar_width.clamp(LIST_RANGE.0, LIST_RANGE.1)
+    } else {
+        share.clamp(LIST_RANGE.0, LIST_RANGE.1)
+    }
 }
 
+/// The strip the reader grabs to drag the list's edge: centred on the
+/// card's edge, which sits a gutter inside the panel.
+fn resize_handle(app: &mut App, ui: &mut egui::Ui, panel: egui::Rect, cards: bool) {
+    let gutter = if cards {
+        f32::from(widgets::CARD_GUTTER)
+    } else {
+        0.0
+    };
+    let edge = panel.right() - gutter;
+    let strip = egui::Rect::from_min_max(
+        egui::pos2(edge - 5.0, panel.top()),
+        egui::pos2(edge + 5.0, panel.bottom()),
+    );
+    let response = ui.interact(strip, egui::Id::unique("chat-list-edge"), Sense::drag());
+    if response.hovered() || response.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        let palette = app.palette;
+        let color = if response.dragged() {
+            palette.accent
+        } else {
+            palette.pane_edge()
+        };
+        ui.painter().rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(edge - 1.0, panel.top() + gutter),
+                egui::pos2(edge + 1.0, panel.bottom() - gutter),
+            ),
+            0.0,
+            color,
+        );
+    }
+    if response.dragged() {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            let width = (pointer.x - panel.left() + gutter).clamp(LIST_RANGE.0, LIST_RANGE.1);
+            if (width - app.settings.sidebar_width).abs() > 0.5 {
+                app.settings.sidebar_width = width;
+                ui.ctx().request_discard("chat list width dragged");
+            }
+        }
+    }
+    if response.drag_stopped() {
+        app.actions.push(Action::SettingsChanged);
+    }
+}
+
+/// The widths the reader can drag the list between.
+const LIST_RANGE: (f32, f32) = (260.0, 520.0);
 /// The share of the window the chat list takes.
 const LIST_SHARE: f32 = 0.30;
 /// The narrowest the chat list draws.
@@ -189,7 +243,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
         .inner_margin(Margin {
             left: 20,
             right: 20,
-            top: 8,
+            top: 10,
             bottom: HEADER_BOTTOM as i8,
         })
         .show(ui, |ui| {
@@ -787,7 +841,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
     drag.max.y = drag.min.y + 60.0;
     super::titlebar_drag(ui, drag);
     Frame::new()
-        .inner_margin(Margin::symmetric(16, 8))
+        .inner_margin(Margin::symmetric(16, 10))
         .show(ui, |ui| {
             let row = ui.horizontal(|ui| {
                 ui.set_min_height(super::conversation::HEADER_ROW);

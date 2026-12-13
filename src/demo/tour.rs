@@ -223,6 +223,9 @@ enum Target {
     Shelf(usize),
     /// An icon button without text, by its tooltip.
     Button(&'static str),
+    /// A label chip in the chat list, by the label's id: its name also
+    /// shows on chats and headers, so the text alone is ambiguous.
+    LabelChip(&'static str),
     /// The reactions under a message in the open chat.
     Reactions(&'static str),
 }
@@ -330,7 +333,7 @@ fn script() -> Vec<Cue> {
     );
     add(15.9, Move(Picker));
     add(16.3, Click(left));
-    add(17.0, Move(Label("Stickers")));
+    add(17.0, Move(Button("Stickers")));
     add(17.4, Click(left));
     add(18.0, Move(Sticker));
     add(18.5, Click(left));
@@ -376,10 +379,12 @@ fn script() -> Vec<Cue> {
         32.5,
         Key(egui::Key::Comma, command(), "Ctrl + , · Settings"),
     );
-    add(33.0, Move(Label("Dark")));
-    add(33.35, Click(left));
-    add(33.5, Move(Label("Light")));
-    add(33.85, Click(left));
+    add(32.6, Move(Label("Appearance")));
+    add(32.95, Click(left));
+    add(33.05, Move(Label("Dark")));
+    add(33.5, Click(left));
+    add(33.6, Move(Label("Light")));
+    add(34.0, Click(left));
     add(
         34.5,
         Key(egui::Key::Escape, Modifiers::NONE, "Esc · Back to chats"),
@@ -598,6 +603,9 @@ impl Tour {
             Target::Button(tooltip) => ctx
                 .read_response(crate::ui::focus::named_button(ctx, tooltip)?)
                 .map(|r| r.rect.center()),
+            Target::LabelChip(id) => ctx
+                .data(|d| d.get_temp::<Rect>(crate::ui::labels::chip_id(id)))
+                .map(|rect| rect.center()),
             Target::Reactions(message) => {
                 let id = crate::ui::conversation::bubble_id(app.open_chat.as_deref()?, message)
                     .with("reactions");
@@ -877,12 +885,25 @@ mod tests {
             tour.observe(app, ctx);
         });
         output.textures_delta.clear();
+        // A control drawn as an icon (the round send disc) has no painted
+        // text: it is found by the name it gives assistive technology.
+        if let Some(tree) = output.platform_output.accesskit_update {
+            for (_, node) in &tree.nodes {
+                if let (Some(label), Some(bounds)) = (node.label(), node.bounds()) {
+                    let center = Pos2::new(
+                        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+                    );
+                    tour.labels.entry(label.to_owned()).or_insert(center);
+                }
+            }
+        }
     }
     fn click(app: &mut App, tour: &mut Tour, ctx: &egui::Context, label: &str) {
         let pos = *tour
             .labels
             .get(label)
-            .unwrap_or_else(|| panic!("missing {label}"));
+            .unwrap_or_else(|| panic!("missing {label}; on screen: {:?}", tour.labels.keys().collect::<Vec<_>>()));
         for pressed in [true, false] {
             frame(
                 app,
@@ -1167,7 +1188,7 @@ mod tests {
         let pos = *tour
             .labels
             .get(label)
-            .unwrap_or_else(|| panic!("missing {label}"));
+            .unwrap_or_else(|| panic!("missing {label}; on screen: {:?}", tour.labels.keys().collect::<Vec<_>>()));
         let mut opened = None;
         for pressed in [true, false] {
             opened = opened.or(frame_sized(
@@ -1662,6 +1683,7 @@ mod tests {
         app.backend.record_demo_commands();
         let ctx = egui::Context::default();
         app.attach(&ctx);
+        ctx.enable_accesskit();
         let mut tour = Tour::new(None, None);
         let chat = app.open_chat.clone().unwrap();
         for multiple in [false, true] {
@@ -1740,6 +1762,9 @@ mod tests {
         // rather than reading whatever this machine is set to.
         app.settings.interface_language = Some(crate::i18n::Locale::English);
         app.locale = crate::i18n::Locale::English;
+        // Each category has its own page beside the list; the Privacy one
+        // is the page that writes these rows.
+        app.settings_category = Some(crate::ui::settings_list::Category::Privacy);
         let ctx = egui::Context::default();
         app.attach(&ctx);
         let mut tour = Tour::new(None, None);
@@ -1768,9 +1793,9 @@ mod tests {
         let on_screen = |tour: &Tour| {
             [
                 "Privacy",
+                "Messages",
                 "Send read receipts",
                 "Show when you are typing",
-                "Last seen",
             ]
             .iter()
             .all(|label| tour.labels.contains_key(*label))
@@ -1785,116 +1810,72 @@ mod tests {
             "the Privacy section and its switches are on screen"
         );
         let privacy = *tour.labels.get("Privacy").expect("Privacy section");
-        let last_seen = *tour.labels.get("Last seen").expect("account last seen");
+        let messages = *tour.labels.get("Messages").expect("Messages group");
         let receipts = *tour
             .labels
             .get("Send read receipts")
             .expect("read receipts");
         let typing = *tour.labels.get("Show when you are typing").expect("typing");
         // Both switches belong to the account, so they sit inside the Privacy
-        // section, between its heading and the first category it writes.
+        // section, under its heading, in the group that writes messages.
         assert!(
-            privacy.y < receipts.y && receipts.y < last_seen.y,
-            "receipts at {receipts:?} should sit between Privacy {privacy:?} and Last seen {last_seen:?}"
+            privacy.y < messages.y && messages.y < receipts.y,
+            "receipts at {receipts:?} should sit under Messages {messages:?} in Privacy {privacy:?}"
         );
         assert!(
-            privacy.y < typing.y && typing.y < last_seen.y,
-            "typing at {typing:?} should sit between Privacy {privacy:?} and Last seen {last_seen:?}"
+            messages.y < typing.y,
+            "typing at {typing:?} should sit under Messages {messages:?} in Privacy {privacy:?}"
         );
     }
 
     #[test]
-    fn the_theme_dropdown_selects_spotifast_palettes_and_returns_to_follow_system() {
+    fn the_theme_cards_select_light_and_dark_and_return_to_follow_system() {
         let mut app = super::super::tests::app();
-        // Keep Follow system unique to the open menu while scrolling its choices.
         app.settings.theme = ThemeChoice::Dark;
         app.page = Page::Settings;
+        app.settings_category = Some(crate::ui::settings_list::Category::Appearance);
+        // A palette written in the settings file is still followed, until a
+        // card is chosen.
         app.custom_themes =
             crate::theme::Catalog::preview(crate::theme::presets().collect(), false);
+        app.settings.custom_theme = Some("Catppuccin.json".into());
         let ctx = egui::Context::default();
         app.attach(&ctx);
         let mut tour = Tour::new(None, None);
         for _ in 0..3 {
             frame(&mut app, &mut tour, &ctx, Vec::new());
         }
-        click(&mut app, &mut tour, &ctx, "Dark");
-        // Light sits at the top of the menu, above every palette.
-        let menu_pos = tour.labels["Light"];
-        for name in [
-            "Follow system",
-            "Light",
-            "Dark",
-            "Alucard",
-            "Catppuccin Latte",
-            "Catppuccin",
-            "Dracula",
-            "Nord",
-            "Ristretto",
-            "Tokyo Night",
-            "Rose Pine",
-            "Rose Pine Moon",
-            "Rose Pine Dawn",
-        ] {
-            // The bundled choices now exceed the popup's visible height.
-            // Scroll over the menu, as a user would, to reveal later entries.
-            for _ in 0..20 {
-                if tour.labels.contains_key(name) {
-                    break;
-                }
-                frame(
-                    &mut app,
-                    &mut tour,
-                    &ctx,
-                    vec![
-                        Event::PointerMoved(menu_pos),
-                        Event::MouseWheel {
-                            unit: egui::MouseWheelUnit::Point,
-                            delta: vec2(0.0, -30.0),
-                            modifiers: Modifiers::NONE,
-                            phase: egui::TouchPhase::Move,
-                            source: egui::MouseWheelSource::Unknown,
-                        },
-                    ],
-                );
-            }
-            assert!(
-                tour.labels.contains_key(name),
-                "missing theme choice {name}"
-            );
+        // The Theme group offers three cards, and no list of palettes.
+        for card in ["System", "Light", "Dark"] {
+            assert!(tour.labels.contains_key(card), "missing theme card {card}");
         }
-        for _ in 0..20 {
-            if tour.labels.contains_key("Follow system") {
-                break;
-            }
+        assert!(!tour.labels.contains_key("Catppuccin"));
+        click(&mut app, &mut tour, &ctx, "Light");
+        assert_eq!(app.settings.theme, ThemeChoice::Light);
+        assert!(app.settings.custom_theme.is_none());
+        assert_eq!(app.palette, crate::theme::Palette::light());
+        click(&mut app, &mut tour, &ctx, "Dark");
+        assert_eq!(app.settings.theme, ThemeChoice::Dark);
+        // "System" is also the Font row's value, so the card is found by its
+        // place: the first of the three, one card's pitch left of Light.
+        let (light, dark) = (tour.labels["Light"], tour.labels["Dark"]);
+        let system = light - (dark - light);
+        for pressed in [true, false] {
             frame(
                 &mut app,
                 &mut tour,
                 &ctx,
                 vec![
-                    Event::PointerMoved(menu_pos),
-                    Event::MouseWheel {
-                        unit: egui::MouseWheelUnit::Point,
-                        delta: vec2(0.0, 30.0),
+                    Event::PointerMoved(system),
+                    Event::PointerButton {
+                        pos: system,
+                        button: PointerButton::Primary,
+                        pressed,
                         modifiers: Modifiers::NONE,
-                        phase: egui::TouchPhase::Move,
-                        source: egui::MouseWheelSource::Unknown,
                     },
                 ],
             );
         }
-        // Back at the top, Catppuccin is in full view (Nord can sit at the
-        // menu's cut edge now that it lists more palettes).
-        click(&mut app, &mut tour, &ctx, "Catppuccin");
-        assert_eq!(
-            app.settings.custom_theme.as_deref(),
-            Some("Catppuccin.json")
-        );
-        assert_eq!(
-            app.palette.window,
-            egui::Color32::from_rgb(0x1e, 0x1e, 0x2e)
-        );
-        click(&mut app, &mut tour, &ctx, "Catppuccin");
-        click(&mut app, &mut tour, &ctx, "Follow system");
         assert!(app.settings.custom_theme.is_none());
         assert_eq!(app.settings.theme, ThemeChoice::System);
     }
@@ -2005,8 +1986,9 @@ mod tests {
             output.textures_delta.clear();
             assert!(
                 !tour.failed,
-                "missing target at {at:.2}s, cue {}",
-                tour.next
+                "missing target at {at:.2}s, cue {}; on screen: {:?}",
+                tour.next,
+                tour.labels.keys().collect::<Vec<_>>()
             );
         }
         let missing: Vec<_> = features
@@ -2091,8 +2073,9 @@ mod tests {
             each(&mut app, &tour, &ctx);
             assert!(
                 !tour.failed,
-                "missing target at {at:.2}s, cue {}",
-                tour.next
+                "missing target at {at:.2}s, cue {}; on screen: {:?}",
+                tour.next,
+                tour.labels.keys().collect::<Vec<_>>()
             );
         }
         app
@@ -2326,8 +2309,9 @@ mod tests {
             output.textures_delta.clear();
             assert!(
                 !tour.failed,
-                "missing target at {at:.2}s, cue {}",
-                tour.next
+                "missing target at {at:.2}s, cue {}; on screen: {:?}",
+                tour.next,
+                tour.labels.keys().collect::<Vec<_>>()
             );
         }
         assert_eq!(
