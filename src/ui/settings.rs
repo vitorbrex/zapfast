@@ -119,7 +119,7 @@ fn row_icon(source: &str) -> Option<Icon> {
         // Storage and files
         "Message archive" => Icon::Archive,
         "Downloads" => Icon::Download,
-        "Open folder" => Icon::Inbox,
+        "Open download folder" => Icon::Inbox,
         "Restore default folder" => Icon::RotateLeft,
         "Log" => Icon::FileText,
         // Help and about
@@ -1441,7 +1441,7 @@ fn sections(app: &App) -> Vec<Section> {
         |app| app.actions.push(Action::PickDownloadFolder),
     );
     files.nav(
-        translated(locale, "Open folder"),
+        translated(locale, "Open download folder"),
         "",
         "",
         Some(Icon::ExternalLink),
