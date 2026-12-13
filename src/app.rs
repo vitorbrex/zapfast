@@ -986,6 +986,19 @@ pub struct App {
     /// Whether the full call screen is put aside so a chat can be read while
     /// the call runs. The call itself is untouched; a bar offers the way back.
     pub call_surface_hidden: bool,
+    /// Whether the main window was put away on a live call, which the small floating
+    /// window keeps in view. See `ui::call_float`.
+    pub call_float_open: bool,
+    /// The floating window was closed on purpose: it stays closed until the
+    /// main window comes back or the call ends.
+    pub call_float_dismissed: bool,
+    /// Frames left before the main window is minimized behind its floating
+    /// window: the small window must exist first, because a minimized window
+    /// paints no frame of its own and so could not open it.
+    pub call_float_minimize_in: u8,
+    /// The main window has been seen minimized since the floating window
+    /// opened, so seeing it back means the call should return to it.
+    pub call_float_seen_minimized: bool,
     /// Whether the call surface has taken the whole screen. A window state:
     /// leaving it never touches the call, and a call that ends puts the
     /// window back itself.
@@ -1942,6 +1955,10 @@ impl App {
             call_chat_draft: String::new(),
             call_more_open: false,
             call_surface_hidden: false,
+            call_float_open: false,
+            call_float_dismissed: false,
+            call_float_minimize_in: 0,
+            call_float_seen_minimized: false,
             call_fullscreen: false,
             call_notified: None,
             call_rings: None,
@@ -8182,12 +8199,61 @@ impl App {
         // Close the window and continue headless when background mode is
         // enabled. Decided here rather than in `frame_ui`, which eframe skips
         // for a minimized window: closing one from the taskbar quit instead.
-        if ctx.input(|input| input.viewport().close_requested())
-            && !self.quit_requested
-            && self.keeps_running_on_close()
-        {
-            self.hide_intent = true;
+        let call_live = self.call.as_ref().is_some_and(|call| call.phase.is_live());
+        let minimized = ctx.input(|input| input.viewport().minimized) == Some(true);
+        if ctx.input(|input| input.viewport().close_requested()) && !self.quit_requested {
+            if call_live {
+                // Closing the window must not end the call, with or without a
+                // tray: the window is minimized instead, behind the call's
+                // small window (`ui::call_float`).
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.minimize_behind_call_float(ctx);
+            } else if self.keeps_running_on_close() {
+                self.hide_intent = true;
+            }
+        } else if call_live && minimized && !self.call_float_open && !self.call_float_dismissed {
+            // Minimized by the system (title bar, taskbar): bring the window
+            // back for a moment so the small one can open, then minimize it.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            self.minimize_behind_call_float(ctx);
         }
+        if self.call_float_minimize_in > 0 {
+            self.call_float_minimize_in -= 1;
+            if self.call_float_minimize_in == 0 && self.call_float_open {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            } else {
+                ctx.request_repaint();
+            }
+        } else if self.call_float_open {
+            if minimized {
+                self.call_float_seen_minimized = true;
+            } else if self.call_float_seen_minimized {
+                // The window is back: the call goes on in it.
+                self.call_float_open = false;
+                self.call_float_seen_minimized = false;
+            }
+        }
+        // Only a window that reports itself restored brings the small window
+        // back into play: a pass without that report must not reopen one
+        // that was just closed.
+        let restored = ctx.input(|input| input.viewport().minimized) == Some(false);
+        if restored || !call_live {
+            self.call_float_dismissed = false;
+        }
+        if !call_live {
+            self.call_float_open = false;
+            self.call_float_minimize_in = 0;
+            self.call_float_seen_minimized = false;
+        }
+    }
+
+    /// Opens the call's small window now and minimizes the main one two
+    /// frames later, once the small window exists.
+    fn minimize_behind_call_float(&mut self, ctx: &egui::Context) {
+        self.call_float_open = true;
+        self.call_float_seen_minimized = false;
+        self.call_float_minimize_in = 3;
+        ctx.request_repaint();
     }
 
     pub fn load_custom_themes(&mut self) {
@@ -20637,6 +20703,65 @@ mod tests {
         app.settings.keep_running_in_background = true;
         assert!(app.keeps_running_on_close());
         assert!(Resident::start_hidden(&mut app));
+    }
+
+    /// Closes the window in one pass of `window_logic`, as the system's close button does.
+    fn close_window(app: &mut App, ctx: &egui::Context) -> egui::FullOutput {
+        let mut input = egui::RawInput::default();
+        let info = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        info.events.push(egui::ViewportEvent::Close);
+        let mut output = ctx.run_ui(input, |ui| app.window_logic(ui.ctx()));
+        output.textures_delta.clear();
+        output
+    }
+
+    /// Closing the window during a live call must not end the call or leave the app, with a tray
+    /// or without one: the window is minimized, and the call's floating window (which opens
+    /// while the window is minimized) holds the call.
+    #[test]
+    fn closing_the_window_on_a_live_call_minimizes_it_with_or_without_a_tray() {
+        for tray in [true, false] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.test_tray_shown = Some(tray);
+            app.settings.keep_running_in_background = tray;
+            crate::demo::call_sample(&mut app, false, false);
+            assert!(app.call.as_ref().is_some_and(|call| call.phase.is_live()));
+            let output = close_window(&mut app, &ctx);
+            assert!(
+                !app.hide_intent,
+                "the app does not leave its loop: the call would die"
+            );
+            let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+            assert!(commands.contains(&egui::ViewportCommand::CancelClose));
+            assert!(!commands.contains(&egui::ViewportCommand::Visible(false)));
+            assert!(app.call_float_open, "the small window opens first");
+            assert!(!commands.contains(&egui::ViewportCommand::Minimized(true)));
+            // Then the main window is minimized, a few frames later.
+            let mut minimized = false;
+            for _ in 0..5 {
+                let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    app.window_logic(ui.ctx());
+                });
+                minimized |= output.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .contains(&egui::ViewportCommand::Minimized(true));
+            }
+            assert!(minimized, "the main window ends up minimized");
+            assert!(app.call.is_some(), "the call itself is untouched");
+        }
+    }
+
+    /// With no call, closing hides the app as before: the floating window changes nothing there.
+    #[test]
+    fn closing_the_window_without_a_call_hides_it_as_before() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        app.test_tray_shown = Some(true);
+        let output = close_window(&mut app, &ctx);
+        assert!(app.hide_intent);
+        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(!commands.contains(&egui::ViewportCommand::Minimized(true)));
     }
 
     /// At login on GNOME the tray watcher comes up after ZapFast (#429): a

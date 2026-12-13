@@ -764,6 +764,9 @@ impl Shell {
         let Some(shot) = self.shot.as_mut() else {
             return;
         };
+        // A capture holds the main window only: the call's floating window is drawn
+        // inside it, as egui does where the system gives no second window.
+        ctx.set_embed_viewports(self.app.call_float_open);
         ctx.request_repaint();
         if !shot.asked && std::time::Instant::now() >= shot.due {
             let taken = std::sync::Arc::clone(&shot.image);

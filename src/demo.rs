@@ -3366,6 +3366,15 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     call.muted = part == "call-minimized-muted";
                 }
             }
+            // The call kept in its own small window, with the main window put away.
+            "call-float" | "call-float-muted" => {
+                call_sample(app, false, false);
+                app.call_float_open = true;
+                app.call_surface_hidden = true;
+                if let Some(call) = app.call.as_mut() {
+                    call.muted = part == "call-float-muted";
+                }
+            }
             // The menu of more options, open over the bar.
             "call-more" => {
                 call_sample(app, false, false);
@@ -29941,6 +29950,188 @@ mod call_surface_tests {
             app.call_surface_hidden,
             "hanging up is not a way back to the call"
         );
+    }
+
+    /// One frame of the floating window's content alone, `time` seconds into the run.
+    fn float_frame(
+        app: &mut App,
+        ctx: &egui::Context,
+        time: f64,
+        events: Vec<egui::Event>,
+    ) -> (egui::FullOutput, crate::ui::call_float::Outcome) {
+        let mut outcome = crate::ui::call_float::Outcome::Stay;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(440.0, 72.0),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                outcome = crate::ui::call_float::content(app, ui);
+            },
+        );
+        output.textures_delta.clear();
+        (output, outcome)
+    }
+
+    fn float_centre(output: &egui::FullOutput, label: &str) -> egui::Pos2 {
+        output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("accessibility tree")
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .and_then(|(_, node)| node.bounds())
+            .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+            .unwrap_or_else(|| panic!("{label} is not in the floating window"))
+    }
+
+    /// A click; whether the window asked to go back to the call.
+    fn float_click(app: &mut App, ctx: &egui::Context, time: f64, pos: egui::Pos2) -> bool {
+        float_click_outcome(app, ctx, time, pos) == crate::ui::call_float::Outcome::Back
+    }
+
+    fn float_click_outcome(
+        app: &mut App,
+        ctx: &egui::Context,
+        time: f64,
+        pos: egui::Pos2,
+    ) -> crate::ui::call_float::Outcome {
+        float_frame(app, ctx, time, vec![egui::Event::PointerMoved(pos)]);
+        let mut result = crate::ui::call_float::Outcome::Stay;
+        for (step, pressed) in [true, false].into_iter().enumerate() {
+            let outcome = float_frame(
+                app,
+                ctx,
+                time + 0.01 * (step + 1) as f64,
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            )
+            .1;
+            if outcome != crate::ui::call_float::Outcome::Stay {
+                result = outcome;
+            }
+        }
+        result
+    }
+
+    /// The X of the small window closes only that window: the call goes on, the main window
+    /// stays minimized and the small one does not come back until the main one has.
+    #[test]
+    fn the_close_button_of_the_floating_window_leaves_the_call_running() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let close = float_centre(&output, "Close window (the call goes on)");
+        let outcome = float_click_outcome(&mut app, &ctx, 1.0, close);
+        assert_eq!(outcome, crate::ui::call_float::Outcome::Close);
+        assert!(
+            !app.actions.iter().any(|a| matches!(a, Action::HangupCall)),
+            "closing the window does not hang up"
+        );
+        assert!(app.call.as_ref().is_some_and(|c| c.phase.is_live()));
+        let back = float_centre(&output, "Open the app");
+        assert_eq!(
+            float_click_outcome(&mut app, &ctx, 2.0, back),
+            crate::ui::call_float::Outcome::Back
+        );
+    }
+
+    /// The call's small window holds the microphone and the red hang up, and a double click on
+    /// the rest of it asks for the call screen back. A single click does not.
+    #[test]
+    fn the_floating_window_holds_the_controls_and_a_double_click_goes_back() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        for tip in ["Mute", "Hang up", "Return to the call"] {
+            float_centre(&output, tip);
+        }
+        let mute = float_centre(&output, "Mute");
+        assert!(!float_click(&mut app, &ctx, 1.0, mute));
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::SetCallMuted(true))),
+            "the microphone control mutes"
+        );
+        let hang_up = float_centre(&output, "Hang up");
+        assert!(
+            !float_click(&mut app, &ctx, 2.0, hang_up),
+            "a control is not a way back"
+        );
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::HangupCall)),
+            "the red button hangs up"
+        );
+
+        // The body of the card: one click leaves the window as it is, two take it back.
+        let body = egui::pos2(60.0, 4.0);
+        assert!(
+            !float_click(&mut app, &ctx, 3.0, body),
+            "one click is not a way back"
+        );
+        let first = float_click(&mut app, &ctx, 4.0, body);
+        let second = float_click(&mut app, &ctx, 4.1, body);
+        assert!(first || second, "a double click goes back to the call");
+    }
+
+    /// The small window is wanted only for a call that is live, and only once the main window is
+    /// put away (minimized, or closed to the background).
+    #[test]
+    fn the_floating_window_is_wanted_only_for_a_live_call_with_the_window_put_away() {
+        let (mut app, ctx) = on_a_call();
+        assert!(
+            !crate::ui::call_float::wanted(&app, &ctx),
+            "the window is in front"
+        );
+        app.call_float_open = true;
+        assert!(crate::ui::call_float::wanted(&app, &ctx));
+        app.call_float_dismissed = true;
+        assert!(
+            !crate::ui::call_float::wanted(&app, &ctx),
+            "closed on purpose"
+        );
+        app.call_float_dismissed = false;
+        app.call = None;
+        assert!(
+            !crate::ui::call_float::wanted(&app, &ctx),
+            "no call, no window"
+        );
+
+        let (app, ctx) = on_a_call();
+        let mut input = egui::RawInput::default();
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .minimized = Some(true);
+        let mut wanted = false;
+        let mut output = ctx.run_ui(input, |ui| {
+            wanted = crate::ui::call_float::wanted(&app, ui.ctx());
+        });
+        output.textures_delta.clear();
+        assert!(wanted, "a minimized window on a live call gets it too");
     }
 
     #[test]

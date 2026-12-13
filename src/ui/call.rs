@@ -394,6 +394,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let palette = app.palette;
+    let mini = mini_colors(&palette);
     let locale = app.locale;
     let peer = app.call_name();
     let picture = app.call_avatar();
@@ -410,7 +411,8 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(MINI_MAX_WIDTH));
             let card = Frame::new()
-                .fill(MINI_FILL)
+                .fill(mini.fill)
+                .stroke(egui::Stroke::new(1.0, mini.edge))
                 .corner_radius(CornerRadius::same(CARD_RADIUS))
                 .inner_margin(Margin::same(MINI_PADDING as i8));
             // The card's click is registered before the buttons are drawn, at
@@ -440,22 +442,22 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
                             ui,
                             peer.clone(),
                             theme::TextStyle::TitleCard.font(),
-                            MINI_TEXT,
+                            mini.text,
                         );
                         theme::text(
                             ui,
                             status(locale, &call),
                             theme::TextStyle::LabelButton.font(),
-                            MINI_MUTED,
+                            mini.muted,
                         );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        theme::icon(ui, Icon::Lock, 16.0, MINI_MUTED);
+                        theme::icon(ui, Icon::Lock, 16.0, mini.muted);
                     });
                 });
                 // Row 2: camera and microphone on the left, the rest on the right.
                 ui.horizontal(|ui| {
-                    let neutral = (MINI_PILL, MINI_TEXT);
+                    let neutral = (mini.pill, mini.text);
                     let alert = (palette.danger_fill, Color32::WHITE);
                     let camera = call.group.is_none() || call.video;
                     if camera {
@@ -487,7 +489,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
                         let tip = gettext(locale, "More");
                         let open = app.call_more_open;
                         let colors = if open {
-                            (MINI_TEXT, MINI_FILL)
+                            (mini.text, mini.fill)
                         } else {
                             neutral
                         };
@@ -525,17 +527,33 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
-/// The mini bar's card: dark in either theme, like the video scrim, so the
-/// call keeps one look beside a light or a dark list.
-const MINI_FILL: Color32 = Color32::from_rgb(31, 44, 52);
-/// The pills on the card.
-const MINI_PILL: Color32 = Color32::from_rgb(55, 71, 81);
-/// Words and icons on the card (white on the fill, well over 4.5:1).
-const MINI_TEXT: Color32 = Color32::from_rgb(241, 245, 247);
-/// The length and the lock (about 7:1 on the fill).
-const MINI_MUTED: Color32 = Color32::from_rgb(170, 184, 192);
-const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
-const MINI_AVATAR: f32 = 48.0;
+/// The colours of the mini card, taken from the active theme: the raised
+/// surface, a neutral pill on it, the words and the quieter words. The same
+/// roles in the dark and the light theme; the hang up button keeps the
+/// design system's red (`Palette::danger_fill`).
+#[derive(Clone, Copy)]
+pub(super) struct MiniColors {
+    pub fill: Color32,
+    pub edge: Color32,
+    pub pill: Color32,
+    pub text: Color32,
+    pub muted: Color32,
+    /// The ring around a hovered or pressed button.
+    pub ring: Color32,
+}
+
+pub(super) fn mini_colors(palette: &Palette) -> MiniColors {
+    MiniColors {
+        fill: palette.overlay,
+        edge: palette.outline,
+        pill: palette.surface_active,
+        text: palette.text,
+        muted: palette.secondary,
+        ring: palette.secondary,
+    }
+}
+pub(super) const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
+pub(super) const MINI_AVATAR: f32 = 48.0;
 /// The gap between the card and the edges of its host, and the card's padding.
 const MINI_GAP: f32 = 8.0;
 const MINI_PADDING: f32 = 12.0;
@@ -749,12 +767,31 @@ fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pa
 }
 
 /// One pill of the bar: fully rounded, 56 by 48, or the wider hang up.
-fn pill(
+pub(super) fn pill(
+    ui: &mut egui::Ui,
+    size: Vec2,
+    icon: Icon,
+    colors: (Color32, Color32),
+    tooltip: &str,
+    enabled: bool,
+) -> egui::Response {
+    pill_toward(ui, size, icon, colors, colors.1, tooltip, true, enabled)
+}
+
+/// A pill whose hover and pressed fills move toward `toward`: the icon tint
+/// for a neutral pill, black for the red one, which darkens instead of
+/// turning grey. `tooltip` is always the accessible name; `show_tip` says
+/// whether it also shows on hover (the floating window is too short for one: it
+/// would cover the neighbouring buttons).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pill_toward(
     ui: &mut egui::Ui,
     size: Vec2,
     icon: Icon,
     (fill, tint): (Color32, Color32),
+    toward: Color32,
     tooltip: &str,
+    show_tip: bool,
     enabled: bool,
 ) -> egui::Response {
     let sense = if enabled {
@@ -768,8 +805,10 @@ fn pill(
     crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
     let fill = if !enabled {
         fill.gamma_multiply(0.6)
+    } else if response.is_pointer_button_down_on() {
+        theme::blend(fill, toward, 0.24)
     } else if response.hovered() {
-        theme::blend(fill, tint, 0.12)
+        theme::blend(fill, toward, 0.12)
     } else {
         fill
     };
@@ -777,12 +816,15 @@ fn pill(
         .rect_filled(rect, CornerRadius::same((size.y / 2.0) as u8), fill);
     icon.image(tint, 20.0)
         .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(20.0)));
-    if enabled {
-        response
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tooltip)
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
+        response
+    };
+    if show_tip {
         response.on_hover_text(tooltip)
+    } else {
+        response
     }
 }
 
@@ -2007,6 +2049,44 @@ pub(crate) fn call_texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mini_call_card_keeps_its_contrast_in_both_themes() {
+        use crate::theme::contrast;
+        for (name, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
+            let mini = mini_colors(&palette);
+            for (what, ink, ground, floor) in [
+                ("text on card", mini.text, mini.fill, 4.5),
+                ("text on button", mini.text, mini.pill, 4.5),
+                ("secondary on card", mini.muted, mini.fill, 4.5),
+                ("icon on button", mini.text, mini.pill, 3.0),
+                ("hang up icon", Color32::WHITE, palette.danger_fill, 4.5),
+                ("icon on hover", mini.text, palette.surface_hover, 3.0),
+                ("icon pressed", mini.text, palette.surface_active, 3.0),
+                ("hover ring on card", mini.ring, mini.fill, 3.0),
+                ("hover ring on button", mini.ring, mini.pill, 3.0),
+                (
+                    "hover ring on hover fill",
+                    mini.ring,
+                    palette.surface_hover,
+                    3.0,
+                ),
+            ] {
+                let ratio = contrast(ink, ground);
+                assert!(ratio >= floor, "{name} {what}: {ratio:.2} < {floor}");
+            }
+            // The red button darkens under the mouse and keeps its white icon.
+            let red = palette.danger_fill;
+            let hovered = theme::blend(red, Color32::BLACK, 0.12);
+            let pressed = theme::blend(red, Color32::BLACK, 0.24);
+            assert!(contrast(Color32::WHITE, hovered) >= contrast(Color32::WHITE, red));
+            assert!(contrast(Color32::WHITE, pressed) >= contrast(Color32::WHITE, hovered));
+            assert!(
+                contrast(Color32::WHITE, pressed) >= 4.5,
+                "{name} hang up pressed"
+            );
+        }
+    }
 
     #[test]
     fn tiles_fill_the_room_without_overlapping() {
