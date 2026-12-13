@@ -4157,6 +4157,9 @@ pub struct Field<'a> {
     pub error: Option<&'a str>,
     /// Room kept right of the text for the `trailing` slot.
     pub trailing_width: f32,
+    /// How far before the right edge the underline stops, so it does not run
+    /// under a `trailing` widget. 0 draws it the full width.
+    pub line_inset: f32,
 }
 
 /// The idle underline of a form field (the reference's input border).
@@ -4269,7 +4272,10 @@ pub fn form_field(
     painter.rect_filled(
         Rect::from_min_max(
             pos2(text_left, line_y),
-            pos2(rect.right(), line_y + thickness),
+            pos2(
+                (rect.right() - field.line_inset).max(text_left),
+                line_y + thickness,
+            ),
         ),
         0.0,
         line_color,
@@ -4295,9 +4301,12 @@ pub fn form_field(
         }
     }
     if let Some(trailing) = trailing {
+        // As tall as the tallest thing a slot holds, centred on the text, so
+        // a pill centres on the value row instead of hanging below it.
+        let half = value_rect.height().max(PILL_HEIGHT) / 2.0;
         let slot = Rect::from_min_max(
-            pos2(text_right, value_rect.top()),
-            pos2(rect.right(), value_rect.bottom()),
+            pos2(text_right, value_rect.center().y - half),
+            pos2(rect.right(), value_rect.center().y + half),
         );
         let mut child = ui.new_child(
             UiBuilder::new()
@@ -4776,6 +4785,21 @@ pub fn secondary_pill(
     icon: Option<Icon>,
     label: &str,
 ) -> egui::Response {
+    secondary_pill_tinted(ui, palette, icon, label, palette.brand(), None, false)
+}
+
+/// [`secondary_pill`] in another colour: `ink` for the icon and label, and
+/// with `danger` an outline and hover fill of the same colour, for an action
+/// that takes something away.
+pub fn secondary_pill_tinted(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Option<Icon>,
+    label: &str,
+    ink: Color32,
+    icon_ink: Option<Color32>,
+    danger: bool,
+) -> egui::Response {
     let height = 40.0;
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
@@ -4783,10 +4807,11 @@ pub fn secondary_pill(
     if ui.is_rect_visible(rect) {
         let radius = CornerRadius::same(20);
         let painter = ui.painter();
+        let tint = if danger { ink } else { palette.text };
         let fill = if response.is_pointer_button_down_on() {
-            palette.text.gamma_multiply(0.2)
+            tint.gamma_multiply(0.2)
         } else if response.hovered() {
-            palette.text.gamma_multiply(0.1)
+            tint.gamma_multiply(0.1)
         } else {
             Color32::TRANSPARENT
         };
@@ -4794,11 +4819,10 @@ pub fn secondary_pill(
         painter.rect_stroke(
             rect,
             radius,
-            Stroke::new(1.0, field_line(palette)),
+            Stroke::new(1.0, if danger { ink } else { field_line(palette) }),
             egui::StrokeKind::Inside,
         );
-        let galley =
-            painter.layout_no_wrap(label.to_owned(), theme::semibold(14.0), palette.brand());
+        let galley = painter.layout_no_wrap(label.to_owned(), theme::semibold(14.0), ink);
         let icon_room = icon.map_or(0.0, |_| 18.0 + 8.0);
         let left = rect.center().x - (galley.size().x + icon_room) / 2.0;
         if let Some(icon) = icon {
@@ -4807,11 +4831,11 @@ pub fn secondary_pill(
                 icon,
                 Rect::from_min_size(pos2(left, rect.center().y - 9.0), Vec2::splat(18.0)),
                 18.0,
-                palette.brand(),
+                icon_ink.unwrap_or(ink),
             );
         }
         let top = rect.center().y - galley.size().y / 2.0;
-        painter.galley(pos2(left + icon_room, top), galley, palette.brand());
+        painter.galley(pos2(left + icon_room, top), galley, ink);
     }
     theme::focus_outline(ui, response.id, rect, 20.0);
     response
@@ -4907,6 +4931,14 @@ pub fn dialog_footer(
 /// rest, the label in the text colour, `surface` on hover and
 /// `surface_active` while pressed. No shadow. A dialog's footer puts them
 /// right-aligned, the primary last ([`dialog_footer`]).
+pub fn text_pill_width(ui: &Ui, label: &str) -> f32 {
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), theme::semibold(14.0), Color32::WHITE);
+    (galley.size().x + 2.0 * 20.0).max(88.0).ceil()
+}
+
+/// The design system's text button, sized to its label (see [`text_pill_width`]).
 pub fn text_pill(ui: &mut Ui, palette: &Palette, label: &str, primary: bool) -> egui::Response {
     text_pill_sized(ui, palette, label, primary, None)
 }
@@ -5540,16 +5572,6 @@ mod raw_controls {
             "picker.rs",
             "gif_tab",
             "key field with its buttons on one row",
-        ),
-        (
-            "picker.rs",
-            "new_pack_row",
-            "name field with its buttons on one row",
-        ),
-        (
-            "picker.rs",
-            "import_row",
-            "link field with its buttons on one row",
         ),
         (
             "polls.rs",

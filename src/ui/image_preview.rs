@@ -1606,20 +1606,64 @@ pub fn show_sticker(app: &mut App, ctx: &egui::Context) {
                 {
                     return;
                 }
-                let (icon, label, action) = match favorite {
-                    Some(saved) => (
-                        Icon::StarOff,
-                        "Remove from favorites",
-                        Action::ForgetSticker(saved),
-                    ),
+                // Adding is the brand's outlined pill with an empty star;
+                // removing is the same pill in the danger colour with a
+                // filled warning-yellow star, so the two never read alike.
+                let (label, action, remove) = match favorite {
+                    Some(saved) => ("Remove from favorites", Action::ForgetSticker(saved), true),
                     None => (
-                        Icon::Star,
                         "Add to favorites",
                         Action::SaveSticker(preview.path().to_owned()),
+                        false,
                     ),
                 };
                 let label = crate::i18n::gettext(app.locale, label);
-                let button = theme::soft_button(ui, &palette, Some(icon), &label, false);
+                let button = ui
+                    .scope(|ui| {
+                        ui.set_max_width(side.min(280.0));
+                        if remove {
+                            // Both colours are pulled only as far as needed
+                            // to read on the card: 4.5:1 for the label, 3:1
+                            // for the star.
+                            let toward =
+                                if crate::theme::contrast(palette.overlay, egui::Color32::BLACK)
+                                    > crate::theme::contrast(palette.overlay, egui::Color32::WHITE)
+                                {
+                                    egui::Color32::BLACK
+                                } else {
+                                    egui::Color32::WHITE
+                                };
+                            let ink = crate::theme::readable_on(
+                                palette.overlay,
+                                palette.danger,
+                                toward,
+                                4.5,
+                            );
+                            let star = crate::theme::readable_on(
+                                palette.overlay,
+                                palette.warning,
+                                egui::Color32::BLACK,
+                                3.0,
+                            );
+                            crate::ui::widgets::secondary_pill_tinted(
+                                ui,
+                                &palette,
+                                Some(Icon::StarFill),
+                                &label,
+                                ink,
+                                Some(star),
+                                true,
+                            )
+                        } else {
+                            crate::ui::widgets::secondary_pill(
+                                ui,
+                                &palette,
+                                Some(Icon::Star),
+                                &label,
+                            )
+                        }
+                    })
+                    .inner;
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(sticker_favorite_id(), button.rect));
                 if button.clicked() {
