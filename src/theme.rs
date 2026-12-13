@@ -2210,7 +2210,10 @@ mod tests {
             assert!(edge >= 3.0, "{name}: popover edge {edge:.2}:1 on the card");
             // The hovered row reads against the popover it sits in.
             let hover = contrast(p.menu_hover(), p.popover());
-            assert!(hover >= 1.2, "{name}: menu hover {hover:.2}:1 on the popover");
+            assert!(
+                hover >= 1.2,
+                "{name}: menu hover {hover:.2}:1 on the popover"
+            );
             assert_eq!(p.popover().a(), 255, "{name}: the popover is opaque");
         }
     }
