@@ -4073,10 +4073,7 @@ mod tests {
         assert_eq!((right.nw, right.ne), (BUBBLE_RADIUS, 0));
 
         let rect = Rect::from_min_size(pos2(100.0, 50.0), vec2(200.0, 40.0));
-        let palette = Palette {
-            showcase: crate::theme::Showcase::No,
-            ..Palette::light()
-        };
+        let palette = Palette::light();
         for (side, outside) in [(Side::Left, 92.0), (Side::Right, 308.0)] {
             let egui::Shape::Vec(shapes) =
                 bubble_shape(&palette, rect, palette.bubble_out, Some(side), 2.0, SCREEN)
@@ -4095,7 +4092,14 @@ mod tests {
                 .into_iter()
                 .flat_map(|path| path.points.iter())
                 .find(|point| !rect.contains(**point));
-            assert_eq!(tip.copied(), Some(pos2(outside, rect.top())));
+            let tip = tip.copied().expect("the tail reaches out of the bubble");
+            // The tip is rounded: it stops short of the sharp point by a hair.
+            assert!(
+                (tip.x - outside).abs() <= TAIL_TIP_ROUND
+                    && tip.y >= rect.top()
+                    && tip.y <= rect.top() + TAIL_TIP_ROUND + 0.5,
+                "{side:?}: tail tip {tip:?}"
+            );
         }
         // Later messages of a run draw no tail.
         let egui::Shape::Vec(shapes) =

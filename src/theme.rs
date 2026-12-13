@@ -483,8 +483,10 @@ impl Palette {
     pub fn group_fill(&self) -> Color32 {
         if self.showcase_dark() {
             self.overlay
-        } else {
+        } else if self.showcase != Showcase::No {
             self.surface
+        } else {
+            blend(self.panel, self.surface, 0.5)
         }
     }
 
