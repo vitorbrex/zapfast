@@ -3072,6 +3072,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.settings.show_wallpaper = true;
                 app.settings.sent_bubble = Some(crate::wallpaper::BUBBLES[8]);
             }
+            // A conversation under one theme of the list (`chat-theme=2`).
+            choice if choice.starts_with("chat-theme=") => {
+                let index: usize = choice["chat-theme=".len()..].parse().unwrap_or(0);
+                let theme = crate::wallpaper::THEMES[index.min(crate::wallpaper::THEMES.len() - 1)];
+                app.open_chat = Some(SAMPLES[0].id.to_owned());
+                app.settings.wallpaper_choice = Some(theme.choice);
+                app.settings.show_wallpaper = theme.doodles;
+                app.settings.sent_bubble =
+                    (theme.bubble != crate::wallpaper::DEFAULT_BUBBLE).then_some(theme.bubble);
+            }
             // The call surface itself: the incoming call waiting to be answered, and a call that
             // has been up for a few minutes.
             "call" => call_sample(app, true, false),

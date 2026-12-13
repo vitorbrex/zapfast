@@ -8097,7 +8097,7 @@ impl App {
                     == egui::Theme::Dark
             }
         };
-        let mut palette = self.settings.cached_palette().unwrap_or_else(|| {
+        let palette = self.settings.cached_palette().unwrap_or_else(|| {
             if self.settings.theme == ThemeChoice::Messages {
                 if dark {
                     Palette::messages()
@@ -8110,6 +8110,9 @@ impl App {
                 Palette::light()
             }
         });
+        // The design-system layout is fixed by the base colours, before the
+        // chat theme recolours the sent bubble.
+        let mut palette = palette.classified();
         // The sent-bubble colour of the wallpaper screen. Messages keeps its
         // own blue.
         if let Some(base) = self.settings.sent_bubble
