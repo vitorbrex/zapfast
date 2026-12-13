@@ -141,11 +141,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) -> Option<Rect> {
     // Otherwise it takes a column beside the conversation, which narrows.
     // WDS: a poll's votes take ~45% of the window (568 of 1268 in the
     // reference, `enquete-wds.md` §3); that width is not the one saved.
-    let poll = app.palette.showcase()
-        && app
-            .info
-            .as_ref()
-            .is_some_and(|info| info.view == InfoView::PollResults);
+    let poll = app
+        .info
+        .as_ref()
+        .is_some_and(|info| info.view == InfoView::PollResults);
     let wanted = if poll {
         (ui.ctx().content_rect().width() * POLL_PANE_SHARE).max(app.settings.info_pane_width)
     } else {

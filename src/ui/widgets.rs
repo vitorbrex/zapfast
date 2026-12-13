@@ -2898,8 +2898,8 @@ pub const CARD_RADIUS: u8 = 16;
 /// Whether the panes draw as cards on the window, as the dark showcase does:
 /// the list and the conversation stand apart by their own level, with no
 /// line between them.
-pub fn cards(palette: &Palette) -> bool {
-    palette.showcase()
+pub fn cards(_palette: &Palette) -> bool {
+    true
 }
 
 /// The frame of a pane drawn as a card: the window's level all around, the
@@ -2940,7 +2940,6 @@ pub use fastframe_ui::paint::Side;
 pub const BUBBLE_RADIUS: u8 = 8;
 /// How far a bubble's tail reaches out from its side, and down from its top.
 pub const TAIL_WIDTH: f32 = 8.0;
-const TAIL_HEIGHT: f32 = 11.0;
 /// The showcase's tail height and the rounding of its tip.
 const SHOWCASE_TAIL_HEIGHT: f32 = 13.0;
 const TAIL_TIP_ROUND: f32 = 2.5;
@@ -3001,14 +3000,10 @@ pub fn bubble_shape(
         let top = rect.top();
         // WhatsApp Web's tail, measured: 8 by 13, its outer top corner
         // rounded (redrawn from the measures, not from its artwork).
-        let height = if palette.showcase() {
-            SHOWCASE_TAIL_HEIGHT
-        } else {
-            TAIL_HEIGHT
-        };
+        let height = SHOWCASE_TAIL_HEIGHT;
         let reach = height * (TAIL_WIDTH + into.abs()) / TAIL_WIDTH;
         let mut points = vec![pos2(edge + into, top), pos2(edge + into, top + reach)];
-        if palette.showcase() {
+        {
             // A quadratic curve rounds the tip between the slope and the top.
             let tip = pos2(edge + out, top);
             let slope = (pos2(edge, top + height) - tip).normalized();
@@ -3020,8 +3015,6 @@ pub fn bubble_shape(
                 let b = tip.lerp(along, t);
                 points.push(a.lerp(b, t));
             }
-        } else {
-            points.push(pos2(edge + out, top));
         }
         // Clockwise winding either way.
         if side == Side::Right {

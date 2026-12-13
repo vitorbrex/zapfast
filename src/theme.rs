@@ -535,11 +535,7 @@ impl Palette {
     /// opaque.
     pub fn rail(&self) -> Color32 {
         // The rail is the navigation bar's own tone.
-        if self.dark {
-            self.window
-        } else {
-            Color32::from_rgb(0xf7, 0xf5, 0xf3)
-        }
+        self.window
     }
 
     /// The conversation's background on a vibrant theme: mostly `color`,
@@ -1005,11 +1001,7 @@ pub fn apply(ctx: &egui::Context, palette: &Palette) {
     visuals.selection.stroke = Stroke::new(FOCUS_STROKE_WIDTH, palette.accent);
     // Menus and dialogs on the dark showcase stand a level above what lies
     // under them by their fill alone, as the reference draws them.
-    visuals.window_stroke = if palette.showcase() {
-        Stroke::NONE
-    } else {
-        Stroke::new(1.0, palette.outline)
-    };
+    visuals.window_stroke = Stroke::NONE;
     visuals.window_corner_radius = CornerRadius::same(RADIUS + 2);
     visuals.menu_corner_radius = CornerRadius::same(RADIUS);
     visuals.window_shadow = palette.modal_shadow();
@@ -2230,7 +2222,7 @@ mod tests {
                     p.modal_shadow() == egui::epaint::Shadow::NONE,
                 ),
                 ("whatsapp bubbles", p.bubbles == BubbleStyle::WhatsApp),
-                ("showcase", p.showcase()),
+                ("showcase", p.showcase != Showcase::No),
             ];
             shape.extend(steps);
             shape
@@ -2857,7 +2849,7 @@ mod input_line {
     #[test]
     fn the_input_line_reads_on_every_surface() {
         for palette in [Palette::light(), Palette::dark()] {
-            assert!(palette.showcase());
+            assert_ne!(palette.showcase, super::Showcase::No);
             let surfaces = [
                 ("window", palette.window),
                 ("panel", palette.panel),

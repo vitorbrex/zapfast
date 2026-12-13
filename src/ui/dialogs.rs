@@ -34,17 +34,17 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     // WDS: a poll's votes go to the side panel instead (`enquete-wds.md` §3).
-    if palette.showcase() && matches!(dialog, Dialog::PollResults { .. }) {
+    if matches!(dialog, Dialog::PollResults { .. }) {
         app.dialog = None;
         app.actions.push(Action::ShowDialog(dialog));
         return;
     }
     // WDS poll composer: the panel colour, 20 px sides and a footer band
     // that runs to the bottom edge (`enquete-wds.md` §2).
-    let showcase_poll = palette.showcase() && matches!(dialog, Dialog::CreatePoll(_));
+    let showcase_poll = matches!(dialog, Dialog::CreatePoll(_));
     // WDS poll details: the panel colour, its rows run edge to edge
     // (`enquete-wds.md` §3).
-    let showcase_results = palette.showcase() && matches!(dialog, Dialog::PollResults { .. });
+    let showcase_results = matches!(dialog, Dialog::PollResults { .. });
     // The showcase's shortcuts and destructive confirmations: a plain card,
     // no outline and no shadow, 24 px inside, as WhatsApp Web draws them.
     let showcase_plain = plain_in_showcase(&dialog);
@@ -2303,7 +2303,6 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
     };
     leave_group_showcase(app, ui, id, question.as_ref(), archived, channel);
 }
-
 
 /// The leave confirmation's foot: "Also archive" as a check box when the
 /// chat is not archived yet, then Cancel and the red Leave at the right
