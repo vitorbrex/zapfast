@@ -3301,10 +3301,24 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 call_sample(app, false, false);
                 app.call_chat_open = true;
                 let keep = ["ada-tall", "ada-sticker", "ada-doc"];
+                // A landscape picture, so it fits the column above the sticker
+                // and the document without being cut at the top.
+                let landscape = stock::save_photo(&app.dirs.media_cache_dir(), stock::LAUNCH);
                 if let Some(conversation) = app.conversations.get_mut(SAMPLES[0].id) {
                     conversation
                         .messages
                         .retain(|message| keep.contains(&message.id.as_str()));
+                    for message in &mut conversation.messages {
+                        if message.id == "ada-tall" {
+                            message.forwarded = false;
+                            message.thumbnail = Some(stock::thumbnail(stock::LAUNCH));
+                            if let Content::Image { media, .. } = &mut message.content {
+                                media.path = Some(landscape.clone());
+                                media.width = Some(stock::LAUNCH.width);
+                                media.height = Some(stock::LAUNCH.height);
+                            }
+                        }
+                    }
                 }
             }
             // The panel with the emoji picker, the attach menu or the image
