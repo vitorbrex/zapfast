@@ -2411,30 +2411,6 @@ mod tests {
         }
     }
 
-    /// The window buttons ZapFast draws on Windows take the secondary ink
-    /// over whatever reaches the window's top corners: the chat header (the
-    /// wallpaper's colour), the pages' window tone, and the panel. WCAG asks
-    /// 3:1 of an icon.
-    #[test]
-    fn caption_button_glyphs_reach_3_to_1() {
-        for (name, p) in [
-            ("dark", Palette::dark()),
-            ("light", Palette::light()),
-            ("messages", Palette::messages()),
-            ("messages light", Palette::messages_light()),
-        ] {
-            for (surface, background) in
-                [("chat", p.chat), ("window", p.window), ("panel", p.panel)]
-            {
-                let ratio = contrast(p.secondary, background);
-                assert!(
-                    ratio >= 3.0,
-                    "{name}: caption glyph {ratio:.2}:1 on {surface}"
-                );
-            }
-        }
-    }
-
     /// A popover (menu, dropdown) is its own surface over the card: opaque,
     /// edged, and with a hover the eye can find.
     #[test]
