@@ -4762,6 +4762,22 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     height,
                 ));
             }
+            // Frames a new profile photo, whole or zoomed in and moved.
+            "avatar-crop" | "avatar-crop-zoom" => {
+                let (photo, _) = sample_files(app);
+                let (width, height) = image::image_dimensions(&photo).unwrap_or((4, 3));
+                let mut crop = crate::model::AvatarCrop::new(
+                    crate::model::AvatarTarget::Profile,
+                    photo,
+                    width,
+                    height,
+                );
+                if part == "avatar-crop-zoom" {
+                    crop.zoom_by(2.0);
+                    crop.drag([0.0, 120.0], 352.0);
+                }
+                app.avatar_crop = Some(crop);
+            }
             "archived" => app.show_archived = true,
             "labels" | "label-chips" => labels_sample(app),
             "label-filter" => {
@@ -11102,6 +11118,8 @@ mod tests {
             "attachment-draft-away",
             "attachment-draft-return",
             "crop",
+            "avatar-crop",
+            "avatar-crop-zoom",
             "compose-emoji",
             "voice",
             "voice,voice-menu",

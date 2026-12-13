@@ -60,6 +60,12 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         editor_keys(app, ctx);
         return;
     }
+    if app.avatar_crop.is_some() {
+        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            app.actions.push(Action::CancelAvatarCrop);
+        }
+        return;
+    }
     if app.image_preview.is_some() {
         video_keys(app, ctx);
         preview_keys(app, ctx);

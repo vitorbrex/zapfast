@@ -2,6 +2,7 @@
 
 pub mod accounts;
 mod attachment_preview;
+mod avatar_crop;
 mod blocking;
 pub mod call;
 pub mod calls;
@@ -134,6 +135,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     update::show(app, ctx);
     picker::show(app, ctx);
     dialogs::show(app, ctx);
+    avatar_crop::show(app, ctx);
     image_preview::show(app, ctx);
     image_preview::show_sticker(app, ctx);
     call::show(app, ctx);
