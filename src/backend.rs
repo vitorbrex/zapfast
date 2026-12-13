@@ -524,10 +524,12 @@ pub enum Command {
     SetMuted(ChatId, Option<i64>),
     /// Locks or unlocks a chat (the locked folder).
     SetLocked(ChatId, bool),
-    /// Creates a label; the worker owns the clock for its id.
+    /// Creates a label; the worker owns the clock for its id. `chats` wear
+    /// the new label from the start, on top of the labels they already have.
     CreateLabel {
         name: String,
         color_hex: String,
+        chats: Vec<ChatId>,
     },
     /// Renames and recolours a label.
     UpdateLabel {

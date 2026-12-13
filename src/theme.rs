@@ -1264,6 +1264,7 @@ fastframe_icons::icons! {
         Monitor => "monitor",
         Moon => "moon",
         Music => "music",
+        Palette => "palette",
         PanelLeft => "panel-left",
         Paperclip => "paperclip",
         Pause => "pause",

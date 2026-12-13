@@ -307,6 +307,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             } else {
                 Action::CloseDialog
             });
+        } else if app.lists.is_some() {
+            actions.push(Action::ListsBack);
         } else if app.recording.is_some() {
             actions.push(Action::CancelRecording);
         } else if app.picker.is_some() || app.reaction_target.is_some() {

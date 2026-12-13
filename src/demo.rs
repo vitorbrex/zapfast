@@ -16,8 +16,8 @@ use crate::backend::LinkStatus;
 use crate::calls::{CallPhase, CallUpdate};
 use crate::model::CallDirection;
 use crate::model::{
-    Chat, ChatMedia, Contact, Content, Delivery, Dialog, InfoPanel, InfoView, LinkPreview, Media,
-    MediaTab, MentionRef, Message, Page, Quoted, Reaction,
+    Chat, ChatMedia, Contact, Content, Delivery, Dialog, InfoPanel, InfoView, LinkPreview,
+    ListDraft, ListsView, Media, MediaTab, MentionRef, Message, Page, Quoted, Reaction,
 };
 use crate::settings::ThemeChoice;
 
@@ -2458,6 +2458,22 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 });
             }
             "chat-header-menu" => app.open_header_menu = app.open_chat.clone(),
+            "list-pill-none" | "list-pill-one" | "list-pill-many" | "list-pill-menu"
+            | "list-pill-long" => {
+                labels_sample(app);
+                app.page = Page::Chats;
+                // Sample 3 is in no list, 1 is in one, 0 is in two.
+                let index = match part {
+                    "list-pill-none" => 3,
+                    "list-pill-one" => 1,
+                    _ => 0,
+                };
+                if let (true, Some(label)) = (part == "list-pill-long", app.labels.first_mut()) {
+                    label.name = "Customers waiting for the quarterly review".into();
+                }
+                app.open_chat = Some(SAMPLES[index].id.into());
+                app.open_list_pill = part == "list-pill-menu";
+            }
             "list-menu" => app.open_list_header_menu = true,
             "interactive-actions" => interactive_actions_sample(app),
             "interactive-list" => interactive_list_sample(app),
@@ -4784,9 +4800,58 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 labels_sample(app);
                 app.label_filter = Some("label-work".into());
             }
-            "labels-dialog" => {
+            // The Lists panel: every list, a row's menu, the colour popup,
+            // the form for a new list and for one that exists, and the picker.
+            "lists" | "lists-menu" | "lists-colours" | "lists-create" | "lists-edit"
+            | "lists-pick" | "lists-long" | "lists-solo" | "lists-create-solo"
+            | "lists-edit-solo" | "lists-pick-solo" | "lists-long-solo" => {
                 labels_sample(app);
-                app.dialog = Some(Dialog::Labels);
+                // `-solo`: no chat open, so a narrow window shows the panel.
+                let solo = part.ends_with("-solo");
+                let part = part.trim_end_matches("-solo");
+                if solo {
+                    app.open_chat = None;
+                }
+                let mut view = ListsView::Index;
+                // The chats `labels_sample` gives the Work label.
+                let sample = |_: &str| -> Vec<String> {
+                    [0, 1, 6]
+                        .iter()
+                        .map(|&index| SAMPLES[index].id.to_owned())
+                        .collect()
+                };
+                match part {
+                    "lists-menu" => app.open_lists_menu = Some("label-work".into()),
+                    "lists-create" => view = ListsView::Form(ListDraft::new("#2f9a8f")),
+                    "lists-colours" => {
+                        view = ListsView::Form(ListDraft::new("#2f9a8f"));
+                        app.open_lists_colours = true;
+                    }
+                    "lists-long" => {
+                        let mut draft = ListDraft::new("#9d71ff");
+                        draft.name = "Customers waiting for the quarterly".into();
+                        view = ListsView::Form(draft);
+                    }
+                    "lists-edit" => {
+                        view = ListsView::Form(ListDraft::of(
+                            Some("label-work".into()),
+                            "Work",
+                            "#3b82f6",
+                            sample("work"),
+                        ));
+                    }
+                    "lists-pick" => {
+                        view = ListsView::Pick(ListDraft::of(
+                            Some("label-work".into()),
+                            "Work",
+                            "#3b82f6",
+                            sample("work"),
+                        ));
+                    }
+                    _ => {}
+                }
+                app.page = Page::Chats;
+                app.lists = Some(view);
             }
             // The Communities tab: the list alone, a community's overview
             // beside it, and one of its groups open beside it.

@@ -19,6 +19,7 @@ pub mod info;
 pub mod keys;
 pub mod labels;
 pub mod list_nav;
+pub mod lists_panel;
 pub mod loading;
 pub mod locations;
 pub mod lock;
