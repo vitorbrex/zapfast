@@ -4693,15 +4693,15 @@ pub const SEND_DISC_SIZE: f32 = 48.0;
 pub fn send_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
     arrow_disc(
         ui,
-        palette,
         tooltip,
         palette.text,
+        palette.text.lerp_to_gamma(palette.panel, 0.12),
         Color32::from_rgb(0x0A, 0x0A, 0x0A),
     )
 }
 
-/// Ink on the brand's green: near black on the dark themes, white on the
-/// light ones, as WhatsApp Web draws its round action buttons.
+/// The ink of a glyph on a brand-green badge (not a button): near black on
+/// the dark theme's bright green, white on the light theme's.
 pub fn brand_ink(palette: &Palette) -> Color32 {
     if palette.dark {
         Color32::from_rgb(0x0A, 0x0A, 0x0A)
@@ -4710,32 +4710,24 @@ pub fn brand_ink(palette: &Palette) -> Color32 {
     }
 }
 
-/// A text label's ink on a filled button: `preferred` when it reaches the
-/// 4.5:1 that text needs, else whichever of white and near black reads
-/// better. The light theme's brand green holds white at only 3:1.
-pub fn label_ink_on(fill: Color32, preferred: Color32) -> Color32 {
-    if theme::contrast(preferred, fill) >= 4.5 {
-        return preferred;
-    }
-    let dark = Color32::from_rgb(0x0A, 0x0A, 0x0A);
-    if theme::contrast(dark, fill) >= theme::contrast(Color32::WHITE, fill) {
-        dark
-    } else {
-        Color32::WHITE
-    }
-}
-
 /// The panel's round "next" action: [`send_disc`]'s 48 px disc and arrow
-/// in the brand's green, as in WhatsApp Web's picker footers.
+/// on the filled-button green with its white ink, as every primary button.
 pub fn next_disc(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
-    arrow_disc(ui, palette, tooltip, palette.brand(), brand_ink(palette))
+    let base = palette.button_primary();
+    arrow_disc(
+        ui,
+        tooltip,
+        base,
+        palette.button_primary_step(1),
+        palette.on_button_primary(base),
+    )
 }
 
 fn arrow_disc(
     ui: &mut Ui,
-    palette: &Palette,
     tooltip: &str,
     base: Color32,
+    hover: Color32,
     ink: Color32,
 ) -> egui::Response {
     let radius = SEND_DISC_SIZE / 2.0;
@@ -4748,7 +4740,7 @@ fn arrow_disc(
     let fill = if !enabled {
         base.gamma_multiply(0.5)
     } else if response.hovered() {
-        base.lerp_to_gamma(palette.panel, 0.12)
+        hover
     } else {
         base
     };
@@ -4944,21 +4936,21 @@ pub fn text_pill_sized(
         let hovered = response.hovered();
         let painter = ui.painter();
         if primary {
-            let toward_panel = if pressed {
-                0.25
+            let step = if pressed {
+                2
             } else if hovered {
-                0.15
+                1
             } else {
-                0.0
+                0
             };
             let fill = if disabled {
                 palette.text.gamma_multiply(0.12)
             } else {
-                palette.brand().lerp_to_gamma(palette.panel, toward_panel)
+                palette.button_primary_step(step)
             };
             painter.rect_filled(rect, radius, fill);
             if !disabled {
-                ink = label_ink_on(fill, palette.on_accent);
+                ink = palette.on_button_primary(fill);
             }
         } else {
             let fill = if pressed {
@@ -5166,17 +5158,18 @@ fn paint_thumb(painter: &egui::Painter, colors: &Palette, rect: Rect) {
 }
 
 /// The round confirm button of a form's or picker's corner: a 48 px disc
-/// in the brand's green with a check in [`brand_ink`], no shadow, the same
+/// on the filled-button green with a white check, no shadow, the same
 /// action button as [`next_disc`].
 pub fn confirm_button(ui: &mut Ui, palette: &Palette, tooltip: &str) -> egui::Response {
+    let base = palette.button_primary();
     theme::circle_button_sized(
         ui,
         Icon::CheckMark,
         theme::button::CIRCLE_LG,
         theme::button::GLYPH_LG,
-        palette.brand(),
-        palette.brand().lerp_to_gamma(palette.panel, 0.12),
-        brand_ink(palette),
+        base,
+        palette.button_primary_step(1),
+        palette.on_button_primary(base),
         tooltip,
     )
 }
@@ -5987,22 +5980,38 @@ mod spacing_scale {
 
 #[cfg(test)]
 mod primary_label {
-    use super::label_ink_on;
     use crate::theme::{self, Palette};
 
-    /// A primary button's label reads at 4.5:1 on its green at rest, hovered
-    /// and pressed, in every bundled theme and the two default ones.
+    /// A primary button's label and icon read at 4.5:1 on its fill at
+    /// rest, hovered and pressed, in every bundled theme and the two
+    /// default ones; hover and press only ever darken the fill.
     #[test]
-    fn primary_labels_read_on_the_brand_green() {
+    fn primary_labels_read_on_the_button_green() {
         let mut palettes = vec![Palette::light(), Palette::dark()];
         palettes.extend(theme::presets().map(|preset| preset.palette));
         for palette in palettes {
-            for toward_panel in [0.0, 0.15, 0.25] {
-                let fill = palette.brand().lerp_to_gamma(palette.panel, toward_panel);
-                let ink = label_ink_on(fill, palette.on_accent);
+            let luminance = |c: egui::Color32| theme::contrast(c, egui::Color32::BLACK);
+            let mut previous = f32::MAX;
+            for step in 0..=2 {
+                let fill = palette.button_primary_step(step);
+                let ink = palette.on_button_primary(fill);
                 let ratio = theme::contrast(ink, fill);
                 assert!(ratio >= 4.5, "label at {ratio:.2}:1 on {fill:?}");
+                assert!(luminance(fill) <= previous, "step {step} lighter: {fill:?}");
+                previous = luminance(fill);
             }
+        }
+    }
+
+    /// The showcase's filled buttons are #008069 with white ink in both
+    /// modes, at 4.5:1 or more.
+    #[test]
+    fn showcase_buttons_are_white_on_the_deep_green() {
+        for palette in [Palette::light(), Palette::dark()] {
+            let fill = palette.button_primary();
+            assert_eq!(fill, egui::Color32::from_rgb(0x00, 0x80, 0x69));
+            assert_eq!(palette.on_button_primary(fill), egui::Color32::WHITE);
+            assert!(theme::contrast(egui::Color32::WHITE, fill) >= 4.5);
         }
     }
 }

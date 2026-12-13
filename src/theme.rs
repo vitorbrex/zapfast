@@ -298,6 +298,49 @@ impl Palette {
         }
     }
 
+    /// Fill of every filled green button (text pill, next disc, confirm
+    /// disc): the showcase's deeper green #008069 in both modes, so white
+    /// reads on it at 4.9:1; other themes fill with their accent.
+    /// Badges, rings, links and dots keep [`Palette::brand`].
+    pub fn button_primary(&self) -> Color32 {
+        if self.showcase() {
+            Color32::from_rgb(0x00, 0x80, 0x69)
+        } else {
+            self.accent
+        }
+    }
+
+    /// [`Palette::button_primary`] hovered (`0`) or pressed (`1`): one or
+    /// two steps darker, never lighter, so its label keeps its contrast.
+    pub fn button_primary_step(&self, step: u8) -> Color32 {
+        let toward_black = match step {
+            0 => 0.0,
+            1 => 0.14,
+            _ => 0.26,
+        };
+        self.button_primary()
+            .lerp_to_gamma(Color32::BLACK, toward_black)
+    }
+
+    /// Label and icon ink on [`Palette::button_primary`] and its steps:
+    /// white on the showcase; on other themes their own `on_accent`
+    /// when it reaches 4.5:1, else whichever of white and near black
+    /// reads better on `fill`.
+    pub fn on_button_primary(&self, fill: Color32) -> Color32 {
+        if self.showcase() {
+            return Color32::WHITE;
+        }
+        if contrast(self.on_accent, fill) >= 4.5 {
+            return self.on_accent;
+        }
+        let dark = Color32::from_rgb(0x0A, 0x0A, 0x0A);
+        if contrast(dark, fill) >= contrast(Color32::WHITE, fill) {
+            dark
+        } else {
+            Color32::WHITE
+        }
+    }
+
     /// Whether this is one of the showcase themes measured from the
     /// reference (the `vitrine` branch replaces Light and Dark).
     pub fn showcase(&self) -> bool {
