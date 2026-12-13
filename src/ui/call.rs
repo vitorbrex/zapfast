@@ -651,7 +651,7 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
             } else {
                 (Icon::Mic, gettext(locale, "Mute"), neutral)
             };
-            if pill(ui, PILL, icon, colors, &tip, connected).clicked() {
+            if pill(ui, PILL, icon, colors, &tip, live).clicked() {
                 app.actions.push(Action::SetCallMuted(!call.muted));
             }
             if camera {
@@ -969,7 +969,7 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
                 palette.text,
             )
         };
-        if control(ui, icon, fill, tint, &tip, call.phase.is_connected()).clicked() {
+        if control(ui, icon, fill, tint, &tip, live).clicked() {
             app.actions.push(Action::SetCallMuted(!call.muted));
         }
 
