@@ -1827,6 +1827,26 @@ pub fn readable_on(background: Color32, color: Color32, toward: Color32, target:
     }
 }
 
+/// Fill of the microphone badge on a voice note's avatar: the accent when
+/// heard, the secondary colour when not, each pushed toward the bubble's text
+/// colour only as far as needed to stand 3:1 off the bubble. The glyph on it
+/// is the bubble colour, so it meets the same ratio.
+pub fn voice_badge_fill(palette: &Palette, own: bool, heard: bool) -> Color32 {
+    let bubble = if own {
+        palette.bubble_out
+    } else {
+        palette.bubble_in
+    };
+    let ink = palette.on_bubble(own);
+    let base = if heard { ink.accent } else { ink.secondary };
+    // Toward the bubble's text, or the extreme that stands furthest from it.
+    let toward = [ink.text, Color32::WHITE, Color32::BLACK]
+        .into_iter()
+        .find(|color| contrast(*color, bubble) >= 3.0)
+        .unwrap_or(Color32::BLACK);
+    readable_on(bubble, base, toward, 3.0)
+}
+
 /// Native macOS layout, also selectable in offline layout previews.
 pub fn macos_chrome(ctx: &egui::Context) -> bool {
     #[cfg(any(test, feature = "demo"))]
@@ -2362,6 +2382,38 @@ mod tests {
                     4.5,
                 );
                 assert_readable(&name, &[("read ticks", bubble.read, fill)], 3.0);
+            }
+        }
+    }
+
+    /// The microphone badge on a voice note's avatar, and the glyph on it
+    /// (the bubble colour), stand 3:1 off the bubble in every palette.
+    #[test]
+    fn the_voice_badge_reads_against_its_bubble_in_every_palette() {
+        let palettes = [
+            ("dark", Palette::dark()),
+            ("light", Palette::light()),
+            ("messages", Palette::messages()),
+            ("messages light", Palette::messages_light()),
+        ]
+        .into_iter()
+        .map(|(name, palette)| (name.to_owned(), palette))
+        .chain(presets().map(|theme| (theme.filename.clone(), theme.palette)));
+        for (name, palette) in palettes {
+            for own in [false, true] {
+                let bubble = if own {
+                    palette.bubble_out
+                } else {
+                    palette.bubble_in
+                };
+                for heard in [false, true] {
+                    let fill = voice_badge_fill(&palette, own, heard);
+                    let ratio = contrast(fill, bubble);
+                    assert!(
+                        ratio >= 3.0,
+                        "{name}, own {own}, heard {heard}: badge {ratio:.2}:1"
+                    );
+                }
             }
         }
     }

@@ -380,6 +380,16 @@ impl Player {
         });
     }
 
+    /// Holds a clip of `message` mid-play, without a sound device.
+    #[cfg(any(test, feature = "demo"))]
+    pub fn hold_playing(&mut self, message: &str) {
+        self.hold_paused(message);
+        if let Some(loaded) = &mut self.loaded {
+            loaded.paused = false;
+            loaded.base = Duration::from_secs(2);
+        }
+    }
+
     /// Takes the message whose clip just played to its end, once. The app uses
     /// it to carry on with the next unplayed voice message.
     pub fn take_finished(&mut self) -> Option<String> {

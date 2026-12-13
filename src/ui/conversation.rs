@@ -13296,11 +13296,8 @@ fn voice_player(
                 };
                 ui.painter()
                     .circle_filled(badge.center(), MIC_BADGE / 2.0 + MIC_RING, bubble);
-                let (fill, glyph) = if heard {
-                    (palette.accent, palette.on_accent)
-                } else {
-                    (palette.secondary, bubble)
-                };
+                let fill = theme::voice_badge_fill(&palette, message.from_me, heard);
+                let glyph = bubble;
                 ui.painter()
                     .circle_filled(badge.center(), MIC_BADGE / 2.0, fill);
                 theme::paint_icon(ui, Icon::Mic, badge, 12.0, glyph);
