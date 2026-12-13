@@ -218,13 +218,21 @@ const COLUMN_GAP: f32 = 48.0;
 /// The narrowest text column that keeps a step readable; below it, and in
 /// windows too short for the card, the compact card takes over.
 const COLUMN_MIN: f32 = 320.0;
-const STEP_PITCH: f32 = 46.0;
-const STEP_DISC: f32 = 26.0;
-/// From a step disc's left edge to its text.
-const STEP_TEXT: f32 = 39.0;
+/// From a one-line step's disc centre to the next one's. A wrapped step adds
+/// its extra lines, so the space from a step's last baseline to the next
+/// step's capitals is the same after one line or two.
+const STEP_PITCH: f32 = 48.0;
+const STEP_DISC: f32 = 24.0;
+/// From a step disc's left edge to its text: the disc, then 16.
+const STEP_TEXT: f32 = STEP_DISC + 16.0;
 const STEP_SIZE: f32 = 17.0;
+/// The number inside a disc.
+const STEP_NUMBER: f32 = 13.0;
+/// Between a disc's edge and the line that joins it to the next, the same
+/// above and below.
+const STEP_LINE_GAP: f32 = 4.0;
 /// From the title's box to the first disc.
-const TITLE_GAP: f32 = 30.0;
+const TITLE_GAP: f32 = 32.0;
 /// The bottom row, the phone link and the notice: its height and its gap
 /// above.
 const FOOT_HEIGHT: f32 = 24.0;
@@ -281,17 +289,20 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
                 .layout_job(step_job(step, text_width, palette.text))
         })
         .collect();
-    let row = ui.fonts_mut(|fonts| fonts.row_height(&theme::regular(STEP_SIZE)));
+    // Optical alignment: the first line's capitals, not its box, are
+    // centred on the disc, so the text's top is that far above the centre.
+    let (cap_top, baseline) = super::widgets::section::cap_span(ui, theme::regular(STEP_SIZE));
+    let text_above = (cap_top + baseline) / 2.0;
     // Each disc sits on its step's first line; a wrapped step pushes
     // the next one down by its extra lines.
     let mut centers = Vec::with_capacity(steps.len());
     let mut center = title.size().y + TITLE_GAP + STEP_DISC / 2.0;
     for galley in &steps {
         centers.push(center);
-        center += STEP_PITCH + (galley.size().y - row).max(0.0);
+        center += STEP_PITCH + extra_lines(galley);
     }
     let last = steps.last().map_or(0.0, |galley| galley.size().y);
-    let steps_bottom = centers.last().copied().unwrap_or(0.0) - row / 2.0 + last;
+    let steps_bottom = centers.last().copied().unwrap_or(0.0) - text_above + last;
     let link_width = ui
         .painter()
         .layout_no_wrap(
@@ -382,27 +393,40 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
             ui.painter()
                 .galley(inner.left_top() - Vec2::new(0.0, 6.0), title, palette.text);
             let line = Stroke::new(1.0, palette.secondary);
+            // One axis for the discs and the lines: the middle of a
+            // physical pixel, so the 1 px line is sharp and splits the disc
+            // in two equal halves.
+            let ppp = ui.ctx().pixels_per_point();
+            let snap = |value: f32| ((value * ppp).floor() + 0.5) / ppp;
+            let axis = snap(inner.left() + STEP_DISC / 2.0);
+            let radius = STEP_DISC / 2.0 - 0.5;
             for (index, (galley, center)) in steps.into_iter().zip(&centers).enumerate() {
-                let center = pos2(inner.left() + STEP_DISC / 2.0, inner.top() + center);
-                ui.painter()
-                    .circle_stroke(center, STEP_DISC / 2.0 - 0.5, line);
+                let center = pos2(axis, snap(inner.top() + center));
+                ui.painter().circle_stroke(center, radius, line);
                 if index > 0 {
-                    // The thin line that joins a disc to the one above.
-                    let above = inner.top() + centers[index - 1];
+                    // The line that joins a disc to the one above, from the
+                    // middle of one edge to the middle of the other, with
+                    // the same gap at both ends.
+                    let above = snap(inner.top() + centers[index - 1]);
                     ui.painter().vline(
-                        center.x,
-                        above + STEP_DISC / 2.0..=center.y - STEP_DISC / 2.0,
+                        axis,
+                        above + STEP_DISC / 2.0 + STEP_LINE_GAP
+                            ..=center.y - STEP_DISC / 2.0 - STEP_LINE_GAP,
                         line,
                     );
                 }
-                ui.painter().text(
-                    center,
-                    egui::Align2::CENTER_CENTER,
+                // The number centred by its ink: a digit's box has more
+                // room above it than below.
+                let number = ui.painter().layout_no_wrap(
                     (index + 1).to_string(),
-                    theme::regular(15.0),
+                    theme::medium(STEP_NUMBER),
                     palette.text,
                 );
-                let at = pos2(inner.left() + STEP_TEXT, center.y - row / 2.0);
+                let ink = super::widgets::section::ink(&number)
+                    .unwrap_or_else(|| Rect::from_min_size(egui::Pos2::ZERO, number.size()));
+                ui.painter()
+                    .galley(center - ink.center().to_vec2(), number, palette.text);
+                let at = pos2(inner.left() + STEP_TEXT, center.y - text_above);
                 ui.painter().galley(at, galley, palette.text);
             }
 
@@ -458,6 +482,14 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
                 ui.ctx().request_repaint();
             }
         });
+}
+
+/// How far a wrapped step's last line sits below its first: 0 for one line.
+fn extra_lines(galley: &egui::Galley) -> f32 {
+    match (galley.rows.first(), galley.rows.last()) {
+        (Some(first), Some(last)) => last.pos.y - first.pos.y,
+        _ => 0.0,
+    }
 }
 
 /// A step's text, at most two lines, with [`STEP_BOLD`]'s words in semibold.
