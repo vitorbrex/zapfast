@@ -16,7 +16,7 @@ use egui::{
 };
 
 use crate::app::App;
-use crate::model::{Action, Content, Dialog, MediaTab};
+use crate::model::{Action, Content, Dialog, MediaState, MediaTab};
 use crate::theme::{self, Icon, Palette};
 use crate::ui::widgets;
 
@@ -522,6 +522,9 @@ fn line_centered(ui: &Ui, x: f32, y: f32, text: &str, font: FontId, color: Color
 
 enum Glyph {
     Icon(Icon),
+    /// A download under way: the percentage in the button, or a dashed ring
+    /// until the worker reports one.
+    Progress(Option<u8>),
     Sort,
 }
 
@@ -564,6 +567,22 @@ fn icon_button(
     }
     match glyph {
         Glyph::Icon(icon) => theme::paint_icon(ui, icon, rect, 20.0, color),
+        Glyph::Progress(percent) => {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+            match percent {
+                Some(percent) => {
+                    ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        format!("{percent}%"),
+                        theme::medium(11.0),
+                        palette.accent,
+                    );
+                }
+                None => theme::paint_icon(ui, Icon::CircleDashed, rect, 20.0, palette.accent),
+            }
+        }
         Glyph::Sort => {
             // Three bars, each shorter than the one above.
             let c = rect.center();
@@ -1156,18 +1175,58 @@ fn apply_pick(app: &mut App, id: usize, pick: Pick) {
         Pick::Open => open_message(app, &entry),
         Pick::Primary => match entry.kind {
             Kind::Link { .. } => app.actions.push(Action::OpenUrl(entry.label.clone())),
-            _ => {
-                if let Some((chat, message)) = &entry.origin {
-                    app.actions.push(Action::Download {
-                        manual: true,
-                        card: None,
-                        chat: chat.clone(),
-                        message: message.clone(),
-                    });
+            _ => match live(app, &entry) {
+                Live::Saved(path) => app.actions.push(Action::OpenFile(path)),
+                Live::Downloading(_) => {}
+                Live::Remote => {
+                    if let Some((chat, message)) = &entry.origin {
+                        app.actions.push(Action::Download {
+                            manual: true,
+                            card: None,
+                            chat: chat.clone(),
+                            message: message.clone(),
+                        });
+                    }
                 }
-            }
+            },
         },
         Pick::Menu | Pick::None => {}
+    }
+}
+
+/// Where an entry's file stands now. The entries are a snapshot, so the
+/// download state is read from the loaded conversation on every frame.
+#[derive(Clone, Debug, PartialEq)]
+enum Live {
+    /// Not on disk and not coming.
+    Remote,
+    /// On its way; the percentage when the worker has reported one.
+    Downloading(Option<u8>),
+    /// Saved at this path.
+    Saved(PathBuf),
+}
+
+fn live(app: &App, entry: &Entry) -> Live {
+    let Some((chat, id)) = &entry.origin else {
+        return Live::Remote;
+    };
+    let media = app
+        .conversations
+        .get(chat)
+        .and_then(|conversation| conversation.message(id))
+        .and_then(|message| message.content.media());
+    match media {
+        Some(media) => match (&media.path, &media.state) {
+            (Some(path), _) => Live::Saved(path.clone()),
+            (None, MediaState::Downloading) => Live::Downloading(
+                app.download_progress
+                    .get(chat)
+                    .and_then(|chat| chat.get(id))
+                    .copied(),
+            ),
+            _ => Live::Remote,
+        },
+        None => Live::Remote,
     }
 }
 
@@ -1464,8 +1523,11 @@ fn table_row(
         );
     }
     // Row buttons: the quick action and the menu.
-    let (quick, quick_name) = match entry.kind {
-        Kind::Link { .. } => (Icon::ExternalLink, "Open"),
+    let state = live(app, &entry);
+    let (quick, quick_name) = match (&entry.kind, &state) {
+        (Kind::Link { .. }, _) => (Icon::ExternalLink, "Open"),
+        (_, Live::Saved(_)) => (Icon::ExternalLink, "Open"),
+        (_, Live::Downloading(_)) => (Icon::Download, "Downloading…"),
         _ => (Icon::Download, "Download"),
     };
     let quick_rect = Rect::from_center_size(
@@ -1476,16 +1538,21 @@ fn table_row(
         pos2(x0 + cols.actions.1 - BUTTON / 2.0, cy),
         Vec2::splat(BUTTON),
     );
+    let busy = matches!(state, Live::Downloading(_));
     let quick_ok =
-        !selecting && (entry.origin.is_some() || matches!(entry.kind, Kind::Link { .. }));
+        !selecting && !busy && (entry.origin.is_some() || matches!(entry.kind, Kind::Link { .. }));
     let quick_label = crate::i18n::gettext(app.locale, quick_name);
+    let quick_glyph = match state {
+        Live::Downloading(percent) => Glyph::Progress(percent),
+        _ => Glyph::Icon(quick),
+    };
     let mut menu = None;
     if !selecting {
         if icon_button(
             ui,
             &palette,
             quick_rect,
-            Glyph::Icon(quick),
+            quick_glyph,
             &quick_label,
             quick_ok,
         ) {
@@ -1648,6 +1715,10 @@ fn row_menu(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let l = |text: &'static str| crate::i18n::gettext(app.locale, text).into_owned();
     let link = matches!(entry.kind, Kind::Link { .. });
+    let saved = match live(app, &entry) {
+        Live::Saved(path) => Some(path),
+        _ => None,
+    };
     let width = 200.0;
     let left = (at.x
         - if link || at.x > ctx.content_rect().center().x {
@@ -1671,6 +1742,15 @@ fn row_menu(app: &mut App, ui: &mut Ui) {
                 let copy = if link { l("Copy link") } else { l("Copy") };
                 if widgets::menu_item(ui, &palette, Some(Icon::Copy), &copy) {
                     chosen = copy_action(&entry);
+                }
+                if let (Some((chat, message)), Some(path)) = (&entry.origin, &saved)
+                    && widgets::menu_item(ui, &palette, Some(Icon::FileText), &l("Show in folder"))
+                {
+                    chosen = Some(Action::ShowFileInFolder {
+                        chat: chat.clone(),
+                        message: message.clone(),
+                        path: path.clone(),
+                    });
                 }
                 if widgets::menu_item_enabled(
                     ui,

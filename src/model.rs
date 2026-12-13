@@ -3115,6 +3115,31 @@ pub struct Toast {
     pub message: String,
     pub kind: ToastKind,
     pub created: Instant,
+    /// A button the toast offers (such as "Show in folder"), if any.
+    pub action: Option<ToastAction>,
+}
+
+/// What a toast's button does when clicked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToastAction {
+    /// Reveals a downloaded file in the file manager.
+    ShowInFolder {
+        chat: ChatId,
+        message: String,
+        path: PathBuf,
+    },
+}
+
+impl Toast {
+    /// How long an info toast stays: one with a button lives longer, so it
+    /// can be read and clicked.
+    pub fn lifetime(&self) -> std::time::Duration {
+        if self.action.is_some() {
+            crate::app::ACTION_TOAST_LIFETIME
+        } else {
+            crate::app::INFO_TOAST_LIFETIME
+        }
+    }
 }
 
 /// A scroll request for the open chat's message list, from the keyboard.
@@ -3465,6 +3490,8 @@ pub enum Action {
         video: bool,
     },
     CopyText(String),
+    /// Copies a phone number or an e-mail and says so ("Number copied").
+    CopyNumber(String),
     CopyImage(PathBuf),
     /// Closes the toast at this index. Only errors wait to be dismissed.
     DismissToast(usize),

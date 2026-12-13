@@ -938,15 +938,25 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         {
             ui.add_space(4.0);
             // The number copies on a click, as WhatsApp Web offers it.
-            let number = theme::text(ui, number_text, theme::regular(13.5), palette.secondary);
             let label = crate::i18n::gettext(locale, "Copy number");
-            let number = ui
-                .interact(number.rect, number.id.with("copy"), Sense::click())
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                .on_hover_text(label.as_ref());
-            number.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+            let font = theme::regular(13.5);
+            let wide = ui
+                .painter()
+                .layout_no_wrap(number_text.to_string(), font.clone(), palette.secondary)
+                .size();
+            let (slot, _) = ui.allocate_exact_size(wide, Sense::hover());
+            let number = widgets::copyable_text(
+                ui,
+                &palette,
+                pos2(slot.left(), slot.center().y),
+                ui.available_width(),
+                &number_text,
+                font,
+                palette.secondary,
+                &label,
+            );
             if number.clicked() {
-                app.actions.push(Action::CopyText(format!("+{phone}")));
+                app.actions.push(Action::CopyNumber(format!("+{phone}")));
             }
         }
         if saving {
@@ -1366,18 +1376,30 @@ fn list_rows(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             theme::regular(13.0),
             palette.secondary,
         );
-        let number = ui.painter().layout_no_wrap(
-            crate::util::phone(phone).to_string(),
-            theme::regular(16.0),
-            palette.text,
-        );
-        let top = rect.center().y - (label.size().y + 4.0 + number.size().y) / 2.0;
+        let number_height = ui
+            .painter()
+            .layout_no_wrap(String::from("0"), theme::regular(16.0), palette.text)
+            .size()
+            .y;
+        let top = rect.center().y - (label.size().y + 4.0 + number_height) / 2.0;
         // A block without an icon follows the text column, not the margin.
         let left = rect.left() + LIST_TEXT;
         ui.painter()
             .galley(pos2(left, top), label.clone(), palette.secondary);
-        ui.painter()
-            .galley(pos2(left, top + label.size().y + 4.0), number, palette.text);
+        let copy_label = crate::i18n::gettext(app.locale, "Copy number");
+        let copy = widgets::copyable_text(
+            ui,
+            &palette,
+            pos2(left, top + label.size().y + 4.0 + number_height / 2.0),
+            rect.right() - left - 12.0,
+            &crate::util::phone(phone),
+            theme::regular(16.0),
+            palette.text,
+            &copy_label,
+        );
+        if copy.clicked() {
+            app.actions.push(Action::CopyNumber(format!("+{phone}")));
+        }
     }
     let (_, response) = list_row(
         ui,

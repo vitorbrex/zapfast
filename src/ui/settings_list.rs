@@ -240,7 +240,10 @@ fn profile(app: &mut App, ui: &mut egui::Ui) {
     widgets::paint_avatar(ui, &palette, avatar, &name, &me, picture.as_deref());
     let left = avatar.right() + 14.0;
     let width = rect.right() - TEXT_RIGHT - left;
-    let (name_y, about_y) = if about.is_empty() {
+    // The own number sits under the name, in the subtitle style of the rows
+    // below; the about line is the fallback when there is no number.
+    let number = crate::model::phone_of(&me).map(crate::util::phone);
+    let (name_y, about_y) = if about.is_empty() && number.is_none() {
         (rect.center().y, None)
     } else {
         (rect.center().y - 11.0, Some(rect.center().y + 11.0))
@@ -253,7 +256,27 @@ fn profile(app: &mut App, ui: &mut egui::Ui) {
         theme::regular(16.0),
         palette.text,
     );
-    if let Some(y) = about_y {
+    let mut copied = false;
+    if let (Some(y), Some(number)) = (about_y, number.as_deref()) {
+        let label = crate::i18n::gettext(app.locale, "Copy number");
+        let copy = widgets::copyable_text(
+            ui,
+            &palette,
+            pos2(left, y),
+            width,
+            number,
+            theme::regular(14.0),
+            palette.secondary,
+            &label,
+        );
+        if copy.clicked() {
+            copied = true;
+            app.actions.push(Action::CopyNumber(format!(
+                "+{}",
+                crate::model::phone_of(&me).unwrap_or_default()
+            )));
+        }
+    } else if let Some(y) = about_y {
         clipped_text(
             ui,
             pos2(left, y),
@@ -263,7 +286,7 @@ fn profile(app: &mut App, ui: &mut egui::Ui) {
             palette.secondary,
         );
     }
-    if response.clicked() {
+    if response.clicked() && !copied {
         app.settings_category = Some(Category::Account);
     }
 }
