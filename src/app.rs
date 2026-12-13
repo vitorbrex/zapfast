@@ -20563,21 +20563,26 @@ mod tests {
         use fastframe_shell::{Closed, Resident};
         let ctx = egui::Context::default();
         let mut app = app();
-        assert!(!app.settings.custom_titlebar, "off by default");
-        app.apply(Action::SetCustomTitlebar(true), &ctx);
-        assert!(app.settings.custom_titlebar);
+        // On by default on Windows only; Linux keeps the desktop's frame.
+        let default = cfg!(windows);
+        assert_eq!(
+            app.settings.custom_titlebar, default,
+            "on by default on Windows"
+        );
+        app.apply(Action::SetCustomTitlebar(!default), &ctx);
+        assert_eq!(app.settings.custom_titlebar, !default);
         let replaced = cfg!(any(windows, target_os = "linux"));
         assert_eq!(app.reopen, replaced);
         assert_eq!(app.closed() == Closed::Reopen, replaced);
 
         app.reopen = false;
-        app.apply(Action::SetCustomTitlebar(true), &ctx);
+        app.apply(Action::SetCustomTitlebar(!default), &ctx);
         assert!(!app.reopen, "an unchanged choice keeps the window");
 
         // A hidden app has no window to replace; the next one follows.
         app.window_hidden = true;
-        app.apply(Action::SetCustomTitlebar(false), &ctx);
-        assert!(!app.settings.custom_titlebar);
+        app.apply(Action::SetCustomTitlebar(default), &ctx);
+        assert_eq!(app.settings.custom_titlebar, default);
         assert!(!app.reopen);
     }
 
