@@ -1,8 +1,8 @@
 //! The navigation rail on the left of the chat list, as WhatsApp's desktop
-//! clients have it: Chats, Calls, Updates and Communities at the top;
-//! Starred, Archived and Locked chats (while there are any), Settings and our
-//! own avatar (the account switcher) at the bottom. While the chat list is
-//! hidden, the chats'
+//! clients have it: Chats, Calls, Updates and Communities at the top, with
+//! Starred, Archived and Locked chats (while there are any) right under them
+//! past a line; Media, Settings and our own avatar (the account switcher) at
+//! the bottom. While the chat list is hidden, the chats'
 //! avatars fill the rail between the two, so every chat is still one click
 //! away. Beside the list they would only repeat it.
 
@@ -10,7 +10,7 @@ use egui::{Frame, Margin, Rect, Sense, Vec2, vec2};
 
 use crate::app::App;
 use crate::i18n::gettext;
-use crate::model::{Action, Page};
+use crate::model::{Action, Dialog, Page};
 use crate::theme::{self, Icon, Palette};
 
 use super::focus::{Stop, TabStop};
@@ -73,12 +73,18 @@ pub enum Destination {
     Starred,
     Archived,
     Locked,
+    /// The Media window: every chat's pictures, videos, documents and links.
+    Media,
     Settings,
 }
 
 impl Destination {
     /// Whether the window shows this destination now: its icon is lit.
     pub fn lit(self, app: &App) -> bool {
+        // The media window covers whatever the window shows, so it alone is lit.
+        if app.dialog == Some(Dialog::MediaGallery) {
+            return self == Self::Media;
+        }
         let every = app.page == Page::Chats && app.show_all_unread;
         let chats = app.page == Page::Chats && !app.show_starred && !every;
         match self {
@@ -90,6 +96,7 @@ impl Destination {
             Self::Starred => app.page == Page::Chats && app.show_starred && !every,
             Self::Archived => chats && app.show_archived,
             Self::Locked => chats && app.locked_folder_open(),
+            Self::Media => false,
             Self::Settings => matches!(app.page, Page::Settings | Page::Wallpaper),
         }
     }
@@ -107,11 +114,12 @@ impl Destination {
 
     /// The actions that bring the window here. None of the destinations is
     /// a toggle but Settings, whose button closes it again as Escape does.
+    /// Media has none: its window opens over whatever the window shows.
     pub fn actions(self, app: &App) -> Vec<Action> {
         let mut actions = Vec::new();
         // Every other destination but Settings leaves every account's
         // unread chats, which are not a toggle either.
-        if app.show_all_unread && !matches!(self, Self::AllUnread | Self::Settings) {
+        if app.show_all_unread && !matches!(self, Self::AllUnread | Self::Media | Self::Settings) {
             actions.push(Action::ShowAllUnread(false));
         }
         let to_chats = |actions: &mut Vec<Action>| {
@@ -176,6 +184,7 @@ impl Destination {
                     actions.push(Action::OpenLockedFolder);
                 }
             }
+            Self::Media => {}
             Self::Settings => actions.push(Action::ToggleSettings),
         }
         actions
@@ -214,16 +223,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         } else {
             ui.add_space(EDGE);
         }
-        let bottom: Vec<Destination> = [
+        // The chat folders sit right under the pages, past a line, apart
+        // from Media and Settings at the foot (as WhatsApp Web has them).
+        let folders: Vec<Destination> = [
             Destination::AllUnread,
             Destination::Starred,
             Destination::Archived,
             Destination::Locked,
-            Destination::Settings,
         ]
         .into_iter()
         .filter(|destination| destination.offered(app))
         .collect();
+        let bottom = [Destination::Media, Destination::Settings];
         let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + EDGE;
         let top = [
             Destination::Chats,
@@ -233,6 +244,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         ];
         let minimum = top.len() as f32 * PLATE
             + (top.len() - 1) as f32 * GAP
+            + folders.len() as f32 * (PLATE + GAP)
+            + if folders.is_empty() { 0.0 } else { GAP }
             + foot
             + if hidden {
                 CELL + GAP + MIN_AVATARS
@@ -266,16 +279,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
                 }
                 destination_button(app, ui, &palette, destination, PLATE);
             }
+            if !folders.is_empty() {
+                ui.add_space(GAP);
+                divider(ui, &palette, width);
+                ui.add_space(GAP);
+            }
+            for (index, destination) in folders.into_iter().enumerate() {
+                if index > 0 {
+                    ui.add_space(GAP);
+                }
+                destination_button(app, ui, &palette, destination, PLATE);
+            }
             if hidden {
                 // A cell of its own under the top buttons: nothing above it moves
                 // when the list comes and goes.
                 show_list_button(app, ui, &palette);
                 ui.add_space(GAP / 2.0);
-                let line = Rect::from_center_size(
-                    ui.cursor().min + vec2(width / 2.0, 0.0),
-                    vec2(DIVIDER, 1.0),
-                );
-                ui.painter().rect_filled(line, 0.0, palette.outline);
+                divider(ui, &palette, width);
                 ui.add_space(GAP / 2.0);
                 let middle = (ui.available_height() - foot).max(MIN_AVATARS);
                 ui.allocate_ui_with_layout(
@@ -306,6 +326,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
     if hidden {
         widgets::paint_edge_beside(ui, &palette, rect);
     }
+}
+
+/// The short line between two groups of the rail, at the cursor; it takes
+/// no height of its own.
+fn divider(ui: &egui::Ui, palette: &Palette, width: f32) {
+    let line = Rect::from_center_size(ui.cursor().min + vec2(width / 2.0, 0.0), vec2(DIVIDER, 1.0));
+    ui.painter().rect_filled(line, 0.0, palette.outline);
 }
 
 /// The button that brings the hidden chat list back.
@@ -419,6 +446,12 @@ fn destination_button(
             Stop::Locked,
             gettext(app.locale, "Locked").into_owned(),
         ),
+        // The window's own title, so the tooltip names what opens.
+        Destination::Media => (
+            Icon::Image,
+            Stop::Media,
+            crate::i18n::pgettext(app.locale, "info tab", "Media").into_owned(),
+        ),
         // Same as before the rail: the label says what the click does now.
         Destination::Settings => {
             let text = if lit {
@@ -483,8 +516,14 @@ fn destination_button(
     }
     let response = response.on_hover_text(label).tab_stop(stop);
     if response.clicked() {
-        let actions = destination.actions(app);
-        app.actions.extend(actions);
+        if destination == Destination::Media {
+            if !lit {
+                super::media_gallery::open(app, super::media_gallery::Tab::Media);
+            }
+        } else {
+            let actions = destination.actions(app);
+            app.actions.extend(actions);
+        }
     }
 }
 
@@ -515,6 +554,7 @@ mod tests {
                 Destination::Starred,
                 Destination::Archived,
                 Destination::Locked,
+                Destination::Media,
                 Destination::Settings,
             ]
             .into_iter()
@@ -531,6 +571,21 @@ mod tests {
         assert_eq!(lit(&app), [Destination::Calls]);
         app.page = Page::Wallpaper;
         assert_eq!(lit(&app), [Destination::Settings]);
+        app.page = Page::Chats;
+        app.show_starred = false;
+        super::super::media_gallery::open(&mut app, super::super::media_gallery::Tab::Media);
+        assert_eq!(lit(&app), [Destination::Media]);
+    }
+
+    /// Media is always offered, opens its window over whatever the window
+    /// shows and so leaves nothing, not even every account's unread chats.
+    #[test]
+    fn media_opens_its_window_and_leaves_nothing() {
+        let (_root, mut app) = app();
+        assert!(Destination::Media.offered(&app));
+        app.page = Page::Calls;
+        app.show_all_unread = true;
+        assert!(Destination::Media.actions(&app).is_empty());
     }
 
     #[test]
