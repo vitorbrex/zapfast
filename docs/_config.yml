@@ -122,4 +122,5 @@ exclude:
   - .bundle
   - vendor
   - Gemfile
+  - design
   - Gemfile.lock

@@ -2534,6 +2534,106 @@ pub enum PictureSource {
     Pasted(Arc<Vec<u8>>),
 }
 
+/// Whose photo a picked picture becomes once it is framed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AvatarTarget {
+    /// Our own profile picture.
+    Profile,
+    /// The photo of a group we may edit.
+    Group(ChatId),
+    /// The photo of the group being created.
+    NewGroup,
+}
+
+/// A picked profile or group photo being framed in its circle before it is
+/// cropped, as WhatsApp frames one: the picture moves under a fixed circle
+/// and zooms in, and the circle's square is what is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AvatarCrop {
+    pub target: AvatarTarget,
+    pub path: PathBuf,
+    /// The picture's own size, in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// 1 fits the picture's short side across the circle; more is closer.
+    pub zoom: f32,
+    /// The circle's centre, in the picture's pixels.
+    pub centre: [f32; 2],
+}
+
+impl AvatarCrop {
+    /// The closest zoom: the circle then spans a quarter of the short side.
+    pub const MAX_ZOOM: f32 = 4.0;
+
+    /// A picture framed whole: its short side across the circle, centred.
+    pub fn new(target: AvatarTarget, path: PathBuf, width: u32, height: u32) -> Self {
+        let width = width.max(1);
+        let height = height.max(1);
+        Self {
+            target,
+            path,
+            width,
+            height,
+            zoom: 1.0,
+            centre: [width as f32 / 2.0, height as f32 / 2.0],
+        }
+    }
+
+    /// The circle's width in the picture's pixels.
+    pub fn side(&self) -> f32 {
+        self.width.min(self.height) as f32 / self.zoom
+    }
+
+    /// Keeps the zoom in range and the circle on the picture, so no empty
+    /// room ever shows inside it.
+    pub fn clamp(&mut self) {
+        self.zoom = if self.zoom.is_finite() {
+            self.zoom.clamp(1.0, Self::MAX_ZOOM)
+        } else {
+            1.0
+        };
+        let radius = self.side() / 2.0;
+        let limits = [self.width as f32, self.height as f32];
+        for (centre, limit) in self.centre.iter_mut().zip(limits) {
+            *centre = if centre.is_finite() {
+                centre.clamp(radius, limit - radius)
+            } else {
+                limit / 2.0
+            };
+        }
+    }
+
+    /// Moves the picture by `delta` screen points under a circle `circle`
+    /// points wide: the picture follows the pointer, so the circle's centre
+    /// moves the other way.
+    pub fn drag(&mut self, delta: [f32; 2], circle: f32) {
+        let scale = self.side() / circle.max(1.0);
+        self.centre[0] -= delta[0] * scale;
+        self.centre[1] -= delta[1] * scale;
+        self.clamp();
+    }
+
+    /// Zooms by `factor`, keeping the circle's centre where it is.
+    pub fn zoom_by(&mut self, factor: f32) {
+        self.zoom *= factor;
+        self.clamp();
+    }
+
+    /// The square kept, as (left, top, side) in the picture's pixels, whole
+    /// and inside the picture.
+    pub fn square(&self) -> (u32, u32, u32) {
+        let short = self.width.min(self.height);
+        let side = (self.side().round() as u32).clamp(1, short);
+        let left = (self.centre[0] - side as f32 / 2.0).round().max(0.0) as u32;
+        let top = (self.centre[1] - side as f32 / 2.0).round().max(0.0) as u32;
+        (
+            left.min(self.width - side),
+            top.min(self.height - side),
+            side,
+        )
+    }
+}
+
 /// A staged picture on its way to being cropped and sent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureEdit {
@@ -2711,8 +2811,87 @@ pub enum InfoView {
     Media(MediaTab),
     /// A group's permissions, for its admins.
     Permissions,
+    /// A poll's votes, beside the conversation in the WDS showcase
+    /// (`enquete-wds.md` §3). The message is `App::info_poll`.
+    PollResults,
     /// Every member of a group, with a search over them.
     Members,
+}
+
+/// A list (local label) being made or edited in the Lists panel, next to
+/// what it was when the form opened, so Save knows whether anything changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListDraft {
+    /// `None` while the list is being made.
+    pub id: Option<String>,
+    pub name: String,
+    pub color_hex: String,
+    /// The chats in the list, in the order they were added.
+    pub chats: Vec<ChatId>,
+    saved_name: String,
+    saved_color: String,
+    saved_chats: Vec<ChatId>,
+}
+
+impl ListDraft {
+    /// An empty form for a new list of `color_hex`.
+    pub fn new(color_hex: &str) -> Self {
+        Self::of(None, "", color_hex, Vec::new())
+    }
+
+    /// The form of a list that exists, with the chats that wear it.
+    pub fn of(id: Option<String>, name: &str, color_hex: &str, chats: Vec<ChatId>) -> Self {
+        Self {
+            id,
+            name: name.to_owned(),
+            color_hex: color_hex.to_owned(),
+            saved_name: name.to_owned(),
+            saved_color: color_hex.to_owned(),
+            saved_chats: chats.clone(),
+            chats,
+        }
+    }
+
+    /// Whether the form holds anything the list does not.
+    pub fn changed(&self) -> bool {
+        self.name != self.saved_name
+            || !self.color_hex.eq_ignore_ascii_case(&self.saved_color)
+            || self.chats.len() != self.saved_chats.len()
+            || self
+                .chats
+                .iter()
+                .any(|chat| !self.saved_chats.contains(chat))
+    }
+
+    /// Whether Save does anything: a name, and a change to save.
+    pub fn can_save(&self) -> bool {
+        !self.name.trim().is_empty() && (self.id.is_none() || self.changed())
+    }
+
+    /// The chats the list had when the form opened.
+    pub fn saved_chats(&self) -> &[ChatId] {
+        &self.saved_chats
+    }
+
+    /// Adds the chat to the list, or takes it off when it is in.
+    pub fn toggle(&mut self, chat: &str) {
+        if let Some(at) = self.chats.iter().position(|held| held == chat) {
+            self.chats.remove(at);
+        } else {
+            self.chats.push(chat.to_owned());
+        }
+    }
+}
+
+/// The step the Lists panel shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ListsView {
+    /// Every list, with its chat count.
+    Index,
+    /// Making or editing one list.
+    Form(ListDraft),
+    /// Picking the chats of the list in the form.
+    Pick(ListDraft),
 }
 
 /// The info panel beside the conversation. It can show a member of the open
@@ -2725,6 +2904,8 @@ pub struct InfoPanel {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
+    /// The window with every picture, document and link of every chat.
+    MediaGallery,
     Shortcuts,
     About,
     ConfirmUnlink,
@@ -2745,8 +2926,8 @@ pub enum Dialog {
         blocked: bool,
         from_list: bool,
     },
-    /// Manages the local labels.
-    Labels,
+    /// Confirms deleting a list (a local label), which takes it off its chats.
+    ConfirmDeleteList(String),
     /// Confirms deleting a chat, which cannot be undone.
     ConfirmDeleteChat(ChatId),
     /// Confirms clearing a chat's messages, which cannot be undone.
@@ -2765,6 +2946,8 @@ pub enum Dialog {
         /// Revokes for everyone instead of deleting only this copy.
         for_everyone: bool,
     },
+    /// Confirms removing one wallpaper image the reader sent in.
+    ConfirmRemoveWallpaperImage(PathBuf),
     /// Confirms removing an imported sticker pack from disk.
     ConfirmRemoveStickerPack {
         name: String,
@@ -2934,6 +3117,31 @@ pub struct Toast {
     pub message: String,
     pub kind: ToastKind,
     pub created: Instant,
+    /// A button the toast offers (such as "Show in folder"), if any.
+    pub action: Option<ToastAction>,
+}
+
+/// What a toast's button does when clicked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToastAction {
+    /// Reveals a downloaded file in the file manager.
+    ShowInFolder {
+        chat: ChatId,
+        message: String,
+        path: PathBuf,
+    },
+}
+
+impl Toast {
+    /// How long an info toast stays: one with a button lives longer, so it
+    /// can be read and clicked.
+    pub fn lifetime(&self) -> std::time::Duration {
+        if self.action.is_some() {
+            crate::app::ACTION_TOAST_LIFETIME
+        } else {
+            crate::app::INFO_TOAST_LIFETIME
+        }
+    }
 }
 
 /// A scroll request for the open chat's message list, from the keyboard.
@@ -3203,6 +3411,8 @@ pub enum Action {
     },
     /// Mutes or unmutes video playback.
     ToggleVideoSound,
+    /// Sets the video loudness, from 0 (muted) to 1.
+    SetVideoVolume(f32),
     /// Plays videos at the next of 1x, 1.5x and 2x.
     CycleVideoSpeed,
     /// Plays a downloaded video, or a motion photo's clip (`message` is then
@@ -3215,6 +3425,8 @@ pub enum Action {
     /// Starts, cancels, or sends a voice recording.
     StartRecording,
     CancelRecording,
+    /// Pauses the voice recording, or resumes it.
+    TogglePauseRecording,
     SendRecording,
     /// Drops a voice message the worker refused to send.
     DiscardUnsentVoice,
@@ -3282,6 +3494,8 @@ pub enum Action {
         video: bool,
     },
     CopyText(String),
+    /// Copies a phone number or an e-mail and says so ("Number copied").
+    CopyNumber(String),
     CopyImage(PathBuf),
     /// Closes the toast at this index. Only errors wait to be dismissed.
     DismissToast(usize),
@@ -3534,17 +3748,24 @@ pub enum Action {
         chat: ChatId,
         labels: Vec<String>,
     },
-    /// Creates a label from the name and colour in the manager dialog.
-    CreateLabel {
-        name: String,
-        color_hex: String,
-    },
     /// Renames and recolours a label.
     UpdateLabel {
         id: String,
         name: String,
         color_hex: String,
     },
+    /// Shows the Lists panel (the local labels) in the chat list's place.
+    OpenLists,
+    /// Leaves the Lists panel.
+    CloseLists,
+    /// One step back in the Lists panel; from its first step, out of it.
+    ListsBack,
+    /// Opens the form of a new list.
+    NewList,
+    /// Opens the form of an existing list.
+    EditList(String),
+    /// Saves the list the form shows: creates it or applies the changes.
+    SaveList,
     /// Deletes a label and takes it off every chat.
     DeleteLabel(String),
     /// Shows or leaves the archived chats.
@@ -3652,10 +3873,21 @@ pub enum Action {
     SetCustomTheme(String),
     SetWallpaperColor(crate::settings::WallpaperColor),
     SetWallpaperDoodles(bool),
+    /// Picks the background every conversation shows.
+    SetWallpaperChoice(crate::settings::WallpaperChoice),
+    /// Sets the colour of the bubbles you send; `None` goes back to the theme's.
+    SetSentBubble(Option<[u8; 3]>),
+    /// Sets the colour of the unread dots; `None` goes back to the green.
+    SetUnreadDot(Option<[u8; 3]>),
+    /// Opens a screen of the chat theme page.
+    SetWallpaperView(crate::ui::wallpaper::View),
     /// Asks for an image to use as the chat wallpaper.
     PickWallpaperImage,
-    /// Goes back to the wallpaper colour and deletes the copied image.
-    RemoveWallpaperImage,
+    /// Chooses one of the images sent in as the background.
+    SelectWallpaperImage(PathBuf),
+    /// Deletes one image sent in; the background goes back to the default
+    /// when it was showing.
+    RemoveWallpaperImage(PathBuf),
     ReloadThemes,
     OpenThemesFolder,
     SettingsChanged,
@@ -3700,8 +3932,14 @@ pub enum Action {
         name: Option<String>,
         about: Option<String>,
     },
-    /// Asks for a picture and makes it our profile picture.
+    /// Asks for a picture to frame as our profile picture.
     PickProfilePicture,
+    /// Crops the framed photo to its circle and makes it its target's.
+    ApplyAvatarCrop,
+    /// Closes the photo framer without changing any photo.
+    CancelAvatarCrop,
+    /// Closes the photo framer and asks for another picture for its target.
+    ReplaceAvatarCrop,
     /// Opens the group name editor in the group info dialog, starting from
     /// the current name.
     EditGroupName(String),
@@ -3749,6 +3987,9 @@ pub enum Action {
     /// Unlinks this computer from the lock screen. The lock lifts, and its
     /// password is forgotten, once WhatsApp has unlinked it.
     UnlinkLockedApp,
+    /// Opens (`true`) or closes the App lock page of Settings. Opening it
+    /// without a password opens the form that sets one.
+    AppLockPage(bool),
     /// Opens a password form in Settings, or closes it with `None`.
     AppLockForm(Option<crate::app_lock::FormMode>),
     /// Submits the Settings password form.
@@ -3870,6 +4111,51 @@ mod storage_tests {
 
 #[cfg(test)]
 mod tests {
+
+    fn portrait() -> super::AvatarCrop {
+        super::AvatarCrop::new(super::AvatarTarget::Profile, "p.jpg".into(), 900, 1200)
+    }
+
+    #[test]
+    fn an_avatar_crop_starts_whole_and_centred() {
+        let crop = portrait();
+        assert_eq!(crop.square(), (0, 150, 900));
+    }
+
+    #[test]
+    fn an_avatar_crop_never_leaves_the_picture() {
+        let mut crop = portrait();
+        // At the least zoom the circle spans the short side: it cannot move
+        // across, only along the long side.
+        crop.drag([500.0, -5000.0], 300.0);
+        assert_eq!(crop.square(), (0, 300, 900));
+        crop.zoom_by(0.1);
+        assert_eq!(crop.zoom, 1.0, "never smaller than the circle");
+        crop.zoom_by(100.0);
+        assert_eq!(crop.zoom, super::AvatarCrop::MAX_ZOOM);
+        for delta in [[9000.0, 9000.0], [-9000.0, -9000.0], [9000.0, -9000.0]] {
+            crop.drag(delta, 300.0);
+            let (left, top, side) = crop.square();
+            assert_eq!(side, 225);
+            assert!(left + side <= 900 && top + side <= 1200, "{delta:?}");
+        }
+    }
+
+    #[test]
+    fn dragging_moves_the_picture_with_the_pointer() {
+        let mut crop = portrait();
+        crop.zoom_by(2.0);
+        let before = crop.square();
+        // Dragging right and down shows more of the left and the top.
+        crop.drag([30.0, 30.0], 300.0);
+        let after = crop.square();
+        assert!(
+            after.0 < before.0 && after.1 < before.1,
+            "{before:?} {after:?}"
+        );
+        // 30 points of a 300 point circle are a tenth of its 450 pixels.
+        assert_eq!(before.0 - after.0, 45);
+    }
     /// Checks compatibility with older archived quotes that omitted a source chat.
     #[test]
     fn archived_quotes_without_a_source_chat_remain_readable() {

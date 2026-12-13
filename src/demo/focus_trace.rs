@@ -909,8 +909,10 @@ fn pointer_click(trace: &mut Trace, step: &str, pos: egui::Pos2) {
     trace.settle(step, 4);
 }
 
-/// Where the first control on the layer `layer` was drawn last.
-fn first_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
+/// Where the last control on the layer `layer` was drawn last. In the
+/// viewer's header Close comes last (`visor-barra`: the controls sit in
+/// groups by what they act on, Close at the margin).
+fn last_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
     trace
         .ctx
         .viewport(|viewport| {
@@ -920,7 +922,8 @@ fn first_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
                 .layers()
                 .filter(|(layer_id, _)| layer_id.id == layer)
                 .flat_map(|(_, widgets)| widgets.iter())
-                .find(|widget| widget.enabled && widget.visible && widget.sense.is_focusable())
+                .filter(|widget| widget.enabled && widget.visible && widget.sense.is_focusable())
+                .last()
                 .map(|widget| widget.rect.center())
         })
         .expect("a control on the layer")
@@ -961,7 +964,7 @@ fn mouse_clicks_keep_upstream_overlay_focus_with_accesskit_on() {
     pointer_click(&mut trace, "click the photo", picture.center());
     assert!(trace.app.image_preview.is_some(), "the click opens it");
     assert_eq!(trace.last().egui, None, "focus let go, as upstream");
-    let close = first_control(&trace, crate::ui::image_preview::modal_id());
+    let close = last_control(&trace, crate::ui::image_preview::modal_id());
     pointer_click(&mut trace, "click Close", close);
     assert!(trace.app.image_preview.is_none(), "the click closes it");
     assert_eq!(

@@ -38,6 +38,11 @@ pub const ANNOUNCEMENTS_COLOR: Color32 = Color32::from_rgb(20, 184, 166);
 /// Accent tint for Community badges on chat cards (cyan-indigo).
 pub const COMMUNITY_COLOR: Color32 = Color32::from_rgb(56, 189, 248);
 
+/// The room above and below the hairline between two communities.
+const COMMUNITY_GAP: f32 = 8.0;
+/// A View all row: as tall as a list row without its second line.
+const VIEW_ALL_HEIGHT: f32 = 48.0;
+
 /// Whether `id` belongs to a locked chat that must stay hidden outside the locked folder.
 fn is_locked(app: &App, id: &str) -> bool {
     app.chat(id).is_some_and(|chat| chat.locked)
@@ -104,7 +109,7 @@ pub fn paint_card_badge(
     center_y: f32,
 ) -> f32 {
     const PILL_HEIGHT: f32 = 18.0;
-    const PAD: f32 = 7.0;
+    const PAD: f32 = 8.0;
     let max_text_width = max_width - 2.0 * PAD;
     if name.is_empty() || max_text_width < 24.0 {
         return 0.0;
@@ -112,7 +117,7 @@ pub fn paint_card_badge(
     let text = widgets::line(
         ui,
         name,
-        theme::medium(10.5),
+        theme::TextStyle::MicroMedium.font(),
         palette.text,
         max_text_width,
         1,
@@ -203,12 +208,16 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) {
             let mut stop_index: u16 = 0;
             for (index, community) in communities.iter().enumerate() {
                 if index > 0 {
-                    // A hairline from the text's edge parts one community
-                    // from the next.
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+                    // 8 above, a hairline, 8 below: each community reads as
+                    // one block. The line spans the avatar column to the
+                    // same inset on the right, clear of the scroll bar.
+                    let (rect, _) = ui.allocate_exact_size(
+                        vec2(ui.available_width(), COMMUNITY_GAP * 2.0 + 1.0),
+                        Sense::hover(),
+                    );
+                    let inset = row_layout::AVATAR_CENTER - row_layout::AVATAR / 2.0;
                     ui.painter().hline(
-                        (rect.left() + row_layout::TEXT_LEFT)..=rect.right(),
+                        (rect.left() + inset)..=(rect.right() - inset),
                         rect.center().y,
                         Stroke::new(1.0, palette.outline),
                     );
@@ -229,10 +238,26 @@ pub fn community_row_id(id: &str) -> egui::Id {
     egui::Id::unique(("community-row", id))
 }
 
-/// What a list row leads with: a picture, or the Announcements bell.
+/// What a list row leads with: a group's round picture, a community's
+/// rounded square, or the Announcements bell.
 enum Lead<'a> {
     Avatar { name: &'a str, id: &'a str },
+    Community { name: &'a str, id: &'a str },
     Announcements,
+}
+
+/// The Announcements group's lead: the bell on a tile of the brand green,
+/// cornered as a community's avatar is. The bell keeps 3:1 on its tile.
+pub fn paint_announcements_lead(ui: &egui::Ui, palette: &Palette, rect: Rect) {
+    let size = rect.width();
+    let tile = palette.panel.lerp_to_gamma(palette.brand(), 0.16);
+    ui.painter()
+        .rect_filled(rect, widgets::community_avatar_radius(size), tile);
+    let bell = theme::readable_on(tile, palette.brand(), palette.text, 3.0);
+    let icon = (size * 0.5).round();
+    Icon::Bell
+        .image(bell, icon)
+        .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(icon)));
 }
 
 /// A row laid out exactly as a chat row ([`row_layout`]): its lead at the
@@ -291,16 +316,19 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
             let picture = app.avatar(id);
             widgets::paint_avatar(ui, &palette, lead, name, id, picture.as_deref());
         }
-        Lead::Announcements => {
-            ui.painter().circle_filled(
-                lead.center(),
-                row_layout::AVATAR / 2.0,
-                ANNOUNCEMENTS_COLOR.gamma_multiply(0.20),
+        Lead::Community { name, id } => {
+            let picture = app.avatar(id);
+            widgets::paint_avatar_shaped(
+                ui,
+                &palette,
+                lead,
+                widgets::community_avatar_radius(lead.width()),
+                name,
+                id,
+                picture.as_deref(),
             );
-            Icon::Bell
-                .image(ANNOUNCEMENTS_COLOR, 22.0)
-                .paint_at(ui, Rect::from_center_size(lead.center(), Vec2::splat(22.0)));
         }
+        Lead::Announcements => paint_announcements_lead(ui, &palette, lead),
     }
     let left = rect.left() + row_layout::TEXT_LEFT;
     let right = rect.right() - row_layout::RIGHT_INSET;
@@ -308,11 +336,9 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         .unread
         .is_some_and(|(count, marked, _)| count > 0 || marked);
     let stamp_color = if unread { palette.accent } else { palette.dim };
-    let stamp = ui.painter().layout_no_wrap(
-        entry.stamp,
-        theme::regular(row_layout::STAMP_SIZE),
-        stamp_color,
-    );
+    let stamp = ui
+        .painter()
+        .layout_no_wrap(entry.stamp, row_layout::STAMP.font(), stamp_color);
     let name_top = rect.top() + row_layout::NAME_TOP;
     ui.painter().galley(
         pos2(right - stamp.size().x, name_top + 1.0),
@@ -320,9 +346,9 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         stamp_color,
     );
     let name_font = if unread {
-        theme::semibold(row_layout::NAME_SIZE)
+        row_layout::NAME_UNREAD.font()
     } else {
-        theme::medium(row_layout::NAME_SIZE)
+        row_layout::NAME.font()
     };
     let name_width = (right - stamp.size().x - 8.0 - left).max(0.0);
     widgets::line(ui, entry.title, name_font, palette.text, name_width, 1).paint(
@@ -343,9 +369,9 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         );
         line_right -= width + 6.0;
     } else if entry.chevron {
-        Icon::ChevronRight.image(palette.dim, 14.0).paint_at(
+        Icon::ChevronRight.image(palette.dim, 16.0).paint_at(
             ui,
-            Rect::from_center_size(pos2(line_right - 7.0, line_y + 8.0), Vec2::splat(14.0)),
+            Rect::from_center_size(pos2(line_right - 8.0, line_y + 8.0), Vec2::splat(16.0)),
         );
         line_right -= 20.0;
     }
@@ -357,7 +383,7 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
     widgets::line(
         ui,
         entry.line,
-        theme::regular(row_layout::LINE_SIZE),
+        row_layout::LINE.font(),
         line_color,
         (line_right - left).max(0.0),
         1,
@@ -399,7 +425,7 @@ fn community_rows(
         ui,
         Entry {
             id: community_row_id(&community.id),
-            lead: Lead::Avatar {
+            lead: Lead::Community {
                 name: &community.name,
                 id: &community.id,
             },
@@ -441,8 +467,10 @@ fn community_rows(
     }
 
     if visible_count > 0 {
-        // View all lines up with the rows' text.
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+        // View all is a row of its own: a chevron in the avatar column, the
+        // label in the brand green on the text's edge.
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(ui.available_width(), VIEW_ALL_HEIGHT), Sense::hover());
         let view = ui
             .interact(
                 rect,
@@ -464,11 +492,25 @@ fn community_rows(
             if view.hovered() {
                 widgets::row_highlight(ui, &palette, rect, palette.surface_hover);
             }
+            let backdrop = if view.hovered() {
+                palette.surface_hover
+            } else {
+                palette.panel
+            };
+            let ink = theme::readable_on(backdrop, palette.brand(), palette.text, 4.5);
+            let icon = widgets::ROW_ICON;
+            Icon::ChevronRight.image(ink, icon).paint_at(
+                ui,
+                Rect::from_center_size(
+                    pos2(rect.left() + row_layout::AVATAR_CENTER, rect.center().y),
+                    Vec2::splat(icon),
+                ),
+            );
             let text = widgets::line(
                 ui,
                 &label,
-                theme::medium(row_layout::LINE_SIZE),
-                palette.accent,
+                theme::TextStyle::LabelButton.font(),
+                ink,
                 (rect.width() - row_layout::TEXT_LEFT - row_layout::RIGHT_INSET).max(0.0),
                 1,
             );
@@ -478,7 +520,7 @@ fn community_rows(
                     rect.left() + row_layout::TEXT_LEFT,
                     rect.center().y - text.size().y / 2.0,
                 ),
-                palette.accent,
+                ink,
             );
         }
         if view.clicked() {
@@ -594,7 +636,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
     let mut close = false;
     let rect = Frame::new()
         .fill(palette.panel)
-        .inner_margin(Margin::symmetric(14, 8))
+        .inner_margin(Margin::symmetric(16, 8))
         .show(ui, |ui| {
             let room = super::pane::caption_header(ui, vec2(14.0, 8.0));
             ui.horizontal(|ui| {
@@ -614,7 +656,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
                     .clicked();
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         let picture = app.avatar(&community.id);
-                        widgets::avatar(
+                        widgets::community_avatar(
                             ui,
                             &palette,
                             &community.name,
@@ -633,14 +675,14 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
                                 widgets::rich_text(
                                     ui,
                                     &community.name,
-                                    theme::semibold(15.0),
+                                    theme::TextStyle::TitleCard.font(),
                                     palette.text,
                                 );
                                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                                     widgets::rich_text(
                                         ui,
                                         subtitle,
-                                        theme::regular(12.5),
+                                        theme::TextStyle::Caption.font(),
                                         palette.secondary,
                                     );
                                 });
@@ -759,13 +801,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             .fill(palette.surface)
                             .stroke(Stroke::new(1.0, palette.outline))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::symmetric(14, 12))
+                            .inner_margin(Margin::symmetric(16, 12))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 theme::paragraph(
                                     ui,
                                     description,
-                                    theme::regular(13.5),
+                                    theme::TextStyle::Compact.font(),
                                     palette.secondary,
                                 );
                             });
@@ -827,7 +869,12 @@ const SECTION_GAP: f32 = 16.0;
 /// A section's title in the overview, its room above it.
 fn section(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     ui.add_space(SECTION_GAP);
-    theme::text(ui, label, theme::semibold(13.5), palette.secondary);
+    theme::text(
+        ui,
+        label,
+        theme::TextStyle::CompactStrong.font(),
+        palette.secondary,
+    );
     ui.add_space(4.0);
 }
 
@@ -883,7 +930,7 @@ fn unjoined_subgroup_row(
     widgets::line(
         ui,
         &sg.name,
-        theme::medium(row_layout::NAME_SIZE),
+        row_layout::NAME.font(),
         palette.text,
         (right - left).max(0.0),
         1,
@@ -897,7 +944,7 @@ fn unjoined_subgroup_row(
         widgets::line(
             ui,
             &members_count_label(locale, count as usize),
-            theme::regular(row_layout::LINE_SIZE),
+            row_layout::LINE.font(),
             palette.dim,
             (right - left).max(0.0),
             1,
@@ -925,7 +972,7 @@ pub fn switcher_popup(
     // Header
     ui.horizontal(|ui| {
         let picture = app.avatar(&community.id);
-        widgets::avatar(
+        widgets::community_avatar(
             ui,
             &palette,
             &community.name,
@@ -933,12 +980,12 @@ pub fn switcher_popup(
             28.0,
             picture.as_deref(),
         );
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         ui.vertical(|ui| {
             let name = widgets::line(
                 ui,
                 &community.name,
-                theme::semibold(13.0),
+                theme::TextStyle::SecondaryStrong.font(),
                 palette.text,
                 220.0,
                 1,
@@ -952,7 +999,7 @@ pub fn switcher_popup(
                     gettext(locale, "Community"),
                     groups_count_label(locale, visible.len())
                 ),
-                theme::regular(11.0),
+                theme::TextStyle::Micro.font(),
                 palette.dim,
             );
         });
@@ -1001,14 +1048,7 @@ pub fn switcher_popup(
                     let center = pos2(rect.left() + 20.0, rect.center().y);
                     if sg.is_default_sub_group {
                         let badge = Rect::from_center_size(center, Vec2::splat(28.0));
-                        ui.painter().rect_filled(
-                            badge,
-                            CornerRadius::same(7),
-                            ANNOUNCEMENTS_COLOR.gamma_multiply(0.20),
-                        );
-                        Icon::Bell
-                            .image(ANNOUNCEMENTS_COLOR, 14.0)
-                            .paint_at(ui, Rect::from_center_size(center, Vec2::splat(14.0)));
+                        paint_announcements_lead(ui, &palette, badge);
                     } else {
                         let picture = app.avatar(&sg.id);
                         widgets::paint_avatar(
@@ -1039,7 +1079,7 @@ pub fn switcher_popup(
                     } else if !joined {
                         let tag = ui.painter().layout_no_wrap(
                             gettext(locale, "Join").into_owned(),
-                            theme::medium(11.0),
+                            theme::TextStyle::MicroMedium.font(),
                             palette.accent,
                         );
                         ui.painter().galley(
@@ -1056,7 +1096,7 @@ pub fn switcher_popup(
                     let title = widgets::line(
                         ui,
                         &title_text,
-                        theme::medium(12.5),
+                        theme::TextStyle::CaptionMedium.font(),
                         palette.text,
                         (badge_right - left).max(30.0),
                         1,
@@ -1077,7 +1117,7 @@ pub fn switcher_popup(
                         let sub_line = widgets::line(
                             ui,
                             &sub,
-                            theme::regular(11.0),
+                            theme::TextStyle::Micro.font(),
                             palette.dim,
                             (badge_right - left).max(30.0),
                             1,
@@ -1126,23 +1166,23 @@ pub fn info_section(
     let palette = app.palette;
     let locale = app.locale;
     let visible = visible_subgroups(app, community);
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     theme::text(
         ui,
         gettext(locale, "Community").as_ref(),
-        theme::medium(12.5),
+        theme::TextStyle::CaptionMedium.font(),
         palette.secondary,
     );
     Frame::new()
         .fill(palette.surface)
         .stroke(Stroke::new(1.0, palette.outline))
         .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(10, 10))
+        .inner_margin(Margin::symmetric(12, 12))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
                 let picture = app.avatar(&community.id);
-                widgets::avatar(
+                widgets::community_avatar(
                     ui,
                     &palette,
                     &community.name,
@@ -1150,9 +1190,14 @@ pub fn info_section(
                     36.0,
                     picture.as_deref(),
                 );
-                ui.add_space(6.0);
+                ui.add_space(8.0);
                 ui.vertical(|ui| {
-                    theme::text(ui, &community.name, theme::semibold(13.5), palette.text);
+                    theme::text(
+                        ui,
+                        &community.name,
+                        theme::TextStyle::CompactStrong.font(),
+                        palette.text,
+                    );
                     let groups = groups_count_label(locale, visible.len());
                     let meta = match community.participant_count {
                         Some(m) => {
@@ -1160,12 +1205,12 @@ pub fn info_section(
                         }
                         None => groups,
                     };
-                    theme::text(ui, &meta, theme::regular(11.5), palette.dim);
+                    theme::text(ui, &meta, theme::TextStyle::Micro.font(), palette.dim);
                 });
             });
 
             if let Some(desc) = community.description.as_deref() {
-                theme::paragraph(ui, desc, theme::regular(12.0), palette.secondary);
+                theme::paragraph(ui, desc, theme::TextStyle::Meta.font(), palette.secondary);
             }
 
             if !is_announcements
@@ -1203,7 +1248,7 @@ pub fn info_section(
                 theme::text(
                     ui,
                     format!("{} ({other_total})", gettext(locale, "Other groups")),
-                    theme::medium(11.5),
+                    theme::TextStyle::MicroMedium.font(),
                     palette.dim,
                 );
                 for sg in others {

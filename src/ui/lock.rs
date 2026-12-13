@@ -1,7 +1,7 @@
 //! The lock screen: everything the app lock hides is left undrawn, and the
 //! window shows only this card.
 
-use egui::{Align, Key, Layout, Modifiers};
+use egui::{Key, Modifiers};
 
 use crate::app::App;
 use crate::app_lock::Forgetting;
@@ -50,7 +50,7 @@ fn password(app: &mut App, ui: &mut egui::Ui) {
     theme::paragraph(
         ui,
         gettext(locale, "Enter your password to unlock."),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.secondary,
     );
     let id = egui::Id::unique(PASSWORD_ID);
@@ -58,14 +58,21 @@ fn password(app: &mut App, ui: &mut egui::Ui) {
     let mut submit = ui.memory(|memory| memory.has_focus(id))
         && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter));
     let checking = app.app_lock.checking();
-    let field = ui.add_enabled(
-        !checking,
-        egui::TextEdit::singleline(&mut app.app_lock.entry)
-            .id(id)
-            .password(true)
-            .hint_text(gettext(locale, "Password"))
-            .desired_width(f32::INFINITY),
-    );
+    let password = gettext(locale, "Password");
+    let field = ui
+        .add_enabled_ui(!checking, |ui| {
+            super::widgets::ds_password_field(
+                ui,
+                &palette,
+                locale,
+                id,
+                &mut app.app_lock.entry,
+                &password,
+                None,
+                None,
+            )
+        })
+        .inner;
     if ui.memory(|memory| memory.focused().is_none()) && !checking {
         field.request_focus();
     }
@@ -76,14 +83,14 @@ fn password(app: &mut App, ui: &mut egui::Ui) {
             "Too many wrong passwords. Try again in {seconds} s.",
         )
         .replace("{seconds}", &seconds.to_string());
-        theme::paragraph(ui, text, theme::regular(13.0), palette.danger);
+        theme::paragraph(ui, text, theme::TextStyle::Secondary.font(), palette.danger);
         ui.ctx()
             .request_repaint_after(wait.min(std::time::Duration::from_millis(250)));
     } else if app.app_lock.wrong {
         theme::paragraph(
             ui,
             gettext(locale, "Wrong password. Try again."),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.danger,
         );
     }
@@ -102,11 +109,11 @@ fn password(app: &mut App, ui: &mut egui::Ui) {
     if submit && ready {
         app.actions.push(Action::UnlockApp);
     }
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     if theme::link(
         ui,
         gettext(locale, "Forgot password? Unlink this computer"),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.accent,
     )
     .clicked()
@@ -121,7 +128,7 @@ fn confirm_unlink(app: &mut App, ui: &mut egui::Ui) {
     theme::text(
         ui,
         gettext(locale, "Unlink this computer?"),
-        theme::semibold(16.0),
+        theme::TextStyle::TitleCard.font(),
         palette.text,
     );
     theme::paragraph(
@@ -130,19 +137,32 @@ fn confirm_unlink(app: &mut App, ui: &mut egui::Ui) {
             locale,
             "Without the password, the only way back in is to unlink. This removes the device from WhatsApp, deletes the chats stored here, and turns the app lock off. You can link again with a new code.",
         ),
-        theme::regular(13.5),
+        theme::TextStyle::Compact.font(),
         palette.text,
     );
-    ui.add_space(10.0);
+    ui.add_space(12.0);
+    // Centred in the card like its other buttons, by the row's width from the
+    // frame before.
+    let width_id = ui.scope_id().with("confirm-unlink-width");
+    let known = ui
+        .ctx()
+        .data(|data| data.get_temp::<f32>(width_id))
+        .unwrap_or(0.0);
     ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if super::dialogs::danger_button(ui, app, &gettext(locale, "Unlink")).clicked() {
-                app.actions.push(Action::UnlinkLockedApp);
-            }
-            if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
-                app.actions.push(Action::ForgotAppPassword(false));
-            }
-        });
+        ui.add_space(((ui.available_width() - known) / 2.0).max(0.0));
+        let start = ui.cursor().min.x;
+        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
+            app.actions.push(Action::ForgotAppPassword(false));
+        }
+        let unlink = super::dialogs::danger_button(ui, app, &gettext(locale, "Unlink"));
+        if unlink.clicked() {
+            app.actions.push(Action::UnlinkLockedApp);
+        }
+        let width = unlink.rect.right() - start;
+        if (width - known).abs() > 0.5 {
+            ui.ctx().data_mut(|data| data.insert_temp(width_id, width));
+            ui.ctx().request_repaint();
+        }
     });
 }
 

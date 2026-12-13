@@ -20,7 +20,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .fill(palette.overlay)
         .stroke(Stroke::new(1.0, palette.outline))
         .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-        .inner_margin(Margin::same(22))
+        .inner_margin(Margin::same(24))
         .shadow(palette.modal_shadow());
     egui::Window::new(crate::i18n::gettext(locale, "Update ZapFast"))
         .id(egui::Id::unique("zapfast-update"))
@@ -31,12 +31,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .default_width(420.0)
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
-            ui.set_width(420.0_f32.min((ctx.content_rect().width() - 64.0).max(240.0)));
+            ui.set_width(420.0_f32.min((ctx.content_rect().width() - 80.0).max(240.0)));
             ui.horizontal(|ui| {
                 theme::text(
                     ui,
                     crate::i18n::gettext(locale, "Update ZapFast"),
-                    theme::bold(20.0),
+                    theme::TextStyle::TitlePage.font(),
                     palette.text,
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -55,7 +55,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             theme::text(
                 ui,
                 format!("{} → {}", env!("CARGO_PKG_VERSION"), release.version),
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
             );
             ui.add_space(20.0);
@@ -71,7 +71,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         } else {
                             crate::i18n::gettext(locale, "Downloading update…")
                         },
-                        theme::medium(14.0),
+                        theme::TextStyle::LabelButton.font(),
                         palette.text,
                     );
                     ui.add_space(8.0);
@@ -81,7 +81,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                                 .fill(palette.accent)
                                 .desired_height(6.0),
                         );
-                        ui.add_space(6.0);
+                        ui.add_space(8.0);
                         let progress_text = crate::i18n::gettext(locale, "{received} of {total} MB")
                             .replace(
                                 "{received}",
@@ -91,7 +91,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         theme::text(
                             ui,
                             progress_text,
-                            theme::regular(12.0),
+                            theme::TextStyle::Meta.font(),
                             palette.secondary,
                         );
                     } else {
@@ -102,17 +102,17 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     theme::text(
                         ui,
                         crate::i18n::gettext(locale, "Ready to install"),
-                        theme::semibold(14.0),
+                        theme::TextStyle::BodyStrong.font(),
                         palette.text,
                     );
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     ui.add(
                         egui::Label::new(
                             RichText::new(crate::i18n::gettext(
                                 locale,
                                 "Finish any unsent messages or recordings before restarting. ZapFast will briefly disconnect, then reconnect automatically.",
                             ))
-                            .font(theme::regular(14.0))
+                            .font(theme::TextStyle::Body.font())
                             .color(palette.secondary),
                         )
                         .wrap(),
@@ -128,7 +128,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                         theme::text(
                             ui,
                             crate::i18n::gettext(locale, "Preparing to restart…"),
-                            theme::regular(14.0),
+                            theme::TextStyle::Body.font(),
                             palette.text,
                         );
                     });
@@ -171,7 +171,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.add_space(8.0);
                     ui.add(egui::Hyperlink::from_label_and_url(
                         RichText::new(release_link)
-                            .font(theme::medium(13.0))
+                            .font(theme::TextStyle::SecondaryMedium.font())
                             .color(palette.secondary),
                         &release.url,
                     ));
@@ -187,7 +187,7 @@ fn message(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
     let line = super::widgets::line(
         ui,
         text,
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         color,
         ui.available_width(),
         usize::MAX,

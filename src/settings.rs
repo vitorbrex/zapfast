@@ -87,6 +87,19 @@ impl FontChoice {
     }
 }
 
+/// Where a conversation's background comes from. One choice serves every
+/// conversation of the account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallpaperChoice {
+    /// One of the ready-made backgrounds shipped with the app, by index.
+    Preset(u8),
+    /// A flat colour picked from the colour grid.
+    Solid,
+    /// The reader's own uploaded image.
+    Upload,
+}
+
 /// Background colours offered by WhatsApp's wallpaper picker, after the
 /// active theme's own chat colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -476,6 +489,16 @@ pub struct Settings {
     /// ZapFast's own copy of the chosen wallpaper image, drawn in place of the
     /// colour and doodles in light and dark mode alike.
     pub wallpaper_image: Option<std::path::PathBuf>,
+    /// Which background every conversation shows. Unset, it follows what the
+    /// older settings imply: an uploaded image, a picked colour, or the first
+    /// ready-made background.
+    pub wallpaper_choice: Option<WallpaperChoice>,
+    /// The colour of the bubbles you send, as the dark-mode base; the light
+    /// theme lightens it. Unset, the theme's own green.
+    pub sent_bubble: Option<[u8; 3]>,
+    /// The colour of the unread dots and counts, as a base the same way as
+    /// `sent_bubble`, adjusted to read on the list. Unset, the brand green.
+    pub unread_dot: Option<[u8; 3]>,
     /// Last open chat, restored at startup.
     pub last_chat: Option<String>,
     /// The hint bar under the composer, hidden with its × and shown again
@@ -585,6 +608,9 @@ impl Default for Settings {
             wallpaper_color: WallpaperColor::Theme,
             dark_wallpaper_color: WallpaperColor::Theme,
             wallpaper_image: None,
+            wallpaper_choice: None,
+            sent_bubble: None,
+            unread_dot: None,
             last_chat: None,
             show_shortcut_hints: true,
             recent_emoji: Vec::new(),
@@ -641,6 +667,18 @@ impl Settings {
         } else {
             self.wallpaper_color
         }
+    }
+
+    /// The background every conversation shows now. `uploaded` says whether
+    /// the account has an image of its own.
+    pub fn wallpaper_choice_for(&self, uploaded: bool, dark: bool) -> WallpaperChoice {
+        self.wallpaper_choice.unwrap_or(if uploaded {
+            WallpaperChoice::Upload
+        } else if self.wallpaper_color_for(dark) != WallpaperColor::Theme {
+            WallpaperChoice::Solid
+        } else {
+            WallpaperChoice::Preset(0)
+        })
     }
 
     /// The wallpaper colour for `palette`, with Theme resolved against it.
@@ -842,7 +880,10 @@ pub struct AccountSettings {
     /// Which chats notify once, then stay quiet for ten minutes.
     pub limit_notifications: NotificationLimit,
     pub save_contacts_to_phone: bool,
-    /// This account's copy of the chosen chat wallpaper image.
+    /// Every image this account sent in, oldest first. Each is its own file
+    /// in the account's data folder.
+    pub wallpaper_images: Vec<std::path::PathBuf>,
+    /// The image among them that the background shows when it is chosen.
     pub wallpaper_image: Option<std::path::PathBuf>,
     /// Whether this account's phone is asked for older history in the
     /// background. Off by default: it asks the phone for history nobody
@@ -866,6 +907,7 @@ impl Default for AccountSettings {
             notifications: true,
             limit_notifications: NotificationLimit::Off,
             save_contacts_to_phone: true,
+            wallpaper_images: Vec::new(),
             wallpaper_image: None,
             history_prefetch: false,
             list_filter: None,
@@ -884,6 +926,7 @@ impl AccountSettings {
             notifications: settings.notifications,
             limit_notifications: NotificationLimit::Off,
             save_contacts_to_phone: settings.save_contacts_to_phone,
+            wallpaper_images: settings.wallpaper_image.iter().cloned().collect(),
             wallpaper_image: settings.wallpaper_image.clone(),
             history_prefetch: false,
             list_filter: None,

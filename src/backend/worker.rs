@@ -2914,12 +2914,22 @@ impl Worker {
 
     /// Creates a label. The app refuses a full set or a taken name first,
     /// in the user's language; the archive checks again and says nothing.
-    fn create_label(&mut self, name: String, color_hex: String) {
+    fn create_label(&mut self, name: String, color_hex: String, chats: Vec<ChatId>) {
         match self
             .archive
             .create_label(&name, &color_hex, crate::util::now())
         {
-            Ok(Some(_)) => self.emit_labels(),
+            Ok(Some(label)) => {
+                self.emit_labels();
+                for chat in chats {
+                    let mut worn = self.archive.chat_labels(&chat).unwrap_or_default();
+                    worn.push(label.id.clone());
+                    if let Err(error) = self.archive.set_chat_labels(&chat, &worn) {
+                        log::warn!("could not assign the new label: {error}");
+                    }
+                    self.emit_chat(&chat);
+                }
+            }
             Ok(None) => log::info!("label not created: full, empty, or taken"),
             Err(error) => log::warn!("could not create label: {error}"),
         }
@@ -8697,38 +8707,13 @@ impl Worker {
                     waker.wake();
                 });
             }
-            Command::RemoveWallpaperImage => crate::wallpaper::remove(&self.dirs.state),
+            Command::RemoveWallpaperImage(path) => {
+                crate::wallpaper::remove(&self.dirs.state, &path)
+            }
             Command::SetProfile { name, about } => self.set_profile(name, about),
             Command::PickProfilePicture => {
-                let commands = self.commands.clone();
-                let events = self.events.clone();
-                let waker = self.waker.clone();
-                let locale = self.locale;
-
-                tokio::task::spawn_blocking(move || {
-                    let Some(path) = rfd::FileDialog::new()
-                        .set_title(crate::i18n::gettext(locale, "Choose a profile picture"))
-                        .add_filter(
-                            crate::i18n::gettext(locale, "Images"),
-                            &["jpg", "jpeg", "png", "webp", "gif"],
-                        )
-                        .pick_file()
-                    else {
-                        return;
-                    };
-                    match profile_picture_jpeg(&path) {
-                        Ok(bytes) => {
-                            let _ = commands.send(Command::SetProfilePicture(bytes));
-                        }
-                        Err(error) => {
-                            let _ = events.send(Event::Error(
-                                crate::i18n::gettext(locale, "Could not use this picture: {error}")
-                                    .replace("{error}", &sticker_failure(locale, &error)),
-                            ));
-                        }
-                    }
-                    waker.wake();
-                });
+                let title = crate::i18n::gettext(self.locale, "Choose a profile picture");
+                self.pick_avatar(title.into_owned(), crate::model::AvatarTarget::Profile);
             }
             Command::SetProfilePicture(bytes) => {
                 let Some(client) = self.client.clone() else {
@@ -8788,41 +8773,16 @@ impl Worker {
                 if !self.may_edit_group(&chat) {
                     return;
                 }
-                let commands = self.commands.clone();
-                let events = self.events.clone();
-                let waker = self.waker.clone();
-                let locale = self.locale;
-
-                tokio::task::spawn_blocking(move || {
-                    let Some(path) = rfd::FileDialog::new()
-                        .set_title(crate::i18n::gettext(locale, "Choose a group photo"))
-                        .add_filter(
-                            crate::i18n::gettext(locale, "Images"),
-                            &["jpg", "jpeg", "png", "webp", "gif"],
-                        )
-                        .pick_file()
-                    else {
-                        return;
-                    };
-                    match profile_picture_jpeg(&path) {
-                        Ok(jpeg) => {
-                            let _ = commands.send(Command::SetGroupPicture {
-                                chat,
-                                jpeg: Some(jpeg),
-                            });
-                        }
-                        Err(error) => {
-                            let _ = events.send(Event::Error(
-                                crate::i18n::gettext(locale, "Could not use this picture: {error}")
-                                    .replace("{error}", &sticker_failure(locale, &error)),
-                            ));
-                        }
-                    }
-                    waker.wake();
-                });
+                let title = crate::i18n::gettext(self.locale, "Choose a group photo");
+                self.pick_avatar(title.into_owned(), crate::model::AvatarTarget::Group(chat));
             }
             Command::SetGroupPicture { chat, jpeg } => self.set_group_picture(chat, jpeg),
             Command::PickNewGroupPicture => self.pick_new_group_picture(),
+            Command::CropAvatar {
+                target,
+                path,
+                square,
+            } => self.crop_avatar(target, path, square),
             Command::CreateGroup {
                 request,
                 subject,
@@ -9929,7 +9889,11 @@ impl Worker {
                     .map_err(|error| error.to_string())
                 });
             }
-            Command::CreateLabel { name, color_hex } => self.create_label(name, color_hex),
+            Command::CreateLabel {
+                name,
+                color_hex,
+                chats,
+            } => self.create_label(name, color_hex, chats),
             Command::UpdateLabel {
                 id,
                 name,
@@ -10327,6 +10291,85 @@ impl Worker {
                 self.emit_chat(&chat);
             }
         }
+    }
+
+    /// Asks for a picture under `title` and answers with its size, so the
+    /// interface can frame it as `target`'s photo before it is cropped.
+    fn pick_avatar(&self, title: String, target: crate::model::AvatarTarget) {
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        let locale = self.locale;
+        tokio::task::spawn_blocking(move || {
+            let Some(path) = rfd::FileDialog::new()
+                .set_title(title)
+                .add_filter(
+                    crate::i18n::gettext(locale, "Images"),
+                    &["jpg", "jpeg", "png", "webp", "gif"],
+                )
+                .pick_file()
+            else {
+                return;
+            };
+            let event = match image::image_dimensions(&path) {
+                Ok((width, height)) => Event::AvatarPicked {
+                    target,
+                    path,
+                    width,
+                    height,
+                },
+                Err(error) => Event::Error(
+                    crate::i18n::gettext(locale, "Could not use this picture: {error}")
+                        .replace("{error}", &sticker_failure(locale, &error.to_string())),
+                ),
+            };
+            let _ = events.send(event);
+            waker.wake();
+        });
+    }
+
+    /// Crops a framed picture to its square and makes it `target`'s photo.
+    fn crop_avatar(
+        &mut self,
+        target: crate::model::AvatarTarget,
+        path: PathBuf,
+        square: (u32, u32, u32),
+    ) {
+        use crate::model::AvatarTarget;
+        let commands = self.commands.clone();
+        let events = self.events.clone();
+        let waker = self.waker.clone();
+        let locale = self.locale;
+        let dir = self.dirs.media_cache_dir();
+        tokio::task::spawn_blocking(move || {
+            let jpeg = image::open(&path)
+                .map_err(|error| error.to_string())
+                .and_then(|image| square_picture_jpeg(&image, Some(square)));
+            match (target, jpeg) {
+                (AvatarTarget::NewGroup, jpeg) => {
+                    let result = jpeg.and_then(|jpeg| new_group::stage_picture(&dir, &jpeg));
+                    if result.is_err() {
+                        log::warn!("could not use a picture for a new group");
+                    }
+                    let _ = events.send(Event::NewGroupPicture(result));
+                }
+                (_, Err(error)) => {
+                    let _ = events.send(Event::Error(
+                        crate::i18n::gettext(locale, "Could not use this picture: {error}")
+                            .replace("{error}", &sticker_failure(locale, &error)),
+                    ));
+                }
+                (AvatarTarget::Profile, Ok(jpeg)) => {
+                    let _ = commands.send(Command::SetProfilePicture(jpeg));
+                }
+                (AvatarTarget::Group(chat), Ok(jpeg)) => {
+                    let _ = commands.send(Command::SetGroupPicture {
+                        chat,
+                        jpeg: Some(jpeg),
+                    });
+                }
+            }
+            waker.wake();
+        });
     }
 
     /// Whether the archive says we may change this group's name and photo,
@@ -14990,22 +15033,24 @@ async fn download_avatar(url: String, path: PathBuf) -> Result<PathBuf, String> 
     Ok(path)
 }
 
-/// Crops a picture file to a centred square and encodes it at the size
-/// WhatsApp uses for profile and group pictures.
-fn profile_picture_jpeg(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    square_picture_jpeg(&image::open(path).map_err(|error| error.to_string())?)
-}
-
-/// Crops a picture to a centred square, scales it down to 640 pixels (a
-/// smaller one keeps its size), and encodes it as JPEG.
-fn square_picture_jpeg(image: &image::DynamicImage) -> Result<Vec<u8>, String> {
-    let side = image.width().min(image.height());
-    let square = image.crop_imm(
-        (image.width() - side) / 2,
-        (image.height() - side) / 2,
-        side,
-        side,
-    );
+/// Crops a picture to `square` (left, top, side), or to a centred square
+/// with `None`, scales it down to 640 pixels (a smaller one keeps its
+/// size), and encodes it as JPEG: the size WhatsApp uses for profile and
+/// group pictures.
+fn square_picture_jpeg(
+    image: &image::DynamicImage,
+    square: Option<(u32, u32, u32)>,
+) -> Result<Vec<u8>, String> {
+    let short = image.width().min(image.height());
+    let (left, top, side) = square.unwrap_or((
+        (image.width() - short) / 2,
+        (image.height() - short) / 2,
+        short,
+    ));
+    let side = side.clamp(1, short);
+    let left = left.min(image.width() - side);
+    let top = top.min(image.height() - side);
+    let square = image.crop_imm(left, top, side, side);
     let size = side.min(PROFILE_PICTURE_SIDE);
     let resized = square.resize_exact(size, size, image::imageops::FilterType::Lanczos3);
     encode_jpeg(&resized, 85)
@@ -22338,7 +22383,7 @@ mod receipt_tests {
                 image::Rgb([200, 0, 0])
             }
         });
-        let jpeg = square_picture_jpeg(&image::DynamicImage::ImageRgb8(wide)).unwrap();
+        let jpeg = square_picture_jpeg(&image::DynamicImage::ImageRgb8(wide), None).unwrap();
         let decoded = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg)
             .unwrap()
             .to_rgb8();
@@ -22351,9 +22396,34 @@ mod receipt_tests {
             );
         }
         let small = image::DynamicImage::ImageRgb8(image::RgbImage::new(300, 200));
-        let jpeg = square_picture_jpeg(&small).unwrap();
+        let jpeg = square_picture_jpeg(&small, None).unwrap();
         let decoded = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (200, 200));
+    }
+
+    /// A framed photo keeps the square it was framed on, wherever it is.
+    #[test]
+    fn a_framed_photo_keeps_its_own_square() {
+        let tall = image::RgbImage::from_fn(400, 1000, |_, y| {
+            // Only the band the frame chose is green.
+            if (500..900).contains(&y) {
+                image::Rgb([0, 200, 0])
+            } else {
+                image::Rgb([200, 0, 0])
+            }
+        });
+        let image = image::DynamicImage::ImageRgb8(tall);
+        let jpeg = square_picture_jpeg(&image, Some((0, 500, 400))).unwrap();
+        let decoded = image::load_from_memory(&jpeg).unwrap().to_rgb8();
+        assert_eq!(decoded.dimensions(), (400, 400));
+        for y in [3, 200, 396] {
+            let pixel = decoded.get_pixel(200, y);
+            assert!(pixel[1] > 150 && pixel[0] < 60, "row {y}: {pixel:?}");
+        }
+        // A square past the edge is pulled back inside the picture.
+        let jpeg = square_picture_jpeg(&image, Some((300, 900, 900))).unwrap();
+        let decoded = image::load_from_memory(&jpeg).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (400, 400));
     }
 
     /// Creates a test worker with an in-memory archive and open channels.

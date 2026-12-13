@@ -322,6 +322,34 @@ fn archived_hash(sticker: &crate::archive::ArchivedSticker) -> String {
         .unwrap_or_else(|| sticker.path.display().to_string())
 }
 
+/// What a sticker file is, whatever path it was saved under: the same
+/// sticker downloaded for several messages lands in several files with the
+/// same bytes. Falls back to the path when the file cannot be read.
+fn content_key(path: &Path) -> String {
+    std::fs::read(path)
+        .map(|bytes| super::super::sticker_store::content_hash(&bytes))
+        .unwrap_or_else(|_| path.display().to_string())
+}
+
+/// Keeps the first (newest) entry of each distinct sticker. A sticker is
+/// told apart by its message hash and by its file content, so a copy whose
+/// message lost its hash, or whose file sits under another path, is not
+/// listed twice.
+fn one_of_each(
+    list: Vec<(i64, PathBuf, String)>,
+    key: impl Fn(&Path) -> String,
+) -> Vec<(i64, PathBuf, String)> {
+    let mut hashes = HashSet::new();
+    let mut contents = HashSet::new();
+    list.into_iter()
+        .filter(|(_, path, hash)| {
+            let new_hash = hashes.insert(hash.clone());
+            let new_content = contents.insert(key(path));
+            new_hash && new_content
+        })
+        .collect()
+}
+
 impl Worker {
     /// Sends the picker its lists: saved stickers, packs, Recent, which holds
     /// the phone's recent stickers and the ones we sent, newest first, minus
@@ -355,15 +383,23 @@ impl Worker {
             Err(error) => log::warn!("could not list stickers: {error}"),
         }
         list.sort_by_key(|(when, _, _)| std::cmp::Reverse(*when));
+        let list = one_of_each(list, content_key);
         self.recent_hashes = list
             .iter()
             .map(|(_, path, hash)| (path.clone(), hash.clone()))
             .collect();
+        let mut content_seen: HashSet<String> =
+            list.iter().map(|(_, path, _)| content_key(path)).collect();
         let favorites = self.saved_stickers();
         let packs = self.sticker_packs();
         let recent: Vec<PathBuf> = list.into_iter().map(|(_, path, _)| path).collect();
         // Favorites are named after their content hash.
         seen.extend(
+            favorites
+                .iter()
+                .filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned())),
+        );
+        content_seen.extend(
             favorites
                 .iter()
                 .filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned())),
@@ -377,7 +413,11 @@ impl Worker {
             match self.archive.recent_stickers(RECEIVED_SHELF * 4, false) {
                 Ok(rows) => rows
                     .into_iter()
-                    .filter(|sticker| seen.insert(archived_hash(sticker)))
+                    .filter(|sticker| {
+                        let new_hash = seen.insert(archived_hash(sticker));
+                        let new_content = content_seen.insert(content_key(&sticker.path));
+                        new_hash && new_content
+                    })
                     .map(|sticker| sticker.path)
                     .take(RECEIVED_SHELF)
                     .collect(),
@@ -1978,5 +2018,66 @@ mod tests {
             redacted("HTTP 410 for https://mmg.whatsapp.net/v/t62/x?oh=1"),
             "HTTP 410 for <link>"
         );
+    }
+
+    /// Twenty copies of one sticker, each under its own path and some with no
+    /// message hash, plus two others.
+    fn twenty_copies() -> Vec<(i64, PathBuf, String)> {
+        let mut list: Vec<(i64, PathBuf, String)> = (0..20)
+            .map(|index| {
+                let path = PathBuf::from(format!("copy-{index}.webp"));
+                let hash = if index % 2 == 0 {
+                    "cafe".to_owned()
+                } else {
+                    path.display().to_string()
+                };
+                (1000 - index, path, hash)
+            })
+            .collect();
+        list.push((500, PathBuf::from("owl.webp"), "0w1".into()));
+        list.push((400, PathBuf::from("fox.webp"), "f0x".into()));
+        list
+    }
+
+    fn by_name(path: &Path) -> String {
+        let name = path.display().to_string();
+        if name.starts_with("copy-") {
+            "same bytes".into()
+        } else {
+            name
+        }
+    }
+
+    #[test]
+    fn twenty_copies_of_one_sticker_are_listed_once_in_order() {
+        let list = one_of_each(twenty_copies(), by_name);
+        let paths: Vec<String> = list
+            .iter()
+            .map(|(_, p, _)| p.display().to_string())
+            .collect();
+        assert_eq!(paths, ["copy-0.webp", "owl.webp", "fox.webp"]);
+    }
+
+    #[test]
+    fn a_sticker_is_told_apart_by_the_content_of_its_file() {
+        let dir = std::env::temp_dir().join(format!("zapfast-dedupe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let (a, b, c) = (dir.join("a.webp"), dir.join("b.webp"), dir.join("c.webp"));
+        std::fs::write(&a, b"one").expect("a");
+        std::fs::write(&b, b"one").expect("b");
+        std::fs::write(&c, b"two").expect("c");
+        assert_eq!(content_key(&a), content_key(&b));
+        assert_ne!(content_key(&a), content_key(&c));
+        let list = vec![
+            (3, a.clone(), "x".to_owned()),
+            (2, b, "y".to_owned()),
+            (1, c.clone(), "z".to_owned()),
+        ];
+        let kept: Vec<PathBuf> = one_of_each(list, content_key)
+            .into_iter()
+            .map(|(_, path, _)| path)
+            .collect();
+        assert_eq!(kept, [a, c]);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
