@@ -775,12 +775,15 @@ pub(super) fn pill(
     tooltip: &str,
     enabled: bool,
 ) -> egui::Response {
-    pill_toward(ui, size, icon, colors, colors.1, tooltip, enabled)
+    pill_toward(ui, size, icon, colors, colors.1, tooltip, true, enabled)
 }
 
 /// A pill whose hover and pressed fills move toward `toward`: the icon tint
 /// for a neutral pill, black for the red one, which darkens instead of
-/// turning grey.
+/// turning grey. `tooltip` is always the accessible name; `show_tip` says
+/// whether it also shows on hover (the floating window is too short for one: it
+/// would cover the neighbouring buttons).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn pill_toward(
     ui: &mut egui::Ui,
     size: Vec2,
@@ -788,6 +791,7 @@ pub(super) fn pill_toward(
     (fill, tint): (Color32, Color32),
     toward: Color32,
     tooltip: &str,
+    show_tip: bool,
     enabled: bool,
 ) -> egui::Response {
     let sense = if enabled {
@@ -812,12 +816,15 @@ pub(super) fn pill_toward(
         .rect_filled(rect, CornerRadius::same((size.y / 2.0) as u8), fill);
     icon.image(tint, 20.0)
         .paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(20.0)));
-    if enabled {
-        response
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tooltip)
+    let response = if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
+        response
+    };
+    if show_tip {
         response.on_hover_text(tooltip)
+    } else {
+        response
     }
 }
 

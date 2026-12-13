@@ -21,7 +21,7 @@ use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::Action;
 use crate::theme::{self, Icon};
-use crate::ui::call::{MINI_AVATAR, MINI_PILL_SIZE, mini_colors, pill, pill_toward, status};
+use crate::ui::call::{MINI_AVATAR, MINI_PILL_SIZE, mini_colors, pill_toward, status};
 use crate::ui::widgets;
 
 const NAME: &str = "zapfast-call-float";
@@ -212,6 +212,7 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                         colors,
                         darker,
                         &tip,
+                        false,
                         live,
                     );
                     hover_ring(ui, &hang_up, mini.ring);
@@ -228,7 +229,16 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                     } else {
                         (Icon::Mic, gettext(locale, "Mute"), neutral)
                     };
-                    let mute = pill(ui, MINI_PILL_SIZE, icon, colors, &tip, live);
+                    let mute = pill_toward(
+                        ui,
+                        MINI_PILL_SIZE,
+                        icon,
+                        colors,
+                        colors.1,
+                        &tip,
+                        false,
+                        live,
+                    );
                     hover_ring(ui, &mute, mini.ring);
                     if mute.clicked() {
                         app.actions.push(Action::SetCallMuted(!call.muted));
@@ -257,7 +267,8 @@ fn hover_ring(ui: &egui::Ui, response: &egui::Response, ring: egui::Color32) {
 }
 
 /// A ghost button: no fill at rest, the hover and pressed fills of the design
-/// system, its own cursor and a tooltip.
+/// system and its own cursor. No hover tip: the window is 72 px tall and a tip
+/// would cover the buttons beside it; the name stays for assistive tools.
 fn ghost(
     ui: &mut egui::Ui,
     icon: Icon,
@@ -286,6 +297,5 @@ fn ghost(
     );
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tooltip)
         .clicked()
 }
