@@ -734,6 +734,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     // Saving or cancelling leaves the editor buffer checked out.
     let mut editing = app.contact_edit.take().filter(|_| editable);
     let mut saved = None;
+    let mut cancelled = false;
     // A group's name and photo, when WhatsApp lets us change them. Nothing is
     // offered while a change is on its way.
     let saving = app.group_saving.contains(id);
@@ -826,10 +827,11 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             }
         } else if let Some((first, last)) = editing.as_mut() {
             let mut submit = false;
+            let mut cancel = false;
             // The design system's field: no box, a floating label, a line
-            // that turns accent and 2 px thick with focus. The column is
-            // centred, up to 320 wide, and keeps the panel's margins.
-            let width = 320.0_f32.min((ui.available_width() - 2.0 * PAD).max(120.0));
+            // that turns accent and 2 px thick with focus. The column is as
+            // wide as the rows under it: the panel's margins on both sides.
+            let width = (ui.available_width() - 2.0 * PAD).max(120.0);
             ui.allocate_ui_with_layout(
                 vec2(width, 0.0),
                 egui::Layout::top_down(Align::Min),
@@ -849,8 +851,11 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                     } else {
                         Align::LEFT
                     };
-                    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
-                        crate::bidi::layout_field(ui, text.as_str(), &format)
+                    let first_id = egui::Id::unique("contact-first");
+                    let last_id = egui::Id::unique("contact-last");
+                    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
+                        let focused = ui.memory(|memory| memory.has_focus(first_id));
+                        name_field_galley(ui, text.as_str(), &format, width, focused)
                     };
                     let first_field = widgets::form_field(
                         ui,
@@ -860,18 +865,34 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                             ..widgets::Field::default()
                         },
                         egui::TextEdit::singleline(first)
-                            .id(egui::Id::unique("contact-first"))
+                            .id(first_id)
                             .align(egui::Align2([first_align, egui::Align::TOP]))
                             .layouter(&mut layouter),
                         None,
                     );
                     widgets::form_field_empty(ui, &first_field, first_empty);
                     ui.add_space(8.0);
-                    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
-                        crate::bidi::layout_field(ui, text.as_str(), &format)
+                    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
+                        let focused = ui.memory(|memory| memory.has_focus(last_id));
+                        name_field_galley(ui, text.as_str(), &format, width, focused)
                     };
                     let save_label = crate::i18n::gettext(locale, "Save name (Enter)");
-                    let mut check = |ui: &mut egui::Ui| {
+                    let cancel_label = crate::i18n::gettext(locale, "Cancel (Escape)");
+                    // The same pair as the group name's editor, at the end of
+                    // the last field's row: drawn right to left, the cross last.
+                    let mut buttons = |ui: &mut egui::Ui| {
+                        if theme::icon_button(
+                            ui,
+                            Icon::X,
+                            18.0,
+                            palette.secondary,
+                            palette.text,
+                            &cancel_label,
+                        )
+                        .clicked()
+                        {
+                            cancel = true;
+                        }
                         if theme::icon_button(
                             ui,
                             Icon::Check,
@@ -891,14 +912,14 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                         &palette,
                         widgets::Field {
                             label: last_label.as_ref(),
-                            trailing_width: 34.0,
+                            trailing_width: 72.0,
                             ..widgets::Field::default()
                         },
                         egui::TextEdit::singleline(last)
-                            .id(egui::Id::unique("contact-last"))
+                            .id(last_id)
                             .align(egui::Align2([last_align, egui::Align::TOP]))
                             .layouter(&mut layouter),
-                        Some(&mut check),
+                        Some(&mut buttons),
                     );
                     widgets::form_field_empty(ui, &last_field, last_empty);
                     // The line keeps clear of the number under it.
@@ -913,6 +934,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                     }
                 },
             );
+            cancelled = cancel;
             if submit && !(first.trim().is_empty() && last.trim().is_empty()) {
                 saved = Some((first.trim().to_owned(), last.trim().to_owned()));
             }
@@ -1091,6 +1113,9 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             }
         }
     });
+    if cancelled {
+        editing = None;
+    }
     if let Some((first, last)) = saved {
         editing = None;
         app.actions.push(Action::SaveContact {
@@ -3289,19 +3314,43 @@ fn group_description_field_id() -> egui::Id {
     egui::Id::unique("group-description-field")
 }
 
+/// A name field's text. At rest it is one line that ends in an ellipsis where
+/// the field ends; with focus it is the whole text, which scrolls to the caret.
+fn name_field_galley(
+    ui: &egui::Ui,
+    text: &str,
+    format: &egui::TextFormat,
+    width: f32,
+    focused: bool,
+) -> std::sync::Arc<egui::Galley> {
+    if focused || !width.is_finite() {
+        return crate::bidi::layout_field(ui, text, format);
+    }
+    let mut format = format.clone();
+    format.line_height = Some(ui.fonts_mut(|fonts| fonts.row_height(&format.font_id)));
+    let mut job = egui::text::LayoutJob::single_section(text.to_owned(), format);
+    job.wrap.max_width = width;
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    job.wrap.overflow_character = Some('…');
+    job.break_on_newline = false;
+    crate::bidi::layout_job(ui, job)
+}
+
 /// The group name being typed. Returns `Some(true)` when Enter or the check
 /// submits it, `Some(false)` when the cross cancels it.
 fn group_name_field(app: &App, ui: &mut egui::Ui, draft: &mut String) -> Option<bool> {
     let palette = app.palette;
     let mut outcome = None;
-    // The design system's field, centred in the header column: up to 320
-    // wide, inside the panel's margins. The check and the cross sit inside
-    // it, at the end of the text's row.
-    let width = 320.0_f32.min((ui.available_width() - 2.0 * PAD).max(120.0));
+    // The design system's field, as wide as the rows under it: the panel's
+    // margins on both sides. The check and the cross sit inside it, at the
+    // end of the text's row, as in the contact's editor.
+    let width = (ui.available_width() - 2.0 * PAD).max(120.0);
     ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(Align::Min), |ui| {
         let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
-        let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
-            crate::bidi::layout_field(ui, text.as_str(), &format)
+        let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
+            let focused = ui.memory(|memory| memory.has_focus(group_name_field_id()));
+            name_field_galley(ui, text.as_str(), &format, width, focused)
         };
         let align = if crate::bidi::base_rtl(draft) {
             Align::RIGHT

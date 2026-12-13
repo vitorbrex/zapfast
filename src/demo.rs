@@ -3739,6 +3739,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             "group-info"
             | "group-info-rename"
+            | "group-info-rename-long"
             | "group-info-locked"
             | "group-info-saving"
             | "disappearing-readonly-group" => {
@@ -3758,6 +3759,12 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 info_sample(app, group, InfoView::Overview);
                 if part == "group-info-rename" {
                     app.group_name_edit = Some("Rust Berlin 🦀".to_owned());
+                }
+                if part == "group-info-rename-long" {
+                    app.group_name_edit = Some(
+                        "Rust Berlin meetup: talks, jobs and code reviews every first Thursday"
+                            .to_owned(),
+                    );
                 }
                 if part == "group-info-saving" {
                     app.group_saving.insert(group.to_owned());
@@ -11097,6 +11104,7 @@ mod tests {
             "info-member",
             "group-info",
             "group-info-rename",
+            "group-info-rename-long",
             "group-info-locked",
             "group-info-saving",
             "group-admin",
