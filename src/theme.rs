@@ -211,37 +211,40 @@ impl Palette {
         }
     }
 
-    /// The showcase's light theme: the neutral light palette of
-    /// WhatsApp's own design tokens, measured, with their see-through
-    /// states laid over white so every field stays opaque.
+    /// The showcase's light theme: the dark theme's four levels of
+    /// elevation in cool, neutral greys (Instagram's and Messenger's light
+    /// modes), white on top. Same structure as [`Palette::dark`]: only the
+    /// colours differ (`decisoes/2026-12-12-claro-igual-escuro.md`).
     pub fn light() -> Self {
         Self {
             dark: false,
-            window: Color32::from_rgb(0xff, 0xff, 0xff),
-            panel: Color32::from_rgb(0xff, 0xff, 0xff),
-            // rgba(194, 189, 184, 0.15) over white.
-            surface: Color32::from_rgb(0xf6, 0xf5, 0xf4),
-            surface_hover: Color32::from_rgb(0xf6, 0xf5, 0xf4),
-            surface_active: Color32::from_rgb(0xdb, 0xd8, 0xd4),
-            // Black at 10% over white.
-            outline: Color32::from_rgb(0xe6, 0xe6, 0xe6),
-            text: Color32::from_rgb(0x0a, 0x0a, 0x0a),
-            // Black at 60% over white.
-            secondary: Color32::from_rgb(0x66, 0x66, 0x66),
-            dim: Color32::from_rgb(0x66, 0x66, 0x66),
-            // Neutral accent, near black; green stays for badges (`brand`).
-            accent: Color32::from_rgb(0x17, 0x16, 0x16),
-            // The accent at 80% over white.
-            accent_hover: Color32::from_rgb(0x45, 0x45, 0x45),
+            // Level 0: the window, around and between the cards.
+            window: Color32::from_rgb(0xf0, 0xf1, 0xf3),
+            // Level 1: a card.
+            panel: Color32::from_rgb(0xf7, 0xf8, 0xf9),
+            // Level 2: a field, a chip or a row inside a card.
+            surface: Color32::from_rgb(0xed, 0xee, 0xf1),
+            surface_hover: Color32::from_rgb(0xf2, 0xf3, 0xf5),
+            surface_active: Color32::from_rgb(0xe3, 0xe5, 0xe9),
+            outline: Color32::from_rgb(0xe3, 0xe5, 0xe9),
+            text: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            secondary: Color32::from_rgb(0x62, 0x64, 0x68),
+            dim: Color32::from_rgb(0x62, 0x64, 0x68),
+            // Neutral accent, the text's own near black; green stays for
+            // badges (`brand`).
+            accent: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            accent_hover: Color32::from_rgb(0x4a, 0x4b, 0x4d),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xea, 0x00, 0x38),
             danger_fill: Color32::from_rgb(0xea, 0x00, 0x38),
             warning: Color32::from_rgb(0xff, 0xb9, 0x38),
+            // Level 3: menus, popovers and dialogs.
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
-            chat: Color32::from_rgb(0xf5, 0xf1, 0xeb),
-            bubble_in: Color32::from_rgb(0xff, 0xff, 0xff),
-            bubble_out: Color32::from_rgb(0xd9, 0xfd, 0xd3),
+            // The conversation's card.
+            chat: Color32::from_rgb(0xff, 0xff, 0xff),
+            bubble_in: Color32::from_rgb(0xee, 0xf0, 0xf3),
+            bubble_out: Color32::from_rgb(0xd5, 0xf0, 0xe2),
             link: Color32::from_rgb(0x1b, 0x87, 0x55),
             read: Color32::from_rgb(0x00, 0x7b, 0xfc),
             bubbles: BubbleStyle::WhatsApp,
@@ -450,11 +453,7 @@ impl Palette {
     pub fn rail(&self) -> Color32 {
         // The showcase's rail is the navigation bar's own tone.
         if self.showcase != Showcase::No {
-            return if self.dark {
-                self.window
-            } else {
-                Color32::from_rgb(0xf7, 0xf5, 0xf3)
-            };
+            return self.window;
         }
         let sidebar = self.sidebar();
         let shade = if self.dark {
@@ -980,7 +979,7 @@ pub fn apply(ctx: &egui::Context, palette: &Palette) {
     visuals.selection.stroke = Stroke::new(FOCUS_STROKE_WIDTH, palette.accent);
     // Menus and dialogs on the dark showcase stand a level above what lies
     // under them by their fill alone, as the reference draws them.
-    visuals.window_stroke = if palette.showcase_dark() {
+    visuals.window_stroke = if palette.showcase() {
         Stroke::NONE
     } else {
         Stroke::new(1.0, palette.outline)
@@ -2117,6 +2116,106 @@ mod tests {
             tall.right()
         );
         assert!((short.right() - outer.right()).abs() < 0.01);
+    }
+
+    /// The light theme is the dark one with other colours: every relation
+    /// between its levels, every shadow and every edge exists in both, and
+    /// only the colours differ (`revisao-de-captura.md`: "claro = escuro com
+    /// outra cor; nenhuma forma existe em um so modo").
+    #[test]
+    fn light_has_the_shape_of_dark() {
+        fn shape(p: &Palette) -> Vec<(&'static str, bool)> {
+            let levels = [
+                ("window", p.window),
+                ("panel", p.panel),
+                ("surface", p.surface),
+                ("overlay", p.overlay),
+            ];
+            let mut shape = Vec::new();
+            // Four levels, four different fills: a card, a field and a menu
+            // each stand apart from what lies under them.
+            for (i, (a, x)) in levels.iter().enumerate() {
+                for (b, y) in &levels[i + 1..] {
+                    let name: &'static str = Box::leak(format!("{a} != {b}").into_boxed_str());
+                    shape.push((name, x != y));
+                }
+            }
+            let steps = [
+                ("hover != panel", p.surface_hover != p.panel),
+                ("hover != surface", p.surface_hover != p.surface),
+                ("active != surface", p.surface_active != p.surface),
+                ("active != hover", p.surface_active != p.surface_hover),
+                ("group != panel", p.group_fill() != p.panel),
+                ("field != group", p.field_fill() != p.group_fill()),
+                ("rail != panel", p.rail() != p.panel),
+                ("selected != sidebar", p.list_selected() != p.sidebar()),
+                ("menu hover != overlay", p.menu_hover() != p.overlay),
+                ("highlight != panel", p.highlight() != p.panel),
+                ("pressed != highlight", p.pressed() != p.highlight()),
+                ("bubble in != chat", p.bubble_in != p.chat),
+                ("bubble out != chat", p.bubble_out != p.chat),
+                ("outline opaque", p.outline.a() == 255),
+                ("window opaque", p.window.a() == 255),
+                ("edge is the fill", p.raised_edge(p.panel) == p.panel),
+                (
+                    "no bubble shadow",
+                    p.bubble_shadow() == egui::epaint::Shadow::NONE,
+                ),
+                (
+                    "no float shadow",
+                    p.float_shadow() == egui::epaint::Shadow::NONE,
+                ),
+                (
+                    "no modal shadow",
+                    p.modal_shadow() == egui::epaint::Shadow::NONE,
+                ),
+                ("whatsapp bubbles", p.bubbles == BubbleStyle::WhatsApp),
+                ("showcase", p.showcase()),
+            ];
+            shape.extend(steps);
+            shape
+        }
+        let (dark, light) = (shape(&Palette::dark()), shape(&Palette::light()));
+        assert_eq!(dark.len(), light.len());
+        for ((name, in_dark), (_, in_light)) in dark.iter().zip(&light) {
+            assert!(*in_dark, "dark lost `{name}`");
+            assert_eq!(in_dark, in_light, "`{name}` exists in one mode only");
+        }
+    }
+
+    /// A sized icon button is as wide and tall as its step on the scale,
+    /// whatever its glyph, and a sized round one as its diameter.
+    #[test]
+    fn light_is_readable_and_neutral() {
+        let p = Palette::light();
+        let surfaces = [
+            ("window", p.window),
+            ("panel", p.panel),
+            ("surface", p.surface),
+            ("hover", p.surface_hover),
+            ("active", p.surface_active),
+            ("overlay", p.overlay),
+            ("chat", p.chat),
+            ("rail", p.rail()),
+            ("group", p.group_fill()),
+            ("field", p.field_fill()),
+            ("selected", p.list_selected()),
+            ("menu hover", p.menu_hover()),
+            ("bubble in", p.bubble_in),
+        ];
+        for (name, fill) in surfaces {
+            assert_readable(name, &[("text", p.text, fill)], 4.5);
+            assert_readable(name, &[("secondary", p.secondary, fill)], 4.5);
+            assert_readable(name, &[("dim", p.dim, fill)], 4.5);
+            assert_readable(name, &[("icon", p.deemphasized(), fill)], 3.0);
+            assert_readable(name, &[("accent icon", p.accent, fill)], 3.0);
+            // Neutral or cool: blue never trails red by more than a hair.
+            let [r, g, b, _] = fill.to_array();
+            assert!(
+                b.saturating_add(1) >= r && b.saturating_add(1) >= g && b.abs_diff(r) <= 8,
+                "{name} {fill:?} is not a neutral or cool grey"
+            );
+        }
     }
 
     /// A sized icon button is as wide and tall as its step on the scale,

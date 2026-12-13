@@ -2893,7 +2893,7 @@ fn attach_item(
     tint: Color32,
     label: &str,
 ) -> bool {
-    if palette.showcase_dark() {
+    if palette.showcase() {
         widgets::menu_item_tinted(ui, palette, icon, tint, label)
     } else {
         widgets::menu_item(ui, palette, Some(icon), label)
@@ -4493,7 +4493,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                 if first_in_run && !new_day && previous.is_some() {
                                     // WhatsApp Web leaves 12 px under a run's last
                                     // message: 10 here plus the list's spacing.
-                                    ui.add_space(if palette.showcase_dark() {
+                                    ui.add_space(if palette.showcase() {
                                         SHOWCASE_RUN_GAP
                                     } else {
                                         RUN_GAP
@@ -6598,7 +6598,7 @@ fn opens_with_box(message: &Message) -> bool {
 fn text_margin(palette: &Palette) -> Margin {
     if palette.bubbles == theme::BubbleStyle::Messages {
         MESSAGES_BUBBLE_MARGIN
-    } else if palette.showcase_dark() {
+    } else if palette.showcase() {
         // WDS `chat-bubble-padding-horizontal` and `-vertical`.
         Margin {
             left: 12,
@@ -6808,8 +6808,15 @@ fn bubble_frame(
     if fill != Color32::TRANSPARENT && ui.is_rect_visible(inner.response.rect) {
         // The showcase lays white at 8 % over the bubble under the pointer
         // (WDS `message-bubble-state-layer`).
-        let fill = if palette.showcase_dark() && ui.rect_contains_pointer(inner.response.rect) {
-            fill.lerp_to_gamma(Color32::WHITE, 0.08)
+        let fill = if palette.showcase() && ui.rect_contains_pointer(inner.response.rect) {
+            fill.lerp_to_gamma(
+                if palette.dark {
+                    Color32::WHITE
+                } else {
+                    Color32::BLACK
+                },
+                if palette.dark { 0.08 } else { 0.04 },
+            )
         } else {
             fill
         };
@@ -7176,7 +7183,7 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
         return Some(LOCATION_CARD_WIDTH.min(cap));
     }
     // WDS poll bubble: 336 wide, the same as an album, less its 12 + 12 padding.
-    if view.palette.showcase_dark() && matches!(message.content, Content::Poll { .. }) {
+    if view.palette.showcase() && matches!(message.content, Content::Poll { .. }) {
         return Some((336.0 - 24.0_f32).min(cap));
     }
     if let Content::Interactive {

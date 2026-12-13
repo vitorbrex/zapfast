@@ -9,7 +9,7 @@ use egui::{Align, Layout, Sense, Stroke, pos2, vec2};
 pub fn create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
-    if palette.showcase_dark() {
+    if palette.showcase() {
         showcase_create(app, ui, chat);
         return;
     }
@@ -396,7 +396,7 @@ pub fn ballot(
     else {
         return;
     };
-    if palette.showcase_dark() {
+    if palette.showcase() {
         let ballot = Ballot {
             message,
             question,
@@ -858,7 +858,7 @@ pub fn results_button(
     let enabled = state.voters > 0;
     // WDS: a 37 high footer across the whole bubble, under a 1 px rule in
     // the track colour (`enquete-wds.md` §1).
-    let showcase = palette.showcase_dark();
+    let showcase = palette.showcase();
     let (height, inset, below) = if showcase {
         (29.0, 12.0, 8.0)
     } else {
@@ -936,7 +936,7 @@ pub fn results_button(
 pub fn results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
     let palette = app.palette;
     let locale = app.locale;
-    if palette.showcase_dark() {
+    if palette.showcase() {
         showcase_results(app, ui, chat, id);
         return;
     }

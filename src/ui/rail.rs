@@ -447,11 +447,7 @@ fn destination_button(
         let hovered = response.hovered() || response.has_focus();
         if palette.showcase() && (lit || hovered) {
             // The reference: a round plate, a step off the rail.
-            let fill = if palette.dark {
-                palette.surface
-            } else {
-                egui::Color32::from_rgb(0xef, 0xec, 0xea)
-            };
+            let fill = palette.surface;
             ui.painter()
                 .circle_filled(plate.center(), PLATE / 2.0, fill);
         } else if lit {
