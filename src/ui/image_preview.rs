@@ -387,7 +387,7 @@ fn draw_control(
                 .frame(crate::ui::widgets::menu_frame(&palette))
                 .show(|ui| {
                     for (label, on_click) in items {
-                        if ui.button(label).clicked() {
+                        if crate::ui::widgets::menu_item(ui, &palette, None, &label) {
                             actions.extend(on_click);
                         }
                     }
