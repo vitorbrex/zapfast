@@ -338,6 +338,87 @@ impl Palette {
         }
     }
 
+    /// Fill of every filled green button (text pill, next disc, confirm
+    /// disc): the showcase's deeper green #008069 in both modes, so white
+    /// reads on it at 4.9:1; other themes fill with their accent.
+    /// Badges, rings, links and dots keep [`Palette::brand`].
+    pub fn button_primary(&self) -> Color32 {
+        if self.showcase() {
+            Color32::from_rgb(0x00, 0x80, 0x69)
+        } else {
+            self.accent
+        }
+    }
+
+    /// [`Palette::button_primary`] hovered (`0`) or pressed (`1`): one or
+    /// two steps darker, never lighter, so its label keeps its contrast.
+    pub fn button_primary_step(&self, step: u8) -> Color32 {
+        let toward_black = match step {
+            0 => 0.0,
+            1 => 0.14,
+            _ => 0.26,
+        };
+        self.button_primary()
+            .lerp_to_gamma(Color32::BLACK, toward_black)
+    }
+
+    /// Label and icon ink on [`Palette::button_primary`] and its steps:
+    /// white on the showcase; on other themes their own `on_accent`
+    /// when it reaches 4.5:1, else whichever of white and near black
+    /// reads better on `fill`.
+    pub fn on_button_primary(&self, fill: Color32) -> Color32 {
+        if self.showcase() {
+            return Color32::WHITE;
+        }
+        if contrast(self.on_accent, fill) >= 4.5 {
+            return self.on_accent;
+        }
+        let dark = Color32::from_rgb(0x0A, 0x0A, 0x0A);
+        if contrast(dark, fill) >= contrast(Color32::WHITE, fill) {
+            dark
+        } else {
+            Color32::WHITE
+        }
+    }
+
+    /// The idle underline of every form field: a neutral grey that holds
+    /// 3:1 against each surface a field sits on (window, card, row,
+    /// dialog, chat) in both showcase modes. Other themes use their
+    /// secondary ink.
+    pub fn input_line(&self) -> Color32 {
+        if self.showcase_dark() {
+            Color32::from_rgb(0x8a, 0x8d, 0x91)
+        } else if self.showcase == Showcase::Light {
+            Color32::from_rgb(0x86, 0x86, 0x86)
+        } else {
+            self.secondary
+        }
+    }
+
+    /// [`Palette::input_line`] under the pointer: one step stronger.
+    pub fn input_line_hover(&self) -> Color32 {
+        if self.showcase_dark() {
+            Color32::from_rgb(0xa6, 0xa9, 0xad)
+        } else if self.showcase == Showcase::Light {
+            Color32::from_rgb(0x66, 0x66, 0x66)
+        } else {
+            self.secondary.lerp_to_gamma(self.text, 0.35)
+        }
+    }
+
+    /// A focused form field's 2 px underline: the brand green on the dark
+    /// showcase, the deeper button green on the light one (the brand green
+    /// holds only 3:1 on white), the accent elsewhere.
+    pub fn input_focus(&self) -> Color32 {
+        if self.showcase_dark() {
+            self.brand()
+        } else if self.showcase == Showcase::Light {
+            self.button_primary()
+        } else {
+            self.accent
+        }
+    }
+
     /// Whether this is one of the showcase themes measured from the
     /// reference (the `vitrine` branch replaces Light and Dark).
     pub fn showcase(&self) -> bool {
@@ -2844,5 +2925,42 @@ mod tests {
         assert_eq!(hsl(0.0, 1.0, 0.5), Color32::from_rgb(255, 0, 0));
         assert_eq!(hsl(120.0, 1.0, 0.5), Color32::from_rgb(0, 255, 0));
         assert_eq!(hsl(240.0, 1.0, 0.5), Color32::from_rgb(0, 0, 255));
+    }
+}
+
+#[cfg(test)]
+mod input_line {
+    use super::{Palette, contrast};
+
+    /// A form field's underline reads at 3:1 or more on every surface a
+    /// field sits on in both showcase modes, idle, hovered and focused;
+    /// hover is a step stronger than idle.
+    #[test]
+    fn the_input_line_reads_on_every_surface() {
+        for palette in [Palette::light(), Palette::dark()] {
+            assert!(palette.showcase());
+            let surfaces = [
+                ("window", palette.window),
+                ("panel", palette.panel),
+                ("surface", palette.surface),
+                ("overlay", palette.overlay),
+                ("chat", palette.chat),
+            ];
+            for (name, surface) in surfaces {
+                for (state, line) in [
+                    ("idle", palette.input_line()),
+                    ("hover", palette.input_line_hover()),
+                    ("focus", palette.input_focus()),
+                ] {
+                    let ratio = contrast(line, surface);
+                    assert!(ratio >= 3.0, "{state} line at {ratio:.2}:1 on {name}");
+                }
+                assert!(
+                    contrast(palette.input_line_hover(), surface)
+                        > contrast(palette.input_line(), surface),
+                    "hover not stronger on {name}"
+                );
+            }
+        }
     }
 }
