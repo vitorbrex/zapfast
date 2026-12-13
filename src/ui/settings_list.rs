@@ -101,7 +101,6 @@ const PROFILE_AVATAR: f32 = 64.0;
 const ROW_HEIGHT: f32 = 68.0;
 const LOG_OUT_HEIGHT: f32 = 60.0;
 const TIP_HEIGHT: f32 = 94.0;
-const TIP_RIGHT: f32 = 31.0;
 /// Space above the tip title and below its text.
 const TIP_PAD_Y: f32 = 14.0;
 /// Space between the tip title and its text.
@@ -413,8 +412,10 @@ fn tip(app: &mut App, ui: &mut egui::Ui) {
     // The text is laid out first: a long title takes a second line and the
     // card grows to hold it, instead of cutting it.
     let avail = ui.available_rect_before_wrap();
+    // The scroll bar keeps a gutter on the right; the card takes it back so
+    // its right edge lines up with the search field above.
     let card_left = avail.left() + MARGIN;
-    let card_right = avail.right() - TIP_RIGHT;
+    let card_right = avail.right() + ui.spacing().scroll.allocated_width() - MARGIN;
     let left = card_left + 69.0;
     let close_x = card_right - 27.0;
     let mut title = egui::text::LayoutJob::simple(
@@ -458,7 +459,10 @@ fn tip(app: &mut App, ui: &mut egui::Ui) {
         ui.allocate_exact_size(vec2(ui.available_width(), height + 18.0), Sense::hover());
     let card = Rect::from_min_max(
         pos2(slot.left() + MARGIN, slot.top()),
-        pos2(slot.right() - TIP_RIGHT, slot.top() + height),
+        pos2(
+            slot.right() + ui.spacing().scroll.allocated_width() - MARGIN,
+            slot.top() + height,
+        ),
     );
     // Dark: a raised fill, no line, as the reference's nested cards.
     if widgets::cards(&palette) {

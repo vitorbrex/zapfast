@@ -169,20 +169,11 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
         );
     }
     let unblock = gettext(app.locale, "Unblock");
-    let button_width = ui
-        .painter()
-        .layout_no_wrap(
-            unblock.to_string(),
-            theme::TextStyle::SecondaryStrong.font(),
-            palette.text,
-        )
-        .size()
-        .x
-        + 36.0
-        + ui.spacing().item_spacing.x;
+    let width = ui.available_width();
     egui::ScrollArea::vertical()
         .max_height((ui.ctx().content_rect().height() - 220.0).max(80.0))
         .show_rows(ui, 36.0, ids.len(), |ui, range| {
+            ui.set_width(width);
             for id in &ids[range] {
                 ui.push_id(id, |ui| {
                     ui.horizontal(|ui| {
@@ -197,28 +188,43 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui) {
                             32.0,
                             picture.as_deref(),
                         );
-                        ui.allocate_ui_with_layout(
-                            egui::vec2((ui.available_width() - button_width).max(20.0), 36.0),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.set_min_width(ui.available_width());
-                                theme::text(ui, &name, theme::TextStyle::Body.font(), palette.text);
-                            },
-                        );
-                        if ui
-                            .add_enabled_ui(app.is_connected() && app.blocklist.editable(), |ui| {
-                                theme::pill_button(ui, &palette, &unblock, false)
-                            })
-                            .inner
-                            .clicked()
-                        {
-                            app.actions.push(confirm(id, false, true));
-                        }
+                        // The button sits on the right edge and the name
+                        // takes what is left, so every row lines up.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add_enabled_ui(
+                                    app.is_connected() && app.blocklist.editable(),
+                                    |ui| theme::pill_button(ui, &palette, &unblock, false),
+                                )
+                                .inner
+                                .clicked()
+                            {
+                                app.actions.push(confirm(id, false, true));
+                            }
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    theme::text(
+                                        ui,
+                                        &name,
+                                        theme::TextStyle::Body.font(),
+                                        palette.text,
+                                    );
+                                },
+                            );
+                        });
                     });
                 });
             }
         });
-    if theme::pill_button(ui, &palette, &gettext(app.locale, "Close"), false).clicked() {
-        app.actions.push(Action::CloseDialog);
-    }
+    // Close lines up with the Unblock buttons on the right edge.
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 36.0),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            if theme::pill_button(ui, &palette, &gettext(app.locale, "Close"), false).clicked() {
+                app.actions.push(Action::CloseDialog);
+            }
+        },
+    );
 }
