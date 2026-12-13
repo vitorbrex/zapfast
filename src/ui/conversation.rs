@@ -7403,7 +7403,7 @@ fn quote_colours(palette: &Palette, own: bool, tint: impl FnOnce() -> Color32) -
     }
     let tint = tint();
     QuoteColours {
-        fill: palette.window.gamma_multiply(0.35),
+        fill: palette.bubble_inset_fill(),
         bar: tint,
         name: tint,
         text: palette.secondary,
@@ -11560,7 +11560,7 @@ fn preview_card(
         .as_deref()
         .map(|bytes| (message.chat.as_str(), message.id.as_str(), bytes));
     let response = Frame::new()
-        .fill(palette.window.gamma_multiply(0.35))
+        .fill(palette.bubble_inset_fill())
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::same(8))
         .show(ui, |ui| {
@@ -13225,7 +13225,7 @@ fn attachment(
     let taller = name.size().y * (rows - 1.0) / rows;
     let cut = name.galley.elided;
     let response = Frame::new()
-        .fill(palette.window.gamma_multiply(0.35))
+        .fill(palette.bubble_inset_fill())
         .corner_radius(CornerRadius::same(8))
         .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
@@ -16190,7 +16190,7 @@ mod reaction_tests {
         for palette in [Palette::dark(), Palette::light()] {
             let own = quote_colours(&palette.on_bubble(true), true, || tint);
             assert_eq!((own.name, own.bar), (tint, tint));
-            assert_eq!(own.fill, palette.window.gamma_multiply(0.35));
+            assert_eq!(own.fill, palette.bubble_inset_fill());
         }
     }
 
