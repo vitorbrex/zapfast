@@ -1178,6 +1178,7 @@ fn video(
             path,
             media,
             status,
+            true,
             actions,
         );
     } else if downloading {
@@ -1661,7 +1662,7 @@ const VOLUME_TRACK: f32 = 96.0;
 /// bottom. They are white on a dark scrim in either theme, as on any video,
 /// and fade out while it plays until the pointer or a key asks for them.
 #[allow(clippy::too_many_arguments)]
-fn video_overlay(
+pub(crate) fn video_overlay(
     app: &App,
     accent: egui::Color32,
     ui: &mut egui::Ui,
@@ -1669,6 +1670,7 @@ fn video_overlay(
     path: &Path,
     media: Rect,
     status: &crate::video::Status,
+    back_to_message: bool,
     actions: &mut Vec<Action>,
 ) {
     use crate::video::State;
@@ -1736,14 +1738,20 @@ fn video_overlay(
     // Top right, from the corner inwards: back to the message, volume, speed.
     let y = media.top() + OVERLAY_PAD + side / 2.0;
     let back = pos2(media.right() - OVERLAY_PAD - side / 2.0, y);
-    let volume = pos2(back.x - side - OVERLAY_GAP, y);
-    if button(
-        ui,
-        Icon::Minimize,
-        back,
-        &crate::i18n::gettext(locale, "Back to the message (Esc)"),
-    )
-    .clicked()
+    // The status screen has its own close, so the corner goes to the volume.
+    let volume = if back_to_message {
+        pos2(back.x - side - OVERLAY_GAP, y)
+    } else {
+        back
+    };
+    if back_to_message
+        && button(
+            ui,
+            Icon::Minimize,
+            back,
+            &crate::i18n::gettext(locale, "Back to the message (Esc)"),
+        )
+        .clicked()
     {
         actions.push(Action::CloseImagePreview);
     }
