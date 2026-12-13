@@ -812,7 +812,8 @@ fn sections(app: &App) -> Vec<Section> {
         ),
     ];
     let title = translated(locale, "Theme");
-    let shown_title = title.shown.clone().into_owned();
+    // The group's header names it, so the cards sit right under it.
+    appearance.group(Some(title.clone()));
     let shown_detail = detail.shown.clone().into_owned();
     appearance.block(
         vec![
@@ -823,12 +824,6 @@ fn sections(app: &App) -> Vec<Section> {
             translated(locale, "Dark"),
         ],
         move |ui, app| {
-            ui.label(
-                egui::RichText::new(shown_title)
-                    .font(theme::regular(15.0))
-                    .color(palette.text),
-            );
-            ui.add_space(8.0);
             let options: Vec<(&str, ThemeThumb, bool)> = cards
                 .iter()
                 .map(|(choice, thumb, name)| (name.as_ref(), *thumb, follows == Some(*choice)))
@@ -846,7 +841,33 @@ fn sections(app: &App) -> Vec<Section> {
             }
         },
     );
-    appearance.group(None);
+    let wallpaper = super::wallpaper::summary(app);
+    appearance.nav(
+        translated(locale, "Wallpaper"),
+        translated(locale, "The background behind your chats."),
+        wallpaper,
+        Some(Icon::ChevronRight),
+        |app| {
+            app.actions
+                .push(Action::SetWallpaperView(super::wallpaper::View::Theme));
+            app.actions.push(Action::Open(Page::Wallpaper));
+        },
+    );
+    appearance.nav(
+        translated(locale, "Open themes folder"),
+        "",
+        "",
+        Some(Icon::ExternalLink),
+        |app| app.actions.push(Action::OpenThemesFolder),
+    );
+    appearance.nav(
+        translated(locale, "How to make a theme"),
+        "",
+        "",
+        Some(Icon::ExternalLink),
+        |app| app.actions.push(Action::OpenUrl(THEMES_GUIDE.to_owned())),
+    );
+    appearance.group(Some(translated(locale, "Text and language")));
     {
         use crate::settings::FontChoice;
         // "Inter" is a name; "System" is a word.
@@ -895,18 +916,6 @@ fn sections(app: &App) -> Vec<Section> {
             None,
         );
     }
-    let wallpaper = super::wallpaper::summary(app);
-    appearance.nav(
-        translated(locale, "Wallpaper"),
-        translated(locale, "The background behind your chats."),
-        wallpaper,
-        Some(Icon::ChevronRight),
-        |app| {
-            app.actions
-                .push(Action::SetWallpaperView(super::wallpaper::View::Theme));
-            app.actions.push(Action::Open(Page::Wallpaper));
-        },
-    );
     appearance.row(
         translated(locale, "Zoom"),
         keyed(translated(
@@ -948,6 +957,7 @@ fn sections(app: &App) -> Vec<Section> {
     );
     // macOS keeps its own traffic lights over ZapFast's headers.
     if cfg!(any(windows, target_os = "linux")) {
+        appearance.group(Some(translated(locale, "Window")));
         appearance.switch(
             translated(locale, "Custom title bar"),
             translated(
@@ -958,21 +968,6 @@ fn sections(app: &App) -> Vec<Section> {
             |on, app| app.actions.push(Action::SetCustomTitlebar(on)),
         );
     }
-    appearance.group(None);
-    appearance.nav(
-        translated(locale, "Open themes folder"),
-        "",
-        "",
-        Some(Icon::ExternalLink),
-        |app| app.actions.push(Action::OpenThemesFolder),
-    );
-    appearance.nav(
-        translated(locale, "How to make a theme"),
-        "",
-        "",
-        Some(Icon::ExternalLink),
-        |app| app.actions.push(Action::OpenUrl(THEMES_GUIDE.to_owned())),
-    );
 
     let mut chats = Section::new(translated(locale, "Chats"));
     chats.toggle(
