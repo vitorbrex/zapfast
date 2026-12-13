@@ -11,7 +11,7 @@ use egui::{
 };
 
 use crate::app::App;
-use crate::model::{Action, Page};
+use crate::model::{Action, Dialog, Page};
 use crate::settings::{WallpaperChoice, WallpaperColor};
 use crate::theme::{self, Icon, Palette};
 use crate::wallpaper::{self as engine, Look};
@@ -425,61 +425,104 @@ fn wallpaper_screen(app: &mut App, ui: &mut egui::Ui) {
     let width = (cell - 2.0 * INSET).max(80.0);
     let size = vec2(width, (width * 0.75).round());
     let mut cards: Vec<Tile> = (0..engine::PRESET_COUNT).map(Tile::Preset).collect();
-    if uploaded {
-        cards.push(Tile::Upload);
-    }
+    // The images the reader sent in, newest first.
+    let images = app.account().settings.wallpaper_images.clone();
+    app.wallpaper_thumbs.retain(&images);
+    cards.extend(images.iter().rev().cloned().map(Tile::Image));
     cards.push(Tile::Send);
     for row in cards.chunks(columns) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             for tile in row {
                 ui.allocate_ui(vec2(cell, size.y + 2.0 * INSET), |ui| {
-                    ui.vertical_centered(|ui| tile_card(app, ui, *tile, size, choice));
+                    ui.vertical_centered(|ui| tile_card(app, ui, tile.clone(), size, choice));
                 });
             }
         });
     }
-    if uploaded {
-        ui.add_space(8.0);
-        let label = tr(app, "Remove image");
-        if theme::soft_button(ui, &palette, Some(Icon::Trash), &label, false).clicked() {
-            app.actions.push(Action::RemoveWallpaperImage);
-        }
-    }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Tile {
     Preset(u8),
-    Upload,
+    /// An image the reader sent in.
+    Image(std::path::PathBuf),
     Send,
+}
+
+/// Side of the round trash button on an image card.
+const TRASH: f32 = 32.0;
+
+/// Fill of the trash button: the DS dark overlay, dark enough for a white icon
+/// to keep 3:1 over any photo (tested in `the_trash_reads_over_any_photo`).
+pub(crate) fn trash_fill() -> Color32 {
+    Color32::from_black_alpha(150)
+}
+
+/// Where the trash sits on a card: top right, 8 px in.
+fn trash_rect(card: Rect) -> Rect {
+    Rect::from_min_size(
+        pos2(card.right() - 8.0 - TRASH, card.top() + 8.0),
+        Vec2::splat(TRASH),
+    )
 }
 
 fn tile_card(app: &mut App, ui: &mut egui::Ui, tile: Tile, size: Vec2, choice: WallpaperChoice) {
     let palette = app.palette;
     let (cell, response) = ring_cell(ui, size);
     let rect = cell.shrink(INSET);
-    let selected = match tile {
-        Tile::Preset(id) => choice == WallpaperChoice::Preset(id),
-        Tile::Upload => choice == WallpaperChoice::Upload,
+    let chosen = app.account().settings.wallpaper_image.clone();
+    let selected = match &tile {
+        Tile::Preset(id) => choice == WallpaperChoice::Preset(*id),
+        Tile::Image(path) => {
+            choice == WallpaperChoice::Upload && chosen.as_deref() == Some(path.as_path())
+        }
         Tile::Send => false,
     };
-    match tile {
+    // The trash is allocated after the card, so it wins the click on its corner.
+    let mut trash = None;
+    match &tile {
         Tile::Preset(id) => {
             let look = Look {
                 color: palette.chat,
                 doodles: true,
                 image: None,
-                preset: Some(id),
+                preset: Some(*id),
                 dark: palette.dark,
             };
             paint_look(ui, &palette, rect, CARD_RADIUS, &look, true);
         }
-        Tile::Upload => {
-            let mut look = app.wallpaper();
-            look.image = app.wallpaper_image.ready();
-            look.preset = None;
-            paint_look(ui, &palette, rect, CARD_RADIUS, &look, true);
+        Tile::Image(path) => {
+            let waker = app.waker.clone();
+            let thumb = app.wallpaper_thumbs.get(ui.ctx(), path, &waker);
+            let radius = CornerRadius::same(CARD_RADIUS as u8);
+            match thumb {
+                Some((texture, pixels)) => {
+                    let uv = engine::cover_uv(pixels, rect.size());
+                    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+                    painter.image(texture, rect, uv, Color32::WHITE);
+                }
+                None => {
+                    let fill = theme::blend(palette.panel, palette.text, 0.08);
+                    ui.painter().rect_filled(rect, radius, fill);
+                }
+            }
+            mask_corners(ui, rect, CARD_RADIUS, palette.panel);
+            ui.painter().rect_stroke(
+                rect,
+                radius,
+                Stroke::new(1.0, palette.outline),
+                StrokeKind::Inside,
+            );
+            let area = trash_rect(rect);
+            let id = response.id.with("trash");
+            let response = ui
+                .interact(area, id, Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            ui.painter()
+                .circle_filled(area.center(), TRASH / 2.0, trash_fill());
+            theme::paint_icon(ui, Icon::Trash, area, 20.0, Color32::WHITE);
+            trash = Some((path.clone(), response));
         }
         Tile::Send => {
             let fill = theme::blend(palette.panel, palette.text, 0.08);
@@ -504,6 +547,16 @@ fn tile_card(app: &mut App, ui: &mut egui::Ui, tile: Tile, size: Vec2, choice: W
         }
     }
     ring(ui, &palette, cell, rect, CARD_RADIUS, selected);
+    if let Some((path, trash)) = trash {
+        let label = tr(app, "Remove image");
+        if trash.on_hover_text(label).clicked() {
+            app.actions
+                .push(Action::ShowDialog(Dialog::ConfirmRemoveWallpaperImage(
+                    path,
+                )));
+            return;
+        }
+    }
     if response.clicked() {
         match tile {
             Tile::Preset(id) => {
@@ -511,9 +564,7 @@ fn tile_card(app: &mut App, ui: &mut egui::Ui, tile: Tile, size: Vec2, choice: W
                     .push(Action::SetWallpaperChoice(WallpaperChoice::Preset(id)));
                 app.actions.push(Action::SetWallpaperDoodles(true));
             }
-            Tile::Upload => app
-                .actions
-                .push(Action::SetWallpaperChoice(WallpaperChoice::Upload)),
+            Tile::Image(path) => app.actions.push(Action::SelectWallpaperImage(path)),
             Tile::Send => app.actions.push(Action::PickWallpaperImage),
         }
     }
@@ -815,5 +866,30 @@ fn on(fill: Color32) -> Color32 {
         Color32::WHITE
     } else {
         dark
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn over(fill: Color32, under: Color32) -> Color32 {
+        let a = fill.a() as f32 / 255.0;
+        let mix = |top: u8, low: u8| (top as f32 * a + low as f32 * (1.0 - a)).round() as u8;
+        Color32::from_rgb(
+            mix(fill.r(), under.r()),
+            mix(fill.g(), under.g()),
+            mix(fill.b(), under.b()),
+        )
+    }
+
+    /// The white trash keeps 3:1 over the worst photos: pure white and pure black.
+    #[test]
+    fn the_trash_reads_over_any_photo() {
+        for photo in [Color32::WHITE, Color32::BLACK, Color32::from_gray(128)] {
+            let disc = over(trash_fill(), photo);
+            let ratio = theme::contrast(Color32::WHITE, disc);
+            assert!(ratio >= 3.0, "{photo:?}: {ratio}");
+        }
     }
 }

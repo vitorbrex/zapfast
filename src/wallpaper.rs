@@ -619,10 +619,10 @@ fn bounded(image: image::DynamicImage) -> image::DynamicImage {
     }
 }
 
-/// Copies a chosen image to ZapFast's own `wallpaper.<ext>`, so the original
-/// may move or go. An image larger than [`MAX_SIDE`] is scaled down first and
-/// stored as JPEG, or PNG when it has transparency; a smaller one is copied as
-/// it is. Earlier copies are removed once the new one is in place.
+/// Copies a chosen image to a new file of ZapFast's own, `wallpaper-<n>.<ext>`
+/// in `state`, so the original may move or go and earlier images stay. An
+/// image larger than [`MAX_SIDE`] is scaled down first and stored as JPEG, or
+/// PNG when it has transparency; a smaller one is copied as it is.
 pub fn import(source: &Path, state: &Path) -> Result<PathBuf, String> {
     let bytes = std::fs::read(source).map_err(|error| error.to_string())?;
     let format = image::guess_format(&bytes).map_err(|_| "not an image".to_owned())?;
@@ -640,11 +640,16 @@ pub fn import(source: &Path, state: &Path) -> Result<PathBuf, String> {
         };
         (bytes, extension)
     };
-    let target = state.join(format!("wallpaper.{extension}"));
-    fastframe_file::write(&target, contents).map_err(|error| error.to_string())?;
-    for other in EXTENSIONS.into_iter().filter(|other| *other != extension) {
-        let _ = std::fs::remove_file(state.join(format!("wallpaper.{other}")));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis());
+    let mut target = state.join(format!("wallpaper-{stamp}.{extension}"));
+    let mut number = 0;
+    while target.exists() {
+        number += 1;
+        target = state.join(format!("wallpaper-{stamp}-{number}.{extension}"));
     }
+    fastframe_file::write(&target, contents).map_err(|error| error.to_string())?;
     Ok(target)
 }
 
@@ -667,15 +672,140 @@ fn encode(image: &image::DynamicImage) -> Result<(Vec<u8>, &'static str), String
     Ok((contents, extension))
 }
 
-/// Deletes ZapFast's copy of the wallpaper image, whatever its extension.
-pub fn remove(state: &Path) {
-    for extension in EXTENSIONS {
-        match std::fs::remove_file(state.join(format!("wallpaper.{extension}"))) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => log::debug!("could not delete the wallpaper image: {error}"),
-        }
+/// Deletes one of ZapFast's copies of a wallpaper image. Only a file this
+/// module could have made, directly in `state`, is touched.
+pub fn remove(state: &Path, image: &Path) {
+    let ours = image.parent() == Some(state)
+        && image
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("wallpaper"))
+        && image
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| EXTENSIONS.contains(&extension));
+    if !ours {
+        log::debug!("not deleting {}: not a wallpaper copy", image.display());
+        return;
     }
+    match std::fs::remove_file(image) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => log::debug!("could not delete the wallpaper image: {error}"),
+    }
+}
+
+/// The longest side of a picture on a card of the wallpaper screen.
+const THUMB_SIDE: u32 = 480;
+
+/// Small copies of the images the reader sent in, for their cards. Each is
+/// decoded off the interface thread, once, and kept as a texture while its
+/// file is on the list.
+#[derive(Default)]
+pub struct Thumbs {
+    entries: std::collections::HashMap<PathBuf, Thumb>,
+}
+
+#[derive(Default)]
+struct Thumb {
+    texture: Option<TextureHandle>,
+    pending: Option<mpsc::Receiver<Result<ColorImage, String>>>,
+    ready: Option<ColorImage>,
+    failed: bool,
+}
+
+impl Thumbs {
+    /// Forgets the pictures of files no longer on the list.
+    pub fn retain(&mut self, paths: &[PathBuf]) {
+        self.entries.retain(|path, _| paths.contains(path));
+    }
+
+    /// The texture and pixel size of `path`'s thumbnail, once it is decoded.
+    /// Starts the decode on the first call.
+    pub fn get(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+        waker: &crate::backend::Waker,
+    ) -> Option<(egui::TextureId, Vec2)> {
+        let thumb = self.entries.entry(path.to_path_buf()).or_default();
+        if thumb.texture.is_none() && thumb.ready.is_none() && !thumb.failed {
+            if thumb.pending.is_none() {
+                let (sender, receiver) = mpsc::channel();
+                let (file, waker) = (path.to_path_buf(), waker.clone());
+                let spawned = std::thread::Builder::new()
+                    .name("wallpaper-thumb".into())
+                    .spawn(move || {
+                        let _ = sender.send(decode_thumb(&file));
+                        waker.wake();
+                    });
+                match spawned {
+                    Ok(_) => thumb.pending = Some(receiver),
+                    Err(_) => thumb.failed = true,
+                }
+            }
+            match thumb.pending.as_ref().map(mpsc::Receiver::try_recv) {
+                Some(Ok(result)) => {
+                    thumb.pending = None;
+                    match result {
+                        Ok(image) => thumb.ready = Some(image),
+                        Err(error) => {
+                            log::debug!("wallpaper thumbnail: {error}");
+                            thumb.failed = true;
+                        }
+                    }
+                }
+                Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                    thumb.pending = None;
+                    thumb.failed = true;
+                }
+                _ => {}
+            }
+        }
+        if let Some(image) = thumb.ready.take() {
+            let options = TextureOptions {
+                mipmap_mode: Some(egui::TextureFilter::Linear),
+                ..TextureOptions::LINEAR
+            };
+            thumb.texture = Some(ctx.load_texture("wallpaper-thumb", image, options));
+        }
+        thumb
+            .texture
+            .as_ref()
+            .map(|texture| (texture.id(), texture.resolution_vec2()))
+    }
+
+    /// Shows `image` for `path` at once, for demos and layout tests.
+    #[cfg(any(test, feature = "demo"))]
+    pub fn show_now(&mut self, path: &Path, image: ColorImage) {
+        self.entries.insert(
+            path.to_path_buf(),
+            Thumb {
+                ready: Some(image),
+                ..Thumb::default()
+            },
+        );
+    }
+}
+
+fn decode_thumb(path: &Path) -> Result<ColorImage, String> {
+    let decoded = image::ImageReader::open(path)
+        .and_then(image::ImageReader::with_guessed_format)
+        .map_err(|error| error.to_string())?
+        .decode()
+        .map_err(|error| error.to_string())?;
+    let small = if decoded.width().max(decoded.height()) > THUMB_SIDE {
+        decoded.resize(
+            THUMB_SIDE,
+            THUMB_SIDE,
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        decoded
+    };
+    let rgba = small.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Ok(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
 }
 
 #[cfg(test)]
@@ -808,14 +938,15 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_image_is_copied_scaled_and_removed() {
+    fn every_chosen_image_is_kept_and_removed_on_its_own() {
         let root = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(&root.path().join("app"));
+        dirs.ensure().unwrap();
         let chosen = root.path().join("holiday.png");
         write_image(&chosen, 64, 32);
 
         let small = import(&chosen, &dirs.state).unwrap();
-        assert_eq!(small, dirs.wallpaper_file("png"));
+        assert_eq!(small.parent(), Some(dirs.state.as_path()));
         assert_eq!(
             std::fs::read(&small).unwrap(),
             std::fs::read(&chosen).unwrap()
@@ -823,30 +954,41 @@ mod tests {
         assert_eq!(decode(&small).unwrap().resolution(), [64, 32]);
         assert!(chosen.exists(), "the original stays where it was");
 
-        // A large photo is scaled to the bound, keeps its shape, and
-        // replaces the earlier copy.
+        // The same picture sent again is a second file, not a replacement.
+        let again = import(&chosen, &dirs.state).unwrap();
+        assert_ne!(again, small);
+        assert!(small.exists() && again.exists());
+
+        // A large photo is scaled to the bound and keeps its shape; the
+        // earlier ones stay.
         let large = root.path().join("panorama.jpg");
         write_image(&large, 4000, 1000);
         let copy = import(&large, &dirs.state).unwrap();
-        assert_eq!(copy, dirs.wallpaper_file("jpg"));
-        assert!(!small.exists(), "the earlier copy is gone");
+        assert!(copy.extension().is_some_and(|extension| extension == "jpg"));
+        assert!(small.exists() && again.exists());
         let (width, height) = image::image_dimensions(&copy).unwrap();
         assert_eq!((width, height), (MAX_SIDE, 640));
         assert_eq!(decode(&copy).unwrap().resolution(), [2560, 640]);
 
-        // Something that is not an image is refused and the copy survives.
+        // Something that is not an image is refused and the copies survive.
         let text = root.path().join("notes.png");
         std::fs::write(&text, "not a picture").unwrap();
         assert!(import(&text, &dirs.state).is_err());
         assert!(copy.exists());
 
-        remove(&dirs.state);
-        assert!(!copy.exists());
+        // Removing one leaves the others; a file that is not ours is safe.
+        remove(&dirs.state, &small);
+        assert!(!small.exists());
+        assert!(again.exists() && copy.exists());
+        remove(&dirs.state, &chosen);
+        assert!(chosen.exists(), "only copies in the data folder go");
+        remove(&dirs.state, &again);
+        remove(&dirs.state, &copy);
+        remove(&dirs.state, &copy);
         assert!(
             std::fs::read_dir(&dirs.state).unwrap().next().is_none(),
             "nothing is left behind"
         );
-        remove(&dirs.state);
     }
 
     #[test]

@@ -522,6 +522,8 @@ pub struct App {
     zoom_applied: bool,
     /// The wallpaper image named in the settings, decoded off this thread.
     pub wallpaper_image: crate::wallpaper::CustomImage,
+    /// Small pictures of the images sent in, for the wallpaper screen's cards.
+    pub wallpaper_thumbs: crate::wallpaper::Thumbs,
     /// Which screen of the chat theme page is open.
     pub wallpaper_view: crate::ui::wallpaper::View,
 
@@ -1003,7 +1005,7 @@ pub struct App {
     /// The read or change of the login item running on its thread.
     login_item: crate::autostart::LoginItem,
     /// Cross-thread window repaint handle.
-    waker: Waker,
+    pub(crate) waker: Waker,
     tray: Option<fastframe_tray::Tray>,
     /// Whether this run may have a tray item at all (`AppOptions::tray`).
     tray_allowed: bool,
@@ -1700,6 +1702,7 @@ impl App {
             reveal_theme_changes: !cfg!(test),
             zoom_applied: false,
             wallpaper_image: crate::wallpaper::CustomImage::default(),
+            wallpaper_thumbs: crate::wallpaper::Thumbs::default(),
             wallpaper_view: crate::ui::wallpaper::View::default(),
             scroll_chats_to_top: false,
             stale_images: Vec::new(),
@@ -5333,10 +5336,14 @@ impl App {
                 }
             }
             Event::WallpaperImagePicked(Ok(path)) => {
-                // The copy may keep the earlier one's name: decode it anew.
-                self.account_mut().settings.wallpaper_image = Some(path);
-                self.account_mut().mark_settings_dirty();
-                // The picture just chosen is the one to show.
+                // Each picture is its own file: it joins the list and is the
+                // one to show.
+                let account = self.account_mut();
+                if !account.settings.wallpaper_images.contains(&path) {
+                    account.settings.wallpaper_images.push(path.clone());
+                }
+                account.settings.wallpaper_image = Some(path);
+                account.mark_settings_dirty();
                 self.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Upload);
                 self.mark_settings_dirty();
                 if live {
@@ -10836,12 +10843,37 @@ impl App {
                 self.apply_theme(ctx);
             }
             Action::PickWallpaperImage => self.backend.send(Command::PickWallpaperImage),
-            Action::RemoveWallpaperImage => {
-                if self.account_mut().settings.wallpaper_image.take().is_some() {
+            Action::SelectWallpaperImage(path) => {
+                if self.account().settings.wallpaper_images.contains(&path) {
+                    self.account_mut().settings.wallpaper_image = Some(path);
                     self.account_mut().mark_settings_dirty();
+                    self.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Upload);
+                    self.mark_settings_dirty();
                 }
-                crate::wallpaper::forget_image(ctx);
-                self.backend.send(Command::RemoveWallpaperImage);
+            }
+            Action::RemoveWallpaperImage(path) => {
+                let shown = self.account().settings.wallpaper_image.as_ref() == Some(&path);
+                let was_shown = shown
+                    && self.settings.wallpaper_choice_for(true, self.palette.dark)
+                        == crate::settings::WallpaperChoice::Upload;
+                let account = self.account_mut();
+                account
+                    .settings
+                    .wallpaper_images
+                    .retain(|other| *other != path);
+                if shown {
+                    account.settings.wallpaper_image = None;
+                }
+                account.mark_settings_dirty();
+                if was_shown {
+                    // The picture on show is gone: the default background.
+                    self.settings.wallpaper_choice =
+                        Some(crate::settings::WallpaperChoice::Preset(0));
+                    self.settings.show_wallpaper = true;
+                    self.mark_settings_dirty();
+                    crate::wallpaper::forget_image(ctx);
+                }
+                self.backend.send(Command::RemoveWallpaperImage(path));
             }
             Action::ReloadThemes => self.load_custom_themes(),
             Action::OpenThemesFolder => {

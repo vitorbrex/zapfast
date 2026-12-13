@@ -149,6 +149,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     380.0
                 }
                 Dialog::ConfirmRemoveStickerPack { .. } => 380.0,
+                Dialog::ConfirmRemoveWallpaperImage(_) => 380.0,
                 Dialog::StickerPack => 420.0,
                 Dialog::StickerMaker => 400.0,
                 Dialog::Forward { .. } => {
@@ -228,6 +229,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 } => confirm_delete_message(app, ui, &chat, &message, for_everyone),
                 Dialog::ConfirmRemoveStickerPack { name, dir } => {
                     confirm_remove_sticker_pack(app, ui, &name, dir)
+                }
+                Dialog::ConfirmRemoveWallpaperImage(path) => {
+                    confirm_remove_wallpaper_image(app, ui, path)
                 }
                 Dialog::ConfirmDeleteSelection {
                     chat,
@@ -1357,6 +1361,7 @@ fn plain_in_showcase(dialog: &Dialog) -> bool {
             | Dialog::ConfirmDeleteMessage { .. }
             | Dialog::ConfirmDeleteSelection { .. }
             | Dialog::ConfirmRemoveStickerPack { .. }
+            | Dialog::ConfirmRemoveWallpaperImage(_)
             | Dialog::ConfirmStartOver
             | Dialog::ConfirmResetInviteLink(_)
             | Dialog::ConfirmRemoveMember { .. }
@@ -2072,6 +2077,21 @@ fn confirm_remove_sticker_pack(
         &[&body],
         &crate::i18n::gettext(locale, "Remove"),
         [Action::DeleteStickerPack(dir)],
+    );
+}
+
+fn confirm_remove_wallpaper_image(app: &mut App, ui: &mut egui::Ui, path: std::path::PathBuf) {
+    let locale = app.locale;
+    confirm_destructive(
+        app,
+        ui,
+        &crate::i18n::gettext(locale, "Remove image?"),
+        &[&crate::i18n::gettext(
+            locale,
+            "It leaves your list of wallpapers.",
+        )],
+        &crate::i18n::gettext(locale, "Remove"),
+        [Action::RemoveWallpaperImage(path)],
     );
 }
 

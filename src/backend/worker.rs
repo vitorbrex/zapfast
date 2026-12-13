@@ -8697,7 +8697,9 @@ impl Worker {
                     waker.wake();
                 });
             }
-            Command::RemoveWallpaperImage => crate::wallpaper::remove(&self.dirs.state),
+            Command::RemoveWallpaperImage(path) => {
+                crate::wallpaper::remove(&self.dirs.state, &path)
+            }
             Command::SetProfile { name, about } => self.set_profile(name, about),
             Command::PickProfilePicture => {
                 let commands = self.commands.clone();
