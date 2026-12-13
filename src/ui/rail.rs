@@ -39,7 +39,7 @@ const MIN_AVATARS: f32 = 64.0;
 /// Width of the line between the destinations and the chats' avatars.
 const DIVIDER: f32 = 24.0;
 /// The left margin of the chat list's and the conversation's headers.
-const HEADER_MARGIN: f32 = 14.0;
+const HEADER_MARGIN: f32 = 16.0;
 
 /// Where the rail was laid out, for layout tests.
 pub(crate) fn rect_id() -> egui::Id {
@@ -86,10 +86,20 @@ pub(crate) fn buttons_row(ctx: &egui::Context, hidden: bool, strip: bool) -> f32
     if strip || theme::traffic_light_inset(ctx) <= 0.0 {
         0.0
     } else if !hidden || theme::macos_chrome(ctx) {
-        theme::TOP_BAR_HEIGHT
+        title_bar_height(ctx)
     } else {
         theme::caption_footprint(ctx).height
     }
+}
+
+/// The height of the title bar the window's buttons share with the headers:
+/// the open chat's header as it was laid out, never less than
+/// [`theme::TOP_BAR_HEIGHT`].
+fn title_bar_height(ctx: &egui::Context) -> f32 {
+    ctx.data(|data| data.get_temp::<Rect>(super::conversation::header_rect_id()))
+        .map_or(theme::TOP_BAR_HEIGHT, |header| {
+            header.bottom().max(theme::TOP_BAR_HEIGHT)
+        })
 }
 
 /// A place the rail leads to.
@@ -252,7 +262,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             // Side by side, never one over the other: a translucent palette
             // would show both.
             let rect = ui.max_rect();
-            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + theme::TOP_BAR_HEIGHT);
+            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + title_bar_height(ui.ctx()));
             ui.painter().rect_filled(bar, 0.0, palette.sidebar());
             ui.painter().rect_filled(rest, 0.0, palette.rail());
         }

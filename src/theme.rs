@@ -3137,6 +3137,16 @@ mod type_scale {
         ("widgets.rs", "badge", "the badge size follows the theme"),
         (
             "widgets.rs",
+            "icon_badge",
+            "the count follows the badge size",
+        ),
+        (
+            "conversation.rs",
+            "reply_card_width",
+            "measures the reply card's own lines",
+        ),
+        (
+            "widgets.rs",
             "form_field",
             "the label moves between two roles",
         ),

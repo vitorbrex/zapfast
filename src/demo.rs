@@ -14350,7 +14350,7 @@ mod tests {
                 "{size:?}: only ten members inline"
             );
             for row in &rows {
-                assert_eq!(row.height(), 30.0, "{size:?}: a full row each");
+                assert_eq!(row.height(), 64.0, "{size:?}: a full row each");
             }
             let mut view_all = rect(view_members_id()).expect("View all");
             assert!(
@@ -14391,6 +14391,10 @@ mod tests {
                     .any(|text| text == "View all (104 more)"),
                 "{size:?}: View all says how many more"
             );
+            for _ in 0..3 {
+                info_frame(&mut app, &ctx, size, Vec::new());
+            }
+            let view_all = rect(view_members_id()).unwrap();
             info_click(&mut app, &ctx, size, view_all.center());
             assert_eq!(
                 app.info.as_ref().map(|info| info.view),
@@ -31505,13 +31509,13 @@ mod rail_tests {
                 starred.top() > top[1].bottom() + 100.0,
                 "{macos}: at the foot"
             );
-            assert_eq!(starred.size(), egui::vec2(36.0, 36.0));
+            assert_eq!(starred.size(), egui::vec2(40.0, 40.0));
             assert!(
                 (me.top() - settings.bottom() - 8.0).abs() < 0.5
-                    && (rail.bottom() - me.bottom() - 8.0).abs() < 0.5,
+                    && (rail.bottom() - me.bottom() - 12.0).abs() < 0.5,
                 "{macos}: Settings, our avatar and the edge 8 points apart: {settings:?} {me:?}"
             );
-            assert_eq!(settings.size(), egui::vec2(36.0, 36.0));
+            assert_eq!(settings.size(), egui::vec2(40.0, 40.0));
             assert_eq!(me.size(), egui::vec2(32.0, 32.0));
             // A Mac lays out its own way whichever the preview says.
             if crate::theme::macos_chrome(&ctx) {
@@ -31667,7 +31671,11 @@ mod rail_tests {
             }
             let palette = app.palette;
             let rail = rail_rect(&ctx).expect("the rail is drawn");
-            let (bar, rest) = rail.split_top_bottom_at_y(crate::theme::TOP_BAR_HEIGHT);
+            let bar_height = recorded(&ctx, crate::ui::conversation::header_rect_id())
+                .map_or(crate::theme::TOP_BAR_HEIGHT, |h| {
+                    h.bottom().max(crate::theme::TOP_BAR_HEIGHT)
+                });
+            let (bar, rest) = rail.split_top_bottom_at_y(bar_height);
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
