@@ -1729,6 +1729,10 @@ pub struct Call {
     /// relay is allocated as soon as our offer is acked, long before anyone answers: a call is
     /// Active only once the peer has answered *and* there is a media path to talk over.
     media_ready: bool,
+    /// The mute the user asked for. It is kept while there is no engine handle yet (an incoming
+    /// call that rings before it is answered) and handed to the engine as soon as there is one,
+    /// so a mute pressed while ringing is still on once the call is answered.
+    muted_wanted: bool,
     mic: Option<AudioInput>,
     speaker: Option<AudioOutput>,
     video_pipe: Option<VideoPipeline>,
@@ -2043,6 +2047,7 @@ impl Call {
                 incoming: None,
                 handle: Some(handle),
                 media_ready: false,
+                muted_wanted: false,
                 mic: Some(mic),
                 speaker: Some(output),
                 camera_wanted: video_pipe
@@ -2087,6 +2092,7 @@ impl Call {
             incoming: Some(incoming),
             handle: None,
             media_ready: false,
+            muted_wanted: false,
             mic: None,
             speaker: None,
             video_pipe: None,
@@ -2174,6 +2180,7 @@ impl Call {
                 incoming: None,
                 handle: None,
                 media_ready: false,
+                muted_wanted: false,
                 mic: Some(mic),
                 speaker: Some(output),
                 camera_wanted: video_pipe
@@ -2288,6 +2295,7 @@ impl Call {
                 incoming: None,
                 handle: None,
                 media_ready: false,
+                muted_wanted: false,
                 mic: Some(mic),
                 speaker: Some(output),
                 camera_wanted: video_pipe
@@ -2410,6 +2418,7 @@ impl Call {
             incoming: None,
             handle: None,
             media_ready: false,
+            muted_wanted: false,
             mic: None,
             speaker: None,
             video_pipe: None,
@@ -2475,7 +2484,10 @@ impl Call {
             video: self.video,
             phase: self.phase,
             started: self.started,
-            muted: self.handle.as_ref().is_some_and(|handle| handle.is_muted()),
+            muted: self
+                .handle
+                .as_ref()
+                .map_or(self.muted_wanted, |handle| handle.is_muted()),
             camera_on: self
                 .video_pipe
                 .as_ref()
@@ -2682,6 +2694,11 @@ impl Call {
         };
         log::info!("[CALL] accepted call_id={}", handle.call_id());
         self.call_id = handle.call_id().to_owned();
+        if self.muted_wanted
+            && let Err(error) = handle.set_muted(true).await
+        {
+            log::warn!("[CALL] the mute pressed while ringing could not be applied: {error}");
+        }
         self.handle = Some(handle);
         self.mic = Some(mic);
         self.speaker = Some(output);
@@ -3396,7 +3413,12 @@ impl Call {
     /// The engine zeroes the frames it already has while this is set, so the microphone stream
     /// stays fed and the peer never re-negotiates the transport.
     pub async fn set_muted(&mut self, muted: bool) -> Option<CallUpdate> {
-        let handle = self.handle.clone()?;
+        self.muted_wanted = muted;
+        let Some(handle) = self.handle.clone() else {
+            // Nothing to mute yet: the wish is applied when the call is answered.
+            log::info!("[CALL] mute={muted} kept until the call has an engine");
+            return Some(self.update());
+        };
         match handle.set_muted(muted).await {
             Ok(()) => {}
             Err(error) if muted => log::warn!(
@@ -4916,6 +4938,7 @@ mod tests {
             incoming: None,
             handle: None,
             media_ready: false,
+            muted_wanted: false,
             mic: None,
             speaker: None,
             video_pipe: None,
@@ -5398,6 +5421,31 @@ mod tests {
         assert_eq!(update.started, None, "the timer has not begun");
         // A second preaccept says nothing new.
         assert!(call.signaling(&preaccept()).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_mute_pressed_while_ringing_is_still_on_once_the_call_is_answered() {
+        // Before the peer answers there may be no engine handle to mute (an incoming call that is
+        // still ringing): the request used to be dropped and the button kept saying "unmuted".
+        let mut call = dialing();
+        call.signaling(&preaccept()).expect("the peer is ringing");
+        assert_eq!(call.phase(), CallPhase::Ringing);
+        assert!(!call.update().muted);
+
+        let ringing = call.set_muted(true).await.expect("the mute is reported");
+        assert!(ringing.muted, "muted while it rings");
+        assert!(call.update().muted);
+
+        let connecting = call.signaling(&accept()).expect("the peer answered");
+        assert!(connecting.muted, "the answer does not clear the mute");
+        let active = call
+            .media(&CallEvent::RelayAllocated)
+            .expect("the media plane is live");
+        assert_eq!(active.phase, CallPhase::Active);
+        assert!(active.muted, "still muted once the call is up");
+
+        let unmuted = call.set_muted(false).await.expect("unmute reported");
+        assert!(!unmuted.muted);
     }
 
     #[test]

@@ -3151,6 +3151,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     call.started = None;
                 }
             }
+            // Ringing with the microphone already muted: the mute pressed
+            // before the peer answers.
+            "call-outgoing-muted" => {
+                call_sample(app, false, false);
+                if let Some(call) = app.call.as_mut() {
+                    call.phase = CallPhase::Ringing;
+                    call.started = None;
+                    call.muted = true;
+                }
+            }
             // A call whose button was just pressed: on screen at once, before
             // its offer has gone out.
             "call-connecting" => {
