@@ -185,10 +185,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 /// Header, stage and album strip across the window, top to bottom. Without an
 /// album the strip is empty and the stage runs to the bottom edge.
 fn panes(window: Rect, strip: bool) -> (Rect, Rect, Rect) {
-    let header = Rect::from_min_max(
-        window.min,
-        pos2(window.max.x, window.min.y + header_height(window.width())),
-    );
+    let header = Rect::from_min_max(window.min, pos2(window.max.x, window.min.y + HEADER));
     let strip_rect = if strip {
         Rect::from_min_max(pos2(window.min.x, window.max.y - STRIP), window.max)
     } else {
@@ -259,13 +256,11 @@ fn viewer_title(chat_title: String, sender: Option<&str>, group: bool) -> String
     }
 }
 
-/// Below this window width the header takes two rows.
+/// Below this window width the header uses the smaller controls and folds
+/// what does not fit behind "⋯".
 const NARROW: f32 = 760.0;
-
-/// Height of the header for a window `width` wide.
-fn header_height(width: f32) -> f32 {
-    if width < NARROW { 2.0 * HEADER } else { HEADER }
-}
+/// Least width the title keeps in the narrow header.
+const TITLE_MIN: f32 = 96.0;
 
 /// Width of the zoom label, fixed so "Fit" and "125%" take the same room and
 /// the controls beside it do not move.
@@ -312,6 +307,15 @@ fn group_width(group: &[Control], side: f32) -> f32 {
     wide + HEADER_GAP * group.len().saturating_sub(1) as f32
 }
 
+/// The glyph that goes with a button `side` wide.
+fn glyph_for(side: f32) -> f32 {
+    if side <= theme::button::ICON_SM {
+        theme::button::GLYPH_MD
+    } else {
+        theme::button::GLYPH_LG
+    }
+}
+
 fn draw_control(
     app: &App,
     ui: &mut egui::Ui,
@@ -330,7 +334,7 @@ fn draw_control(
                 ui,
                 icon,
                 side,
-                theme::button::GLYPH_LG,
+                glyph_for(side),
                 palette.secondary,
                 palette.text,
                 &tip,
@@ -378,7 +382,7 @@ fn draw_control(
                 ui,
                 Icon::Ellipsis,
                 side,
-                theme::button::GLYPH_LG,
+                glyph_for(side),
                 palette.secondary,
                 palette.text,
                 crate::i18n::gettext(app.locale, "More actions").as_ref(),
@@ -703,87 +707,83 @@ fn header(
             palette.overlay,
         );
     };
-    ui.allocate_ui_with_layout(ui.available_size(), Layout::top_down(Align::Min), |ui| {
-        if narrow {
-            // Row 1: the title, and Close at the right margin.
-            let side = theme::button::ICON_SM;
+    // One row at every width: the title on the left, the groups and Close on
+    // the right, Close at the margin. A narrow window keeps the title a
+    // readable width and sends the groups that do not fit behind "⋯".
+    let (side, gap) = if narrow {
+        (theme::button::ICON_SM, GROUP_GAP_MIN)
+    } else {
+        (theme::button::ICON_MD, GROUP_GAP)
+    };
+    if narrow {
+        let room = width - side - TITLE_MIN - HEADER_GAP;
+        groups = fit_groups(groups, side, gap, room);
+    }
+    groups.push(vec![close]);
+    let dividers = groups.len() - 1;
+    let controls = groups.iter().map(|g| group_width(g, side)).sum::<f32>()
+        + (DIVIDER.x + 2.0 * gap) * dividers as f32;
+    let title_width = if narrow {
+        (width - controls - HEADER_GAP).max(0.0)
+    } else {
+        (width - controls - 2.0 * HEADER_PAD).max(0.0)
+    };
+    ui.allocate_ui_with_layout(
+        vec2(width, HEADER),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             ui.allocate_ui_with_layout(
-                vec2(width, HEADER),
-                Layout::right_to_left(Align::Center),
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    draw_control(app, ui, side, close, actions);
-                    ui.add_space(HEADER_GAP);
-                    ui.with_layout(Layout::left_to_right(Align::Center), draw_title);
-                },
-            );
-            // Row 2: the groups from margin to margin, the leftover space
-            // shared between them. When even the least space does not fit,
-            // the file group goes behind "⋯".
-            // The caption buttons sit on row 1 only: row 2 runs on to the
-            // right margin beneath them.
-            let width = width + super::caption_room(ui.ctx(), ui.clip_rect(), 0.0).right;
-            let divider = DIVIDER.x + 2.0 * GROUP_GAP_MIN;
-            let needed = |groups: &[Vec<Control>]| {
-                groups.iter().map(|g| group_width(g, side)).sum::<f32>()
-                    + divider * groups.len().saturating_sub(1) as f32
-            };
-            if groups.len() > 1
-                && needed(&groups) > width
-                && let Some(last) = groups.pop()
-            {
-                let items = last
-                    .into_iter()
-                    .filter_map(|control| match control {
-                        Control::Button { tip, actions, .. } => Some((tip, actions)),
-                        _ => None,
-                    })
-                    .collect();
-                groups.push(vec![Control::More(items)]);
-            }
-            let dividers = groups.len().saturating_sub(1);
-            let gap = if dividers == 0 {
-                0.0
-            } else {
-                let content = groups.iter().map(|g| group_width(g, side)).sum::<f32>();
-                let room = width - content - DIVIDER.x * dividers as f32;
-                (room / (2.0 * dividers as f32)).max(GROUP_GAP_MIN)
-            };
-            ui.allocate_ui_with_layout(
-                vec2(width, HEADER),
-                Layout::left_to_right(Align::Center),
-                |ui| draw_groups(app, ui, side, groups, gap, actions),
-            );
-        } else {
-            // One row: the title on the left; the groups, then Close, on the
-            // right, Close at the margin.
-            let side = theme::button::ICON_MD;
-            groups.push(vec![close]);
-            let dividers = groups.len() - 1;
-            let controls = groups.iter().map(|g| group_width(g, side)).sum::<f32>()
-                + (DIVIDER.x + 2.0 * GROUP_GAP) * dividers as f32;
-            let title_width = (width - controls - 2.0 * HEADER_PAD).max(0.0);
-            ui.allocate_ui_with_layout(
-                vec2(width, HEADER),
+                vec2(title_width, HEADER),
                 Layout::left_to_right(Align::Center),
                 |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.allocate_ui_with_layout(
-                        vec2(title_width, HEADER),
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            // Hold the whole width, so the groups sit at the
-                            // right edge and not just after the title.
-                            ui.set_min_size(vec2(title_width, HEADER));
-                            draw_title(ui);
-                        },
-                    );
-                    ui.add_space((width - title_width - controls).max(0.0));
-                    draw_groups(app, ui, side, groups, GROUP_GAP, actions);
+                    // Hold the whole width, so the groups sit at the right
+                    // edge and not just after the title.
+                    ui.set_min_size(vec2(title_width, HEADER));
+                    draw_title(ui);
                 },
             );
-        }
-    });
+            ui.add_space((width - title_width - controls).max(0.0));
+            draw_groups(app, ui, side, groups, gap, actions);
+        },
+    );
+}
+
+/// Keeps the leading groups that fit in `room` and puts the rest behind one
+/// "⋯" button, so the header stays on one row. At least the "⋯" stays.
+fn fit_groups(mut groups: Vec<Vec<Control>>, side: f32, gap: f32, room: f32) -> Vec<Vec<Control>> {
+    let divider = DIVIDER.x + 2.0 * gap;
+    let total = groups.len();
+    let used = |kept: usize| {
+        let more = kept < total;
+        groups[..kept]
+            .iter()
+            .map(|group| group_width(group, side))
+            .sum::<f32>()
+            + if more { side } else { 0.0 }
+            + divider * (kept + usize::from(more)) as f32
+    };
+    let kept = (0..=total)
+        .rev()
+        .find(|&kept| used(kept) <= room)
+        .unwrap_or(0);
+    if kept == total {
+        return groups;
+    }
+    let items = groups
+        .split_off(kept)
+        .into_iter()
+        .flatten()
+        .filter_map(|control| match control {
+            Control::Button { tip, actions, .. } => Some((tip, actions)),
+            Control::Scale { tip, action, .. } => Some((tip, vec![action])),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if !items.is_empty() {
+        groups.push(vec![Control::More(items)]);
+    }
+    groups
 }
 
 /// The picture itself, zoomed and panned exactly as before.
@@ -2437,6 +2437,63 @@ mod tests {
         let (_, stage, strip) = panes(window, false);
         assert!(strip.height() < f32::EPSILON);
         assert_eq!(stage.max.y, window.max.y);
+    }
+
+    #[test]
+    fn a_narrow_window_keeps_the_header_on_one_row() {
+        let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(480.0, 720.0));
+        let (header, stage, _) = panes(window, false);
+        assert_eq!(header.height(), HEADER, "one row, as in a wide window");
+        assert_eq!(stage.min.y, header.max.y, "no empty band under the header");
+    }
+
+    fn buttons(count: usize) -> Vec<Control> {
+        (0..count)
+            .map(|_| Control::Button {
+                icon: Icon::Copy,
+                tip: String::new(),
+                actions: Vec::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn groups_that_do_not_fit_go_behind_one_more_button() {
+        let side = theme::button::ICON_SM;
+        let gap = GROUP_GAP_MIN;
+        let groups = || vec![buttons(3), buttons(4), buttons(3)];
+        let width = |groups: &[Vec<Control>]| {
+            groups.iter().map(|g| group_width(g, side)).sum::<f32>()
+                + (DIVIDER.x + 2.0 * gap) * groups.len() as f32
+        };
+        // Room for everything: nothing is folded.
+        let all = fit_groups(groups(), side, gap, 1000.0);
+        assert_eq!(all.len(), 3);
+        assert!(all.iter().flatten().all(|c| !matches!(c, Control::More(_))));
+        // Little room: the groups that do not fit become one "⋯" button, and
+        // what is left fits.
+        let room = 200.0;
+        let folded = fit_groups(groups(), side, gap, room);
+        let more: Vec<_> = folded
+            .iter()
+            .flatten()
+            .filter_map(|c| match c {
+                Control::More(items) => Some(items.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(more.len(), 1, "one ⋯ button");
+        assert!(width(&folded) <= room, "the row fits in {room}");
+        let shown: usize = folded
+            .iter()
+            .flatten()
+            .filter(|c| matches!(c, Control::Button { .. }))
+            .count();
+        assert_eq!(shown + more[0], 10, "every button is somewhere");
+        // No room at all: only "⋯" is left.
+        let none = fit_groups(groups(), side, gap, 0.0);
+        assert_eq!(none.len(), 1);
+        assert!(matches!(none[0][0], Control::More(_)));
     }
 
     #[test]
