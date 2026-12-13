@@ -7278,6 +7278,8 @@ const CARD_WIDTH: f32 = 320.0;
 const CAROUSEL_CARD_WIDTH: f32 = 280.0;
 /// Location cards: a map preview across the top, then the details.
 const LOCATION_CARD_WIDTH: f32 = 300.0;
+/// Shared contacts: the avatar and name, then a strip of text actions.
+const CONTACT_CARD_WIDTH: f32 = 300.0;
 const CAROUSEL_GAP: f32 = 8.0;
 
 /// Returns the shared card width, bounded by [`CARD_WIDTH`] and `cap`.
@@ -7287,6 +7289,9 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
         Content::Location { .. } | Content::LiveLocation { .. }
     ) {
         return Some(LOCATION_CARD_WIDTH.min(cap));
+    }
+    if matches!(message.content, Content::Contact { .. }) {
+        return Some(CONTACT_CARD_WIDTH.min(cap));
     }
     // WDS poll bubble: 336 wide, the same as an album, less its 12 + 12 padding.
     if matches!(message.content, Content::Poll { .. }) {
@@ -9989,77 +9994,72 @@ fn content(
             display_name,
             vcard,
         } => {
-            let icon = |ui: &mut egui::Ui| {
-                theme::icon(ui, Icon::Contact, 20.0, palette.accent);
-            };
             let details = shared_contact_details(vcard, display_name);
-            mirrored_row(ui, own, icon, |ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    let name = details
+            let name = details
+                .as_ref()
+                .map_or(display_name.as_str(), |contact| contact.name.as_str());
+            let account = details
+                .as_ref()
+                .and_then(|contact| contact.account.as_deref());
+            let id = account.map(|account| format!("{account}@s.whatsapp.net"));
+            let saved = id.as_ref().is_some_and(|id| view.contacts.contains_key(id));
+            // What the app can do with a shared contact: open its chat, and
+            // save it when it is not saved yet. A card with no WhatsApp
+            // account has neither.
+            let chat = crate::i18n::gettext(view.locale, "Chat");
+            let add = crate::i18n::gettext(view.locale, "Add contact");
+            let mut labels = Vec::new();
+            if id.is_some() {
+                labels.push(chat.as_ref());
+                if !saved {
+                    labels.push(add.as_ref());
+                }
+            }
+            let margin = text_margin(&palette);
+            let shown = widgets::contact_card(
+                ui,
+                &palette,
+                &widgets::ContactCard {
+                    name,
+                    avatar_id: id.as_deref().unwrap_or(display_name),
+                    picture: id
                         .as_ref()
-                        .map_or(display_name.as_str(), |contact| contact.name.as_str());
-                    widgets::rich_text(
-                        ui,
-                        name,
-                        theme::TextStyle::LabelButton.font(),
-                        palette.text,
-                    );
-                    if let Some(contact) = details.as_ref() {
-                        theme::text(
-                            ui,
-                            shared_contact_number(contact),
-                            theme::TextStyle::Caption.font(),
-                            palette.secondary,
-                        );
-                    }
-                    if let Some(SharedContact {
-                        account: Some(account),
-                        first_name,
-                        ..
-                    }) = details.as_ref()
-                    {
-                        let id = format!("{account}@s.whatsapp.net");
-                        ui.horizontal(|ui| {
-                            if theme::pill_button(
-                                ui,
-                                &palette,
-                                crate::i18n::gettext(view.locale, "Chat").as_ref(),
-                                true,
-                            )
-                            .clicked()
-                            {
-                                actions.push(Action::StartChat {
-                                    id: id.clone(),
-                                    name: name.to_owned(),
-                                    dismiss_dialog: true,
-                                });
-                            }
-                            if !view.contacts.contains_key(&id)
-                                && theme::pill_button(
-                                    ui,
-                                    &palette,
-                                    crate::i18n::gettext(view.locale, "Add").as_ref(),
-                                    false,
-                                )
-                                .clicked()
-                            {
-                                // Split where the card's first name ends, so a
-                                // first name of several words stays whole.
-                                let (first, last) =
-                                    crate::util::editor_names(name, first_name.as_deref());
-                                actions.push(Action::NewContact {
-                                    phone: format!("+{account}"),
-                                    first,
-                                    last,
-                                    to_phone: None,
-                                });
-                            }
-                        });
-                    }
-                });
-            });
-            None
+                        .and_then(|id| view.avatars.get(id))
+                        .and_then(|path| path.as_deref()),
+                    hint: details.as_ref().map(shared_contact_number).as_deref(),
+                    actions: &labels,
+                    own,
+                    bleed: vec2(f32::from(margin.left), f32::from(margin.bottom)),
+                    time: vec2(reserve, FOOTER_HEIGHT),
+                    id: bubble_id(&message.chat, &message.id).with("contact-card"),
+                },
+                width.min(CONTACT_CARD_WIDTH),
+            );
+            if let (Some(index), Some(id)) = (shown.clicked, id) {
+                if index == 0 {
+                    actions.push(Action::StartChat {
+                        id,
+                        name: name.to_owned(),
+                        dismiss_dialog: true,
+                    });
+                } else if let Some(SharedContact {
+                    account: Some(account),
+                    first_name,
+                    ..
+                }) = details.as_ref()
+                {
+                    // Split where the card's first name ends, so a first name
+                    // of several words stays whole.
+                    let (first, last) = crate::util::editor_names(name, first_name.as_deref());
+                    actions.push(Action::NewContact {
+                        phone: format!("+{account}"),
+                        first,
+                        last,
+                        to_phone: None,
+                    });
+                }
+            }
+            Some(shown.time)
         }
         Content::StickerPack {
             name,
