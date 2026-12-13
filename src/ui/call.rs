@@ -933,6 +933,11 @@ fn status_color(call: &CallUpdate, palette: &Palette) -> Color32 {
     }
 }
 
+/// The warning colour pulled toward the text until it reads 4.5:1 on the stage.
+fn note_color(palette: &Palette) -> Color32 {
+    theme::readable_on(palette.panel, palette.warning, palette.text, 4.5)
+}
+
 /// What moved under the call: a device that went away, or the peer's audio
 /// not arriving, said rather than swallowed.
 fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette) {
@@ -953,7 +958,7 @@ fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette
             ui,
             template.replace("{name}", &lost.name),
             theme::medium(12.5),
-            palette.warning,
+            note_color(palette),
         );
     }
     if let Some(audio) = call.peer_audio {
@@ -962,7 +967,7 @@ fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette
             ui,
             peer_audio_text(locale, audio),
             theme::medium(12.5),
-            palette.warning,
+            note_color(palette),
         );
     }
 }
@@ -1150,6 +1155,7 @@ fn devices(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palett
             current: call.microphone.as_deref(),
             devices: &microphones,
             palette,
+            force_open: app.call_picker_open.as_deref() == Some("call-microphone"),
         }
         .show(ui, &mut actions, Action::SetCallMicrophone);
         ui.add_space(16.0);
@@ -1161,6 +1167,7 @@ fn devices(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palett
             current: call.speaker.as_deref(),
             devices: &speakers,
             palette,
+            force_open: app.call_picker_open.as_deref() == Some("call-speaker"),
         }
         .show(ui, &mut actions, Action::SetCallSpeaker);
         if call.video {
@@ -1173,6 +1180,7 @@ fn devices(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palett
                 current: call.camera.as_deref(),
                 devices: &cameras,
                 palette,
+                force_open: app.call_picker_open.as_deref() == Some("call-camera"),
             }
             .show(ui, &mut actions, Action::SetCallCameraDevice);
         }
@@ -1182,7 +1190,16 @@ fn devices(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palett
 
 /// The width of one device picker, and the height of the row they make.
 const PICKER: f32 = 200.0;
-const PICKER_HEIGHT: f32 = 60.0;
+const PICKER_HEIGHT: f32 = 76.0;
+/// The box that opens a picker's menu.
+const PICKER_TRIGGER: f32 = 40.0;
+const PICKER_RADIUS: u8 = 12;
+
+/// The edge of a picker's box: the DS outline, pushed toward the text only as
+/// far as it takes to stand 3:1 off the stage it sits on.
+fn picker_border(palette: &Palette) -> Color32 {
+    theme::readable_on(palette.panel, palette.outline, palette.text, 3.0)
+}
 
 /// One device picker: its title with an icon, and what the machine has.
 struct Picker<'a> {
@@ -1193,6 +1210,8 @@ struct Picker<'a> {
     current: Option<&'a str>,
     devices: &'a [(String, String)],
     palette: &'a Palette,
+    /// Demo and tests: hold the menu open.
+    force_open: bool,
 }
 
 impl Picker<'_> {
@@ -1218,26 +1237,84 @@ impl Picker<'_> {
                 theme::icon(ui, self.icon, 13.0, self.palette.secondary);
                 theme::text(ui, self.title, theme::medium(12.0), self.palette.secondary);
             });
-            egui::ComboBox::from_id_salt(self.salt)
-                .selected_text(label)
+            ui.add_space(4.0);
+            let (rect, trigger) =
+                ui.allocate_exact_size(vec2(PICKER, PICKER_TRIGGER), egui::Sense::click());
+            trigger.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, self.title);
+                info.current_text_value = Some(label.clone());
+                info
+            });
+            let border = picker_border(self.palette);
+            let fill = if trigger.hovered() {
+                self.palette.surface_hover
+            } else {
+                self.palette.panel
+            };
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(PICKER_RADIUS), fill);
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(PICKER_RADIUS),
+                egui::Stroke::new(1.0, border),
+                egui::StrokeKind::Inside,
+            );
+            let chevron = Rect::from_center_size(
+                egui::pos2(rect.right() - 12.0 - 8.0, rect.center().y),
+                Vec2::splat(16.0),
+            );
+            Icon::ChevronDown
+                .image(self.palette.secondary, 16.0)
+                .paint_at(ui, chevron);
+            let galley = ui.painter().layout(
+                label.clone(),
+                theme::medium(13.0),
+                self.palette.text,
+                chevron.left() - rect.left() - 12.0 - 8.0,
+            );
+            let text_pos = egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
+            ui.painter()
+                .with_clip_rect(Rect::from_min_max(
+                    rect.min,
+                    egui::pos2(chevron.left() - 4.0, rect.bottom()),
+                ))
+                .galley(text_pos, galley, self.palette.text);
+            theme::focus_outline(ui, trigger.id, rect.expand(3.0), 12.0);
+            let trigger = trigger.on_hover_cursor(egui::CursorIcon::PointingHand);
+            let popup = egui::Popup::menu(&trigger)
+                .id(trigger.id.with(self.salt))
+                .align(egui::RectAlign::TOP_START)
+                .gap(4.0)
                 .width(PICKER)
-                .truncate()
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(self.current.is_none(), self.default_label)
-                        .clicked()
-                    {
-                        actions.push(action(None));
+                .frame(
+                    widgets::menu_frame(self.palette)
+                        .stroke(egui::Stroke::new(1.0, picker_border(self.palette))),
+                );
+            let popup = if self.force_open {
+                popup.open_memory(Some(egui::SetOpenCommand::Bool(true)))
+            } else {
+                popup
+            };
+            popup.show(|ui| {
+                if widgets::menu_item(
+                    ui,
+                    self.palette,
+                    self.current.is_none().then_some(Icon::Check),
+                    self.default_label,
+                ) {
+                    actions.push(action(None));
+                }
+                for (id, name) in self.devices {
+                    if widgets::menu_item(
+                        ui,
+                        self.palette,
+                        (self.current == Some(id.as_str())).then_some(Icon::Check),
+                        name,
+                    ) {
+                        actions.push(action(Some(id.clone())));
                     }
-                    for (id, name) in self.devices {
-                        if ui
-                            .selectable_label(self.current == Some(id.as_str()), name)
-                            .clicked()
-                        {
-                            actions.push(action(Some(id.clone())));
-                        }
-                    }
-                });
+                }
+            });
         });
     }
 }
@@ -1898,5 +1975,30 @@ mod tests {
         assert!((tall.width() - 1.0).abs() < 1e-6);
         assert!((tall.center().y - 0.5).abs() < 1e-6);
         assert!(tall.height() < 1.0);
+    }
+
+    #[test]
+    fn a_call_note_reads_at_four_and_a_half_to_one_on_the_stage() {
+        for palette in [Palette::dark(), Palette::light()] {
+            let ratio = theme::contrast(note_color(&palette), palette.panel);
+            eprintln!(
+                "note vs stage: {ratio:.2}, raw warning {:.2} (dark: {})",
+                theme::contrast(palette.warning, palette.panel),
+                palette.dark
+            );
+            assert!(ratio >= 4.5, "{ratio}");
+        }
+    }
+
+    #[test]
+    fn a_picker_box_stands_three_to_one_off_the_stage() {
+        for palette in [Palette::dark(), Palette::light()] {
+            let ratio = theme::contrast(picker_border(&palette), palette.panel);
+            eprintln!(
+                "picker border vs stage: {ratio:.2} (dark: {})",
+                palette.dark
+            );
+            assert!(ratio >= 3.0, "{ratio}");
+        }
     }
 }
