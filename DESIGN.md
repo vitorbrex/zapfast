@@ -89,6 +89,13 @@ The spacing guard test `ui::widgets::spacing_scale` fails on an off-scale gap. O
 - Do not let a label push a control out of its row. Reserve the control first, then give the label the rest.
 - Text can be wider in other languages. Leave room.
 
+### Contact card (shared contact in a bubble)
+- Use `widgets::contact_card` for every shared contact in a message. Do not draw a new one. It is built from `paint_avatar` (`avatar_size::LG`), the label line, the time slot and the bubble divider.
+- Top block: round avatar, name centred on the avatar axis (one line, ellipsis, never pushes the time), time at the bottom right. Under it: a 1 px edge-to-edge line (`Palette::bubble_divider`) and a strip of text actions, equal halves (a single action takes the full width).
+- The air between the time and the line equals the air between the line and the label. Do not add a box, an icon or a button fill to an action.
+- Action colour is `Palette::bubble_action(own)`: the link green pushed toward the text colour until it reaches 4.5:1 on the bubble. Do not use `palette.link` on a bubble.
+- Actions call what exists (open chat, add contact). Show only the actions that exist.
+
 ### Text in dialogs and forms
 - One column per list. Primary action on the right. Cancel on its left.
 - Footer: counter or note on the left, button on the right, on the same vertical centre.
