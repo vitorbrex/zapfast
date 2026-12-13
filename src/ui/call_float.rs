@@ -21,13 +21,18 @@ use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::Action;
 use crate::theme::{self, Icon};
-use crate::ui::call::{MINI_AVATAR, MINI_PILL_SIZE, mini_colors, pill, status};
+use crate::ui::call::{MINI_AVATAR, MINI_PILL_SIZE, mini_colors, pill, pill_toward, status};
 use crate::ui::widgets;
 
 const NAME: &str = "zapfast-call-float";
 /// The window opens at this size and may not shrink past the minimum.
-pub const SIZE: [f32; 2] = [320.0, 72.0];
-const MIN_SIZE: [f32; 2] = [280.0, 64.0];
+pub const SIZE: [f32; 2] = [440.0, 72.0];
+const MIN_SIZE: [f32; 2] = [400.0, 64.0];
+/// The two ghost buttons at the right edge: back to the app, close the window.
+/// Same click area and same axis as the round buttons.
+const GHOST: f32 = 32.0;
+const GHOST_ICON: f32 = 16.0;
+const GAP: f32 = 8.0;
 const PADDING: f32 = 12.0;
 
 pub fn viewport_id() -> ViewportId {
@@ -38,7 +43,8 @@ pub fn viewport_id() -> ViewportId {
 /// the main window is minimized, or was closed to the background.
 pub fn wanted(app: &App, ctx: &egui::Context) -> bool {
     let live = app.call.as_ref().is_some_and(|call| call.phase.is_live());
-    live && (app.call_float_open || ctx.input(|input| input.viewport().minimized) == Some(true))
+    live && !app.call_float_dismissed
+        && (app.call_float_open || ctx.input(|input| input.viewport().minimized) == Some(true))
 }
 
 /// Declares the floating window when it is wanted. Call it from the main
@@ -61,8 +67,18 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         if ui.ctx().input(|input| input.viewport().close_requested()) {
             ui.ctx().send_viewport_cmd(ViewportCommand::CancelClose);
         }
-        if content(app, ui) == Outcome::Back {
-            restore_main(app, ui.ctx());
+        match content(app, ui) {
+            Outcome::Back => restore_main(app, ui.ctx()),
+            Outcome::Close => {
+                // Only this window goes: the call and the minimized main
+                // window stay, and the call ends from the app.
+                app.call_float_open = false;
+                app.call_float_dismissed = true;
+                // The main window declares this viewport: it needs a pass to
+                // stop declaring it, or the window stays until the next input.
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
+            Outcome::Stay => {}
         }
     });
 }
@@ -70,8 +86,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Outcome {
     Stay,
-    /// The card itself was double clicked.
+    /// The card itself was double clicked, or the back button was.
     Back,
+    /// The close button: the window goes, the call goes on.
+    Close,
 }
 
 /// The main window comes back on the call.
@@ -142,10 +160,10 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                     MINI_AVATAR - 8.0,
                     picture.as_deref(),
                 );
-                // The pills are placed first, from the right, so the name
+                // The buttons are placed first, from the right, so the name
                 // gives way to them and never the other way round.
-                let pills = MINI_PILL_SIZE.x * 2.0 + ui.spacing().item_spacing.x;
-                let room = (ui.available_width() - pills - ui.spacing().item_spacing.x).max(0.0);
+                let buttons = MINI_PILL_SIZE.x * 2.0 + GHOST * 2.0 + 1.0 + GAP * 5.0;
+                let room = (ui.available_width() - buttons - GAP).max(0.0);
                 ui.allocate_ui_with_layout(
                     vec2(room, MINI_AVATAR - 8.0),
                     Layout::top_down(Align::Min),
@@ -154,7 +172,7 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(&peer)
-                                    .font(theme::semibold(15.0))
+                                    .font(theme::TextStyle::TitleCard.font())
                                     .color(mini.text),
                             )
                             .truncate(),
@@ -162,7 +180,7 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(status(locale, &call))
-                                    .font(theme::medium(13.0))
+                                    .font(theme::TextStyle::LabelButton.font())
                                     .color(mini.muted),
                             )
                             .truncate(),
@@ -170,9 +188,34 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                     },
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    let tip = gettext(locale, "Close window (the call goes on)");
+                    if ghost(ui, Icon::X, &tip, &mini, &palette) {
+                        outcome = Outcome::Close;
+                    }
+                    let tip = gettext(locale, "Open the app");
+                    if ghost(ui, Icon::Maximize, &tip, &mini, &palette) {
+                        outcome = Outcome::Back;
+                    }
+                    // A thin rule keeps the window's own buttons apart from
+                    // the call's.
+                    let (rule, _) = ui.allocate_exact_size(vec2(1.0, 24.0), Sense::hover());
+                    ui.painter()
+                        .rect_filled(rule, CornerRadius::ZERO, mini.edge);
                     let tip = gettext(locale, "Hang up");
                     let colors = (palette.danger_fill, egui::Color32::WHITE);
-                    if pill(ui, MINI_PILL_SIZE, Icon::PhoneOff, colors, &tip, live).clicked() {
+                    let darker = egui::Color32::BLACK;
+                    let hang_up = pill_toward(
+                        ui,
+                        MINI_PILL_SIZE,
+                        Icon::PhoneOff,
+                        colors,
+                        darker,
+                        &tip,
+                        live,
+                    );
+                    hover_ring(ui, &hang_up, mini.ring);
+                    if hang_up.clicked() {
                         app.actions.push(Action::HangupCall);
                     }
                     let neutral = (mini.pill, mini.text);
@@ -185,14 +228,64 @@ pub fn content(app: &mut App, ui: &mut egui::Ui) -> Outcome {
                     } else {
                         (Icon::Mic, gettext(locale, "Mute"), neutral)
                     };
-                    if pill(ui, MINI_PILL_SIZE, icon, colors, &tip, live).clicked() {
+                    let mute = pill(ui, MINI_PILL_SIZE, icon, colors, &tip, live);
+                    hover_ring(ui, &mute, mini.ring);
+                    if mute.clicked() {
                         app.actions.push(Action::SetCallMuted(!call.muted));
                     }
                 });
             });
         });
-    if background.hovered() {
+    if background.hovered() && !ui.ctx().input(|i| i.pointer.any_down()) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
     outcome
+}
+
+/// The ring a hovered button wears: the fill alone (the design system's hover
+/// surfaces are soft) is not 3:1 against the card, the ring is.
+fn hover_ring(ui: &egui::Ui, response: &egui::Response, ring: egui::Color32) {
+    if response.hovered() || response.is_pointer_button_down_on() {
+        let radius = (response.rect.height() / 2.0) as u8;
+        ui.painter().rect_stroke(
+            response.rect,
+            CornerRadius::same(radius),
+            egui::Stroke::new(1.5, ring),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+/// A ghost button: no fill at rest, the hover and pressed fills of the design
+/// system, its own cursor and a tooltip.
+fn ghost(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    tooltip: &str,
+    mini: &crate::ui::call::MiniColors,
+    palette: &crate::theme::Palette,
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(GHOST, GHOST), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip));
+    #[cfg(any(test, feature = "demo"))]
+    crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
+    let fill = if response.is_pointer_button_down_on() {
+        palette.surface_active
+    } else if response.hovered() {
+        palette.surface_hover
+    } else {
+        mini.fill
+    };
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same((GHOST / 2.0) as u8), fill);
+    hover_ring(ui, &response, mini.ring);
+    // Centred on the glyph's own centre, not on the box of the icon.
+    icon.image(mini.text, GHOST_ICON).paint_at(
+        ui,
+        egui::Rect::from_center_size(rect.center(), vec2(GHOST_ICON, GHOST_ICON)),
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
+        .clicked()
 }

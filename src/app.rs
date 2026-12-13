@@ -989,6 +989,9 @@ pub struct App {
     /// Whether the main window was put away on a live call, which the small floating
     /// window keeps in view. See `ui::call_float`.
     pub call_float_open: bool,
+    /// The floating window was closed on purpose: it stays closed until the
+    /// main window comes back or the call ends.
+    pub call_float_dismissed: bool,
     /// Frames left before the main window is minimized behind its floating
     /// window: the small window must exist first, because a minimized window
     /// paints no frame of its own and so could not open it.
@@ -1953,6 +1956,7 @@ impl App {
             call_more_open: false,
             call_surface_hidden: false,
             call_float_open: false,
+            call_float_dismissed: false,
             call_float_minimize_in: 0,
             call_float_seen_minimized: false,
             call_fullscreen: false,
@@ -8207,7 +8211,7 @@ impl App {
             } else if self.keeps_running_on_close() {
                 self.hide_intent = true;
             }
-        } else if call_live && minimized && !self.call_float_open {
+        } else if call_live && minimized && !self.call_float_open && !self.call_float_dismissed {
             // Minimized by the system (title bar, taskbar): bring the window
             // back for a moment so the small one can open, then minimize it.
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -8228,6 +8232,13 @@ impl App {
                 self.call_float_open = false;
                 self.call_float_seen_minimized = false;
             }
+        }
+        // Only a window that reports itself restored brings the small window
+        // back into play: a pass without that report must not reopen one
+        // that was just closed.
+        let restored = ctx.input(|input| input.viewport().minimized) == Some(false);
+        if restored || !call_live {
+            self.call_float_dismissed = false;
         }
         if !call_live {
             self.call_float_open = false;

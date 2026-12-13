@@ -29964,7 +29964,7 @@ mod call_surface_tests {
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(320.0, 72.0),
+                    egui::vec2(440.0, 72.0),
                 )),
                 time: Some(time),
                 events,
@@ -29994,10 +29994,19 @@ mod call_surface_tests {
 
     /// A click; whether the window asked to go back to the call.
     fn float_click(app: &mut App, ctx: &egui::Context, time: f64, pos: egui::Pos2) -> bool {
+        float_click_outcome(app, ctx, time, pos) == crate::ui::call_float::Outcome::Back
+    }
+
+    fn float_click_outcome(
+        app: &mut App,
+        ctx: &egui::Context,
+        time: f64,
+        pos: egui::Pos2,
+    ) -> crate::ui::call_float::Outcome {
         float_frame(app, ctx, time, vec![egui::Event::PointerMoved(pos)]);
-        let mut back = false;
+        let mut result = crate::ui::call_float::Outcome::Stay;
         for (step, pressed) in [true, false].into_iter().enumerate() {
-            back |= float_frame(
+            let outcome = float_frame(
                 app,
                 ctx,
                 time + 0.01 * (step + 1) as f64,
@@ -30008,9 +30017,38 @@ mod call_surface_tests {
                     modifiers: egui::Modifiers::NONE,
                 }],
             )
-            .1 == crate::ui::call_float::Outcome::Back;
+            .1;
+            if outcome != crate::ui::call_float::Outcome::Stay {
+                result = outcome;
+            }
         }
-        back
+        result
+    }
+
+    /// The X of the small window closes only that window: the call goes on, the main window
+    /// stays minimized and the small one does not come back until the main one has.
+    #[test]
+    fn the_close_button_of_the_floating_window_leaves_the_call_running() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let close = float_centre(&output, "Close window (the call goes on)");
+        let outcome = float_click_outcome(&mut app, &ctx, 1.0, close);
+        assert_eq!(outcome, crate::ui::call_float::Outcome::Close);
+        assert!(
+            !app.actions.iter().any(|a| matches!(a, Action::HangupCall)),
+            "closing the window does not hang up"
+        );
+        assert!(app.call.as_ref().is_some_and(|c| c.phase.is_live()));
+        let back = float_centre(&output, "Open the app");
+        assert_eq!(
+            float_click_outcome(&mut app, &ctx, 2.0, back),
+            crate::ui::call_float::Outcome::Back
+        );
     }
 
     /// The call's small window holds the microphone and the red hang up, and a double click on
@@ -30069,6 +30107,12 @@ mod call_surface_tests {
         );
         app.call_float_open = true;
         assert!(crate::ui::call_float::wanted(&app, &ctx));
+        app.call_float_dismissed = true;
+        assert!(
+            !crate::ui::call_float::wanted(&app, &ctx),
+            "closed on purpose"
+        );
+        app.call_float_dismissed = false;
         app.call = None;
         assert!(
             !crate::ui::call_float::wanted(&app, &ctx),

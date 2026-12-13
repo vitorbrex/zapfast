@@ -538,6 +538,8 @@ pub(super) struct MiniColors {
     pub pill: Color32,
     pub text: Color32,
     pub muted: Color32,
+    /// The ring around a hovered or pressed button.
+    pub ring: Color32,
 }
 
 pub(super) fn mini_colors(palette: &Palette) -> MiniColors {
@@ -547,6 +549,7 @@ pub(super) fn mini_colors(palette: &Palette) -> MiniColors {
         pill: palette.surface_active,
         text: palette.text,
         muted: palette.secondary,
+        ring: palette.secondary,
     }
 }
 pub(super) const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
@@ -768,7 +771,22 @@ pub(super) fn pill(
     ui: &mut egui::Ui,
     size: Vec2,
     icon: Icon,
+    colors: (Color32, Color32),
+    tooltip: &str,
+    enabled: bool,
+) -> egui::Response {
+    pill_toward(ui, size, icon, colors, colors.1, tooltip, enabled)
+}
+
+/// A pill whose hover and pressed fills move toward `toward`: the icon tint
+/// for a neutral pill, black for the red one, which darkens instead of
+/// turning grey.
+pub(super) fn pill_toward(
+    ui: &mut egui::Ui,
+    size: Vec2,
+    icon: Icon,
     (fill, tint): (Color32, Color32),
+    toward: Color32,
     tooltip: &str,
     enabled: bool,
 ) -> egui::Response {
@@ -783,8 +801,10 @@ pub(super) fn pill(
     crate::ui::focus::name_button(ui.ctx(), tooltip, response.id);
     let fill = if !enabled {
         fill.gamma_multiply(0.6)
+    } else if response.is_pointer_button_down_on() {
+        theme::blend(fill, toward, 0.24)
     } else if response.hovered() {
-        theme::blend(fill, tint, 0.12)
+        theme::blend(fill, toward, 0.12)
     } else {
         fill
     };
@@ -2034,10 +2054,30 @@ mod tests {
                 ("secondary on card", mini.muted, mini.fill, 4.5),
                 ("icon on button", mini.text, mini.pill, 3.0),
                 ("hang up icon", Color32::WHITE, palette.danger_fill, 4.5),
+                ("icon on hover", mini.text, palette.surface_hover, 3.0),
+                ("icon pressed", mini.text, palette.surface_active, 3.0),
+                ("hover ring on card", mini.ring, mini.fill, 3.0),
+                ("hover ring on button", mini.ring, mini.pill, 3.0),
+                (
+                    "hover ring on hover fill",
+                    mini.ring,
+                    palette.surface_hover,
+                    3.0,
+                ),
             ] {
                 let ratio = contrast(ink, ground);
                 assert!(ratio >= floor, "{name} {what}: {ratio:.2} < {floor}");
             }
+            // The red button darkens under the mouse and keeps its white icon.
+            let red = palette.danger_fill;
+            let hovered = theme::blend(red, Color32::BLACK, 0.12);
+            let pressed = theme::blend(red, Color32::BLACK, 0.24);
+            assert!(contrast(Color32::WHITE, hovered) >= contrast(Color32::WHITE, red));
+            assert!(contrast(Color32::WHITE, pressed) >= contrast(Color32::WHITE, hovered));
+            assert!(
+                contrast(Color32::WHITE, pressed) >= 4.5,
+                "{name} hang up pressed"
+            );
         }
     }
 
