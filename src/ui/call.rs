@@ -933,6 +933,11 @@ fn status_color(call: &CallUpdate, palette: &Palette) -> Color32 {
     }
 }
 
+/// The warning colour pulled toward the text until it reads 4.5:1 on the stage.
+fn note_color(palette: &Palette) -> Color32 {
+    theme::readable_on(palette.panel, palette.warning, palette.text, 4.5)
+}
+
 /// What moved under the call: a device that went away, or the peer's audio
 /// not arriving, said rather than swallowed.
 fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette) {
@@ -953,7 +958,7 @@ fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette
             ui,
             template.replace("{name}", &lost.name),
             theme::medium(12.5),
-            palette.warning,
+            note_color(palette),
         );
     }
     if let Some(audio) = call.peer_audio {
@@ -962,7 +967,7 @@ fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette
             ui,
             peer_audio_text(locale, audio),
             theme::medium(12.5),
-            palette.warning,
+            note_color(palette),
         );
     }
 }
@@ -1970,6 +1975,19 @@ mod tests {
         assert!((tall.width() - 1.0).abs() < 1e-6);
         assert!((tall.center().y - 0.5).abs() < 1e-6);
         assert!(tall.height() < 1.0);
+    }
+
+    #[test]
+    fn a_call_note_reads_at_four_and_a_half_to_one_on_the_stage() {
+        for palette in [Palette::dark(), Palette::light()] {
+            let ratio = theme::contrast(note_color(&palette), palette.panel);
+            eprintln!(
+                "note vs stage: {ratio:.2}, raw warning {:.2} (dark: {})",
+                theme::contrast(palette.warning, palette.panel),
+                palette.dark
+            );
+            assert!(ratio >= 4.5, "{ratio}");
+        }
     }
 
     #[test]
