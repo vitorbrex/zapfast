@@ -16129,16 +16129,17 @@ mod tests {
         frame_with(
             &mut app,
             &ctx,
-            vec![key(egui::Key::Tab, egui::Modifiers::NONE)],
+            vec![key(egui::Key::Tab, egui::Modifiers::SHIFT)],
         );
         render(&mut app, &ctx);
         let focused = ctx
             .memory(|memory| memory.focused())
             .and_then(|id| ctx.read_response(id))
-            .expect("Tab focuses a preview control");
+            .expect("Shift+Tab focuses a preview control");
         assert_eq!(focused.layer_id.id, egui::Id::unique("image-preview"));
 
-        // The first control is Close; Enter activates it.
+        // Close is the last control of the bar, so Shift+Tab lands on it;
+        // Enter activates it.
         frame_with(
             &mut app,
             &ctx,
