@@ -4858,6 +4858,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     })
                     .collect();
             }
+            // Show the GIF tab before any GIPHY key is saved.
+            "gifs-nokey" => {
+                app.picker = Some(crate::model::PickerTab::Gifs);
+                app.settings.giphy_key.clear();
+            }
             // Show the rejected GIPHY key state.
             "gifs-badkey" => {
                 app.picker = Some(crate::model::PickerTab::Gifs);
@@ -11027,6 +11032,7 @@ mod tests {
             "recording",
             "preview",
             "gifs",
+            "gifs-nokey",
             "gifs-badkey",
             "react-menu",
             "starred",

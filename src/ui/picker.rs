@@ -1358,72 +1358,80 @@ fn justified_rows(
     rows
 }
 
+/// The GIF tab's empty state while there is no usable GIPHY key: the DS's
+/// icon, title and one help line, the link, an underlined field and Save,
+/// all inside the panel's content margin.
+fn key_notice(app: &mut App, ui: &mut egui::Ui, palette: &Palette, bad_key: bool) {
+    let locale = app.locale;
+    let title = if bad_key {
+        gettext(locale, "GIPHY rejected this key")
+    } else {
+        gettext(locale, "GIF search needs a GIPHY key")
+    };
+    let help = gettext(locale, "Create a free key, paste it here and save.");
+    let label = gettext(locale, "GIPHY API key");
+    let save = gettext(locale, "Save");
+    Frame::new()
+        .inner_margin(Margin::symmetric(INSET, 0))
+        .show(ui, |ui| {
+            ui.add_space(32.0);
+            ui.vertical_centered(|ui| {
+                theme::icon(ui, Icon::Key, 40.0, palette.dim);
+                ui.add_space(8.0);
+                theme::text(ui, title.as_ref(), theme::semibold(16.0), palette.text);
+                ui.add_space(2.0);
+                theme::text(ui, help.as_ref(), theme::regular(13.5), palette.secondary);
+                ui.add_space(8.0);
+                if theme::link(
+                    ui,
+                    "developers.giphy.com",
+                    theme::medium(13.5),
+                    palette.link,
+                )
+                .clicked()
+                {
+                    app.actions
+                        .push(Action::OpenUrl("https://developers.giphy.com/".to_owned()));
+                }
+            });
+            ui.add_space(24.0);
+            let field = widgets::form_field(
+                ui,
+                palette,
+                widgets::Field {
+                    label: label.as_ref(),
+                    ..widgets::Field::default()
+                },
+                egui::TextEdit::singleline(&mut app.settings.giphy_key)
+                    .id(egui::Id::unique("gif-key")),
+                None,
+            );
+            widgets::form_field_empty(ui, &field, app.settings.giphy_key.trim().is_empty());
+            let filled = !app.settings.giphy_key.trim().is_empty();
+            if field.changed() {
+                app.actions.push(Action::SettingsChanged);
+            }
+            let submitted =
+                field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter)) && filled;
+            ui.add_space(16.0);
+            let mut save_clicked = false;
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_enabled_ui(filled, |ui| {
+                    save_clicked = widgets::text_pill(ui, palette, save.as_ref(), true).clicked();
+                });
+            });
+            if filled && (save_clicked || submitted) {
+                app.actions.push(Action::SettingsChanged);
+                app.actions.push(Action::SearchGifs(app.gif_query.clone()));
+            }
+        });
+}
+
 fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     // Ask for a key when none is set or GIPHY rejects it.
     let bad_key = app.gif_error.as_ref().is_some_and(|error| error.bad_key);
     if app.settings.effective_giphy_key().is_none() || bad_key {
-        ui.add_space(8.0);
-        if let Some(error) = app.gif_error.as_ref().filter(|error| error.bad_key) {
-            theme::paragraph(ui, &error.message, theme::regular(13.0), palette.danger);
-            ui.add_space(8.0);
-        }
-        theme::paragraph(
-            ui,
-            if bad_key {
-                "This GIPHY API key was rejected. Create a free key at developers.giphy.com and paste it here. It is saved in your settings."
-            } else {
-                "GIF search needs a GIPHY API key. Create a free key at developers.giphy.com and paste it here. It is saved in your settings."
-            },
-            theme::regular(13.0),
-            palette.text,
-        );
-        ui.add_space(8.0);
-        if theme::link(
-            ui,
-            "developers.giphy.com",
-            theme::medium(13.0),
-            palette.link,
-        )
-        .clicked()
-        {
-            app.actions
-                .push(Action::OpenUrl("https://developers.giphy.com/".to_owned()));
-        }
-        ui.add_space(8.0);
-        let field = Frame::new()
-            .fill(palette.surface)
-            .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut app.settings.giphy_key)
-                        .hint_text(
-                            egui::RichText::new("GIPHY API key")
-                                .color(palette.dim)
-                                .font(theme::regular(13.5)),
-                        )
-                        .font(theme::regular(13.5))
-                        .text_color(palette.text)
-                        .frame(Frame::NONE)
-                        .desired_width(f32::INFINITY),
-                );
-                if response.changed() {
-                    app.actions.push(Action::SettingsChanged);
-                }
-                if response.lost_focus()
-                    && !app.settings.giphy_key.trim().is_empty()
-                    && app.gif_results.is_empty()
-                {
-                    app.actions.push(Action::SearchGifs(app.gif_query.clone()));
-                }
-                response
-            });
-        theme::focus_outline(
-            ui,
-            field.inner.id,
-            field.response.rect,
-            f32::from(theme::RADIUS),
-        );
+        key_notice(app, ui, palette, bad_key);
         if app.gif_results.is_empty() {
             return;
         }
