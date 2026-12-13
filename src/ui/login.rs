@@ -9,12 +9,11 @@ use crate::qr::Qr;
 use crate::theme::{self, Icon};
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
-    if app.palette.showcase_dark()
-        && let LinkStatus::Unlinked {
-            qr: Some(code),
-            pair_code: None,
-            pairing_phone: None,
-        } = app.link.clone()
+    if let LinkStatus::Unlinked {
+        qr: Some(code),
+        pair_code: None,
+        pairing_phone: None,
+    } = app.link.clone()
     {
         showcase(app, ui, &code);
         return;
@@ -22,7 +21,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     show_card(app, ui);
 }
 
-/// The compact centred card, for every state but the dark showcase's code.
+/// The compact centred card, for every state but a QR code in a window wide
+/// and tall enough for the sign-in card.
 fn show_card(app: &mut App, ui: &mut egui::Ui) {
     card(
         app,
@@ -254,7 +254,7 @@ fn showcase_fits(area: egui::Rect) -> bool {
     width - 2.0 * CARD_PADDING - QR_SIDE - COLUMN_GAP >= COLUMN_MIN
 }
 
-/// The dark showcase's sign-in screen: one horizontal card with numbered
+/// The sign-in screen, the same in every theme: one horizontal card with numbered
 /// steps on the left, the code on the right, and the unofficial-client notice
 /// at its foot. No "stay signed in" box: a desktop app stays linked. A window
 /// too small for it shows the compact card.
@@ -336,7 +336,7 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
         return;
     }
     egui::CentralPanel::default()
-        .frame(Frame::new().fill(palette.window))
+        .frame(Frame::new().fill(backdrop(&palette)))
         .show(ui, |ui| {
             // Center the card and the account choices under it, measured
             // last frame.
@@ -359,15 +359,15 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
             );
             let inner = card.shrink(CARD_PADDING);
 
-            // The code, top right. White and the window's near-black keep the
-            // contrast a phone camera needs in every theme.
+            // The code, top right. White and the theme's darkest colour keep
+            // the contrast a phone camera needs in every theme.
             let slot = Rect::from_min_size(
                 pos2(inner.right() - QR_SIDE, inner.top()),
                 Vec2::splat(QR_SIDE),
             );
             match Qr::encode_for_logo(code) {
                 Some(qr) => {
-                    qr.paint_filling(ui, slot, palette.window, egui::Color32::WHITE);
+                    qr.paint_filling(ui, slot, qr_ink(&palette), egui::Color32::WHITE);
                     // Level H restores the 30 % of modules the logo and its
                     // white margin cover (about 7 %).
                     let clear = Rect::from_center_size(slot.center(), Vec2::splat(QR_LOGO + 8.0));
@@ -482,6 +482,18 @@ fn showcase(app: &mut App, ui: &mut egui::Ui, code: &str) {
                 ui.ctx().request_repaint();
             }
         });
+}
+
+/// The code's dark modules: the darker of the window and the text, the
+/// window's near-black in a dark theme and the text's in a light one.
+fn qr_ink(palette: &theme::Palette) -> egui::Color32 {
+    if theme::contrast(palette.window, egui::Color32::WHITE)
+        >= theme::contrast(palette.text, egui::Color32::WHITE)
+    {
+        palette.window
+    } else {
+        palette.text
+    }
 }
 
 /// How far a wrapped step's last line sits below its first: 0 for one line.
@@ -674,6 +686,33 @@ mod start_over_tests {
             "The OS keyring could not open ZapFast's archive key",
         ] {
             assert!(!super::archive_key_lost(recoverable), "{recoverable}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod sign_in_contrast_tests {
+    use crate::theme::{Palette, contrast};
+    use egui::Color32;
+
+    /// The sign-in card has the same parts in every theme; only its colours
+    /// change, and each part keeps its contrast on the card: text 4.5:1,
+    /// the discs and their lines 3:1, the code's modules 7:1 on white.
+    #[test]
+    fn the_sign_in_card_is_readable_in_light_and_dark() {
+        for (name, palette) in [("dark", Palette::dark()), ("light", Palette::light())] {
+            let card = palette.overlay;
+            for (part, color, least) in [
+                ("title and steps", palette.text, 4.5),
+                ("notice", palette.dim, 4.5),
+                ("phone link, hovered", palette.link, 4.5),
+                ("discs and lines", palette.secondary, 3.0),
+            ] {
+                let ratio = contrast(color, card);
+                assert!(ratio >= least, "{name}: {part} {ratio:.2} < {least}");
+            }
+            let ink = contrast(super::qr_ink(&palette), Color32::WHITE);
+            assert!(ink >= 7.0, "{name}: code modules {ink:.2} < 7");
         }
     }
 }
