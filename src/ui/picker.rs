@@ -1358,9 +1358,14 @@ fn justified_rows(
     rows
 }
 
+/// The widest the GIPHY notice's column grows: a short line of help and a
+/// field, not a stretched form.
+const NOTICE_WIDTH: f32 = 360.0;
+
 /// The GIF tab's empty state while there is no usable GIPHY key: the DS's
-/// icon, title and one help line, the link, an underlined field and Save,
-/// all inside the panel's content margin.
+/// icon, title and one help line, the link, an underlined field and Save.
+/// It fills the tab's area, so the selector stays at the panel's foot, and
+/// keeps the panel's side margin with a column no wider than [`NOTICE_WIDTH`].
 fn key_notice(app: &mut App, ui: &mut egui::Ui, palette: &Palette, bad_key: bool) {
     let locale = app.locale;
     let title = if bad_key {
@@ -1371,10 +1376,14 @@ fn key_notice(app: &mut App, ui: &mut egui::Ui, palette: &Palette, bad_key: bool
     let help = gettext(locale, "Create a free key, paste it here and save.");
     let label = gettext(locale, "GIPHY API key");
     let save = gettext(locale, "Save");
-    Frame::new()
-        .inner_margin(Margin::symmetric(INSET, 0))
-        .show(ui, |ui| {
-            ui.add_space(32.0);
+    ui.set_min_height(ui.available_height());
+    let column = (ui.available_width() - f32::from(INSET) * 2.0).clamp(0.0, NOTICE_WIDTH);
+    let side = ((ui.available_width() - column) / 2.0).max(0.0);
+    ui.add_space(32.0);
+    ui.horizontal_top(|ui| {
+        ui.add_space(side);
+        ui.vertical(|ui| {
+            ui.set_width(column);
             ui.vertical_centered(|ui| {
                 theme::icon(ui, Icon::Key, 40.0, palette.dim);
                 ui.add_space(8.0);
@@ -1425,6 +1434,7 @@ fn key_notice(app: &mut App, ui: &mut egui::Ui, palette: &Palette, bad_key: bool
                 app.actions.push(Action::SearchGifs(app.gif_query.clone()));
             }
         });
+    });
 }
 
 fn gif_tab(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {

@@ -29058,8 +29058,8 @@ mod bubble_detail_tests {
                 "{id}: the bubble closes under the time ({footer:?} in {frame:?})"
             );
             assert!(
-                // The waveform band, a 4-point gap and the duration's line.
-                frame.height() <= 62.0,
+                // The 40-point control row, a 4-point gap and the duration's line.
+                frame.height() <= 70.0,
                 "{id}: no line of its own for the time ({footer:?} in {frame:?})"
             );
         }

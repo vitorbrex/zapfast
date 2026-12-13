@@ -18,6 +18,10 @@ use super::conversation::thumbnail_uri;
 
 /// Height of the header across the top.
 const HEADER: f32 = 56.0;
+/// Room between the header's actions and the window's side edges.
+const HEADER_MARGIN: f32 = 24.0;
+/// The one gap between the header's actions.
+const HEADER_GAP: f32 = 8.0;
 /// Height of the album strip along the bottom.
 const STRIP: f32 = 78.0;
 const THUMB: f32 = 56.0;
@@ -94,7 +98,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             // caption buttons ZapFast draws over the window's corners.
             super::caption_drag(ui, header_rect);
             let room = super::caption_room(ui.ctx(), header_rect, 0.0);
-            let inset = header_rect.shrink2(vec2(14.0, 0.0));
+            let inset = header_rect.shrink2(vec2(HEADER_MARGIN, 0.0));
             let inset = Rect::from_min_max(
                 inset.min + vec2(room.left, 0.0),
                 inset.max - vec2(room.right, 0.0),
@@ -326,16 +330,15 @@ fn header(
             _ => None,
         });
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = HEADER_GAP;
         // The actions are laid out from the right edge first, and the title
         // takes what is left of the row, truncated: a long chat name used to
         // run under the icons.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::icon_button(
+            if bar_button(
                 ui,
                 Icon::X,
-                18.0,
-                palette.secondary,
-                palette.text,
+                &palette,
                 crate::i18n::gettext(app.locale, "Close preview (Esc)").as_ref(),
             )
             .clicked()
@@ -343,12 +346,10 @@ fn header(
                 actions.push(Action::CloseImagePreview);
             }
             if let Some(path) = preview.path() {
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::ExternalLink,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "Open in another app").as_ref(),
                 )
                 .clicked()
@@ -363,17 +364,7 @@ fn header(
                 // A clip is played, never decoded as an image, so copying it
                 // could only fail: the action is left out here, and the
                 // shortcut is gated on the same rule in `keys`.
-                if !clip
-                    && theme::icon_button(
-                        ui,
-                        Icon::Copy,
-                        18.0,
-                        palette.secondary,
-                        palette.text,
-                        &copy_hint,
-                    )
-                    .clicked()
-                {
+                if !clip && bar_button(ui, Icon::Copy, &palette, &copy_hint).clicked() {
                     actions.push(Action::CopyImage(path.to_owned()));
                 }
             }
@@ -383,14 +374,11 @@ fn header(
             // Zoom is for a picture: a clip fills the stage at its own shape,
             // so the controls are left out while one is on screen.
             if !clip {
-                ui.add_space(8.0);
                 // Right to left: zoom in, the current scale, zoom out.
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::Plus,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "Zoom in").as_ref(),
                 )
                 .clicked()
@@ -418,12 +406,10 @@ fn header(
                 {
                     actions.push(action);
                 }
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::Minus,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "Zoom out").as_ref(),
                 )
                 .clicked()
@@ -434,13 +420,10 @@ fn header(
             // What the message itself can do, when the viewer knows which one
             // it is. A picture opened on its own has nothing to act on.
             if has_message {
-                ui.add_space(8.0);
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::Reply,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "Reply").as_ref(),
                 )
                 .clicked()
@@ -448,12 +431,10 @@ fn header(
                     actions.push(Action::CloseImagePreview);
                     actions.push(Action::Reply(message.clone()));
                 }
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::Smile,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "React").as_ref(),
                 )
                 .clicked()
@@ -468,12 +449,10 @@ fn header(
                         from_list: false,
                     });
                 }
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::Forward,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "Forward").as_ref(),
                 )
                 .clicked()
@@ -493,12 +472,10 @@ fn header(
                             .and_then(|name| name.to_str())
                             .unwrap_or("attachment")
                             .to_owned();
-                        if theme::icon_button(
+                        if bar_button(
                             ui,
                             Icon::Download,
-                            18.0,
-                            palette.secondary,
-                            palette.text,
+                            &palette,
                             crate::i18n::gettext(app.locale, "Save as…").as_ref(),
                         )
                         .clicked()
@@ -509,12 +486,10 @@ fn header(
                     }
                     // Not here yet: fetch it, and return to the chat with it.
                     None => {
-                        if theme::icon_button(
+                        if bar_button(
                             ui,
                             Icon::Download,
-                            18.0,
-                            palette.secondary,
-                            palette.text,
+                            &palette,
                             crate::i18n::gettext(app.locale, "Download").as_ref(),
                         )
                         .clicked()
@@ -530,12 +505,10 @@ fn header(
                         }
                     }
                 }
-                if theme::icon_button(
+                if bar_button(
                     ui,
                     Icon::MessageCircle,
-                    18.0,
-                    palette.secondary,
-                    palette.text,
+                    &palette,
                     crate::i18n::gettext(app.locale, "Show in the chat").as_ref(),
                 )
                 .clicked()
@@ -548,8 +521,9 @@ fn header(
                     actions.push(Action::CloseImagePreview);
                     actions.push(Action::ScrollTo(message.clone()));
                 }
-                ui.add_space(8.0);
             }
+            // The title keeps one more gap clear of the actions.
+            ui.add_space(HEADER_GAP);
             // Last, so it takes what the actions left, scrolling if it needs
             // more rather than drawn under them.
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -563,6 +537,24 @@ fn header(
             });
         });
     });
+}
+
+/// One action of the header: every one has the same touch target and glyph.
+fn bar_button(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    palette: &theme::Palette,
+    tooltip: &str,
+) -> egui::Response {
+    theme::icon_button_sized(
+        ui,
+        icon,
+        theme::button::ICON_MD,
+        theme::button::GLYPH_MD,
+        palette.secondary,
+        palette.text,
+        tooltip,
+    )
 }
 
 /// Plays a motion photo's clip over the photo, or goes back to the photo
@@ -598,7 +590,7 @@ fn motion_button(
             crate::i18n::gettext(app.locale, "Play motion photo"),
         ),
     };
-    if !theme::icon_button(ui, icon, 20.0, palette.secondary, palette.text, &hint).clicked() {
+    if !bar_button(ui, icon, &palette, &hint).clicked() {
         return;
     }
     actions.push(match (playing, &motion.path) {
