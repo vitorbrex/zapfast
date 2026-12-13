@@ -3153,15 +3153,24 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.page = Page::Settings;
                 app.settings_search = choice["settings-search=".len()..].to_owned();
             }
-            "wallpaper" | "wallpaper-all" | "wallpaper-picker" | "wallpaper-bubble" => {
+            "wallpaper" | "wallpaper-all" | "wallpaper-picker" | "wallpaper-bubble"
+            | "wallpaper-dot" => {
                 use crate::ui::wallpaper::View;
                 app.page = Page::Wallpaper;
                 app.wallpaper_view = match part {
                     "wallpaper-all" => View::AllThemes,
                     "wallpaper-picker" => View::Wallpaper,
                     "wallpaper-bubble" => View::Bubble,
+                    "wallpaper-dot" => View::Dot,
                     _ => View::Theme,
                 };
+            }
+            // The chat list with the unread dots in one colour of the picker
+            // (`dot-color=8`).
+            choice if choice.starts_with("dot-color=") => {
+                let index: usize = choice["dot-color=".len()..].parse().unwrap_or(0);
+                app.settings.unread_dot =
+                    Some(crate::wallpaper::BUBBLES[index.min(crate::wallpaper::BUBBLES.len() - 1)]);
             }
             // A conversation under the first ready-made background, with a
             // sent-bubble colour other than the default.

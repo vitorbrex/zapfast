@@ -499,6 +499,9 @@ pub struct Settings {
     /// The colour of the bubbles you send, as the dark-mode base; the light
     /// theme lightens it. Unset, the theme's own green.
     pub sent_bubble: Option<[u8; 3]>,
+    /// The colour of the unread dots and counts, as a base the same way as
+    /// `sent_bubble`, adjusted to read on the list. Unset, the brand green.
+    pub unread_dot: Option<[u8; 3]>,
     /// Last open chat, restored at startup.
     pub last_chat: Option<String>,
     /// The hint bar under the composer, hidden with its × and shown again
@@ -610,6 +613,7 @@ impl Default for Settings {
             wallpaper_image: None,
             wallpaper_choice: None,
             sent_bubble: None,
+            unread_dot: None,
             last_chat: None,
             show_shortcut_hints: true,
             recent_emoji: Vec::new(),

@@ -71,6 +71,10 @@ pub struct Palette {
     /// colours: the chat theme's bubble colour and background never move it.
     #[serde(skip)]
     pub showcase: Showcase,
+    /// The colour the user picked for unread dots and counts, already
+    /// adjusted to read against the list backgrounds. Unset: the brand green.
+    #[serde(skip)]
+    pub notify: Option<Color32>,
 }
 
 /// The design-system layout a palette belongs to.
@@ -138,6 +142,7 @@ impl Palette {
             read: Color32::from_rgb(0x53, 0xbd, 0xeb),
             bubbles: BubbleStyle::WhatsApp,
             showcase: Showcase::Dark,
+            notify: None,
         }
     }
 
@@ -174,6 +179,7 @@ impl Palette {
             read: Color32::from_rgb(0x64, 0xd2, 0xff),
             bubbles: BubbleStyle::Messages,
             showcase: Showcase::No,
+            notify: None,
         }
     }
 
@@ -208,6 +214,7 @@ impl Palette {
             read: Color32::from_rgb(0x00, 0x66, 0xcc),
             bubbles: BubbleStyle::Messages,
             showcase: Showcase::No,
+            notify: None,
         }
     }
 
@@ -249,6 +256,7 @@ impl Palette {
             read: Color32::from_rgb(0x00, 0x7b, 0xfc),
             bubbles: BubbleStyle::WhatsApp,
             showcase: Showcase::Light,
+            notify: None,
         }
     }
 
@@ -288,6 +296,38 @@ impl Palette {
     /// The brand green of badges, unread counts and typing: the
     /// showcase keeps it apart from its neutral accent; other themes use
     /// their accent.
+    /// The colour of unread dots and counts: the user's pick, else the brand.
+    pub fn dot(&self) -> Color32 {
+        self.notify.unwrap_or_else(|| self.brand())
+    }
+
+    /// The backgrounds an unread mark can sit on: the list, a hovered or
+    /// selected row, and the window.
+    pub fn dot_backgrounds(&self) -> [Color32; 4] {
+        [
+            self.panel,
+            self.window,
+            self.surface_hover,
+            self.surface_active,
+        ]
+    }
+
+    /// Ink for a count drawn on the dot: the brand's own, or white or
+    /// near-black for a picked colour, whichever reads better.
+    pub fn dot_ink(&self) -> Color32 {
+        match self.notify {
+            None => self.on_accent,
+            Some(fill) => {
+                // Pure black: against near-black the worst mid-tone falls to 4.3:1.
+                if contrast(Color32::WHITE, fill) >= contrast(Color32::BLACK, fill) {
+                    Color32::WHITE
+                } else {
+                    Color32::BLACK
+                }
+            }
+        }
+    }
+
     pub fn brand(&self) -> Color32 {
         if self.showcase_dark() {
             Color32::from_rgb(0x21, 0xc0, 0x63)

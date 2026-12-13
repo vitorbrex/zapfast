@@ -8249,6 +8249,10 @@ impl App {
         {
             palette.bubble_out = crate::wallpaper::sent_fill(base, palette.dark);
         }
+        palette.notify = self
+            .settings
+            .unread_dot
+            .map(|base| crate::wallpaper::dot_fill(base, &palette.dot_backgrounds()));
         if crate::theme::apply_text_rendering_change(ctx) {
             self.applied_dark = None;
         }
@@ -10976,6 +10980,11 @@ impl App {
             Action::SetWallpaperView(view) => self.wallpaper_view = view,
             Action::SetSentBubble(color) => {
                 self.settings.sent_bubble = color;
+                self.mark_settings_dirty();
+                self.apply_theme(ctx);
+            }
+            Action::SetUnreadDot(color) => {
+                self.settings.unread_dot = color;
                 self.mark_settings_dirty();
                 self.apply_theme(ctx);
             }

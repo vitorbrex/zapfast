@@ -704,25 +704,25 @@ fn badge_size(palette: &Palette) -> f32 {
 
 /// Chat-row unread badge.
 pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool) -> f32 {
+    let ink = if muted {
+        palette.on_accent
+    } else {
+        palette.dot_ink()
+    };
     let label = if count > 99 {
         "99+".to_owned()
     } else {
         count.to_string()
     };
-    let galley = ui.painter().layout_no_wrap(
-        label,
-        theme::semibold(badge_size(palette)),
-        palette.on_accent,
-    );
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label, theme::semibold(badge_size(palette)), ink);
     let width = (galley.size().x + 12.0).max(20.0);
     let rect = Rect::from_center_size(at, vec2(width, 20.0));
-    let fill = if muted { palette.dim } else { palette.brand() };
+    let fill = if muted { palette.dim } else { palette.dot() };
     ui.painter().rect_filled(rect, 10.0, fill);
-    ui.painter().galley(
-        rect.center() - galley.size() / 2.0,
-        galley,
-        palette.on_accent,
-    );
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, ink);
     width
 }
 
@@ -730,21 +730,21 @@ pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool
 pub fn mention_badge(ui: &Ui, palette: &Palette, at: egui::Pos2) -> f32 {
     let galley =
         ui.painter()
-            .layout_no_wrap("@".to_owned(), theme::semibold(12.0), palette.on_accent);
+            .layout_no_wrap("@".to_owned(), theme::semibold(12.0), palette.dot_ink());
     let rect = Rect::from_center_size(at, vec2(20.0, 20.0));
     ui.painter()
-        .circle_filled(rect.center(), 10.0, palette.brand());
+        .circle_filled(rect.center(), 10.0, palette.dot());
     ui.painter().galley(
         rect.center() - galley.size() / 2.0,
         galley,
-        palette.on_accent,
+        palette.dot_ink(),
     );
     20.0
 }
 
 /// Empty unread reminder: the same round as a count badge, with no digit.
 pub fn unread_dot(ui: &Ui, palette: &Palette, at: egui::Pos2, muted: bool) -> f32 {
-    let fill = if muted { palette.dim } else { palette.brand() };
+    let fill = if muted { palette.dim } else { palette.dot() };
     ui.painter().circle_filled(at, 5.0, fill);
     10.0
 }
