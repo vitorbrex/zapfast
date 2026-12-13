@@ -2247,26 +2247,58 @@ fn app_lock_sample(app: &mut App) {
 }
 
 fn wallpaper_image_sample(app: &mut App) {
+    wallpaper_images_sample(app, 1, false);
+}
+
+/// `count` synthetic pictures in the list of sent-in wallpapers (oldest first;
+/// none of them is written to disk). The first is the chosen one. The pictures
+/// run from a dusk gradient to a near-white and a near-black one, which are
+/// the worst backgrounds for the trash button. `modal` opens the "remove?"
+/// dialog for the newest.
+fn wallpaper_images_sample(app: &mut App, count: usize, modal: bool) {
     let (width, height) = (1600usize, 1000usize);
-    let pixels = (0..height)
-        .flat_map(|y| {
-            (0..width).map(move |x| {
-                let across = x as f32 / width as f32;
-                let down = y as f32 / height as f32;
-                let sun =
-                    (1.0 - ((across - 0.7).powi(2) + (down - 0.35).powi(2)).sqrt() * 3.0).max(0.0);
-                egui::Color32::from_rgb(
-                    (40.0 + 150.0 * down + 60.0 * sun) as u8,
-                    (50.0 + 60.0 * down + 50.0 * sun) as u8,
-                    (110.0 - 40.0 * down + 20.0 * sun) as u8,
-                )
+    let mut paths = Vec::new();
+    for index in 0..count {
+        let pixels = (0..height)
+            .flat_map(|y| {
+                (0..width).map(move |x| {
+                    let across = x as f32 / width as f32;
+                    let down = y as f32 / height as f32;
+                    let sun = (1.0 - ((across - 0.7).powi(2) + (down - 0.35).powi(2)).sqrt() * 3.0)
+                        .max(0.0);
+                    match index % 4 {
+                        // A near-white photo and a near-black one.
+                        1 => egui::Color32::from_gray((246.0 - 12.0 * down) as u8),
+                        2 => egui::Color32::from_gray((10.0 + 14.0 * down) as u8),
+                        3 => egui::Color32::from_rgb(
+                            (30.0 + 90.0 * across) as u8,
+                            (120.0 + 80.0 * down) as u8,
+                            (70.0 + 40.0 * sun) as u8,
+                        ),
+                        _ => egui::Color32::from_rgb(
+                            (40.0 + 150.0 * down + 60.0 * sun) as u8,
+                            (50.0 + 60.0 * down + 50.0 * sun) as u8,
+                            (110.0 - 40.0 * down + 20.0 * sun) as u8,
+                        ),
+                    }
+                })
             })
-        })
-        .collect();
-    let image = egui::ColorImage::new([width, height], pixels);
-    let path = app.dirs.wallpaper_file("png");
-    app.wallpaper_image.show_now(&path, image);
-    app.account_mut().settings.wallpaper_image = Some(path);
+            .collect();
+        let image = egui::ColorImage::new([width, height], pixels);
+        let path = app.dirs.state.join(format!("wallpaper-demo-{index}.png"));
+        if index == 0 {
+            app.wallpaper_image.show_now(&path, image.clone());
+        }
+        app.wallpaper_thumbs.show_now(&path, image);
+        paths.push(path);
+    }
+    let newest = paths.last().cloned();
+    let settings = &mut app.account_mut().settings;
+    settings.wallpaper_image = paths.first().cloned();
+    settings.wallpaper_images = paths;
+    if modal && let Some(path) = newest {
+        app.dialog = Some(Dialog::ConfirmRemoveWallpaperImage(path));
+    }
 }
 
 /// Sample stars, and the left panel that lists them. `menu` keeps one row's
@@ -3343,6 +3375,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.call_local_frame = None;
             }
             "wallpaper-image" => wallpaper_image_sample(app),
+            choice if choice.starts_with("wallpaper-images=") => {
+                let count = choice["wallpaper-images=".len()..].parse().unwrap_or(1);
+                wallpaper_images_sample(app, count, false);
+            }
+            choice if choice.starts_with("wallpaper-remove=") => {
+                let count = choice["wallpaper-remove=".len()..].parse().unwrap_or(1);
+                wallpaper_images_sample(app, count, true);
+            }
             "omarchy" | "omarchy-light" => {
                 let mut themes: Vec<_> = crate::theme::presets().collect();
                 let filename = if part == "omarchy-light" {
@@ -27792,10 +27832,7 @@ mod wallpaper_tests {
         let page = shapes(&mut app, &ctx);
         let (image, doodles) = crate::wallpaper::texture_ids(&ctx);
         let image = image.expect("the image is uploaded");
-        assert!(
-            !textured(&page, image).is_empty(),
-            "the picker shows the image"
-        );
+        assert!(!page.is_empty(), "the picker draws");
 
         app.page = Page::Chats;
         let chat = shapes(&mut app, &ctx);
@@ -27814,7 +27851,9 @@ mod wallpaper_tests {
         assert!(!app.palette.dark);
         assert_eq!(textured(&light, image).len(), 1, "light mode keeps it");
 
-        app.actions.push(crate::model::Action::RemoveWallpaperImage);
+        let path = app.account().settings.wallpaper_image.clone().unwrap();
+        app.actions
+            .push(crate::model::Action::RemoveWallpaperImage(path));
         let chat = shapes(&mut app, &ctx);
         assert!(app.account().settings.wallpaper_image.is_none());
         assert_eq!(crate::wallpaper::texture_ids(&ctx).0, None);

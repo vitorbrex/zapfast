@@ -876,7 +876,10 @@ pub struct AccountSettings {
     /// Which chats notify once, then stay quiet for ten minutes.
     pub limit_notifications: NotificationLimit,
     pub save_contacts_to_phone: bool,
-    /// This account's copy of the chosen chat wallpaper image.
+    /// Every image this account sent in, oldest first. Each is its own file
+    /// in the account's data folder.
+    pub wallpaper_images: Vec<std::path::PathBuf>,
+    /// The image among them that the background shows when it is chosen.
     pub wallpaper_image: Option<std::path::PathBuf>,
     /// Whether this account's phone is asked for older history in the
     /// background. Off by default: it asks the phone for history nobody
@@ -900,6 +903,7 @@ impl Default for AccountSettings {
             notifications: true,
             limit_notifications: NotificationLimit::Off,
             save_contacts_to_phone: true,
+            wallpaper_images: Vec::new(),
             wallpaper_image: None,
             history_prefetch: false,
             list_filter: None,
@@ -918,6 +922,7 @@ impl AccountSettings {
             notifications: settings.notifications,
             limit_notifications: NotificationLimit::Off,
             save_contacts_to_phone: settings.save_contacts_to_phone,
+            wallpaper_images: settings.wallpaper_image.iter().cloned().collect(),
             wallpaper_image: settings.wallpaper_image.clone(),
             history_prefetch: false,
             list_filter: None,

@@ -2768,6 +2768,8 @@ pub enum Dialog {
         /// Revokes for everyone instead of deleting only this copy.
         for_everyone: bool,
     },
+    /// Confirms removing one wallpaper image the reader sent in.
+    ConfirmRemoveWallpaperImage(PathBuf),
     /// Confirms removing an imported sticker pack from disk.
     ConfirmRemoveStickerPack {
         name: String,
@@ -3665,8 +3667,11 @@ pub enum Action {
     SetWallpaperView(crate::ui::wallpaper::View),
     /// Asks for an image to use as the chat wallpaper.
     PickWallpaperImage,
-    /// Goes back to the wallpaper colour and deletes the copied image.
-    RemoveWallpaperImage,
+    /// Chooses one of the images sent in as the background.
+    SelectWallpaperImage(PathBuf),
+    /// Deletes one image sent in; the background goes back to the default
+    /// when it was showing.
+    RemoveWallpaperImage(PathBuf),
     ReloadThemes,
     OpenThemesFolder,
     SettingsChanged,

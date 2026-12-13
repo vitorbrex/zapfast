@@ -741,8 +741,8 @@ pub enum Command {
     PickDownloadFolder,
     /// Asks for a wallpaper image and copies it into the state directory.
     PickWallpaperImage,
-    /// Deletes the copied wallpaper image.
-    RemoveWallpaperImage,
+    /// Deletes one copied wallpaper image.
+    RemoveWallpaperImage(std::path::PathBuf),
     /// Changes our display name and About text; `None` keeps the current one.
     SetProfile {
         name: Option<String>,
