@@ -1410,6 +1410,32 @@ pub fn ink_middle(galley: &egui::Galley) -> Option<f32> {
         .then(|| row.pos.y + (top + bottom) / 2.0)
 }
 
+/// The baseline of `galley`'s last row, from the galley's top: where its last
+/// glyph stands. `None` for a galley with no glyphs.
+pub fn last_baseline(galley: &egui::Galley) -> Option<f32> {
+    let row = galley
+        .rows
+        .iter()
+        .rev()
+        .find(|row| !row.glyphs.is_empty())?;
+    Some(row.pos.y + row.glyphs.last()?.pos.y)
+}
+
+/// The slot, `height` high and `width` wide against `right`, that a bubble's
+/// time and ticks are centred in when they share the last line of its text:
+/// placed so that `time`, a one-line galley in the time's font, stands on
+/// `baseline`, the baseline of that line. Text, captions under pictures and
+/// videos, and documents all put their time beside the text with it, so the
+/// two read as one line in every bubble.
+pub fn time_slot(time: &egui::Galley, right: f32, baseline: f32, width: f32, height: f32) -> Rect {
+    let top = baseline - last_baseline(time).unwrap_or(time.size().y);
+    let center = top + time.size().y / 2.0;
+    Rect::from_min_max(
+        pos2(right - width, center - height / 2.0),
+        pos2(right, center + height / 2.0),
+    )
+}
+
 /// Where a search field's text was laid out last frame, for layout tests.
 pub fn search_galley_id(field: egui::Id) -> egui::Id {
     field.with("galley")

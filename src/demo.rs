@@ -1892,6 +1892,16 @@ fn photos_sample(app: &mut App) {
             0,
             Content::text("Passing this along"),
         ),
+        message(
+            id,
+            "photos-long-caption",
+            false,
+            0,
+            photo(Some(
+                "Low tide at the causeway, just after six. The light went from grey \
+                 to gold in about a minute, so this is the third try at it.",
+            )),
+        ),
     ];
     for (index, row) in rows.iter_mut().enumerate() {
         row.timestamp = now - 600 + index as i64 * 100;
@@ -2049,6 +2059,17 @@ fn video_sample(app: &mut App, play: Option<&str>) {
     let mut rows = vec![
         message(id, "demo-note-remote", false, 0, clip(true, false)),
         message(id, "demo-video", false, 0, clip(false, true)),
+        message(id, "demo-video-caption", true, 0, {
+            let mut captioned = clip(false, true);
+            if let Content::Video { caption, .. } = &mut captioned {
+                *caption = Some(
+                    "Rehearsal from the hall. The first half minute is the warm-up, \
+                     then the run-through starts; skip ahead for the chorus."
+                        .into(),
+                );
+            }
+            captioned
+        }),
         message(id, "demo-note", true, 0, clip(true, true)),
     ];
     // The one that plays comes last, so it is on screen.
@@ -29232,6 +29253,67 @@ mod bubble_detail_tests {
             footer.top() >= picture.bottom(),
             "with a caption the time stays below the picture ({footer:?}, {picture:?})"
         );
+    }
+
+    /// A caption's time stands on the baseline of its last line, as a text
+    /// message's does, with the same room from the bubble's edge: one
+    /// pattern for text, photos and videos, dark and light, wide and narrow
+    /// (#34).
+    #[test]
+    fn a_caption_keeps_its_time_on_its_last_line() {
+        let chat = SAMPLES[0].id;
+        let baseline =
+            |ctx: &egui::Context, id: egui::Id| ctx.data(|data| data.get_temp::<f32>(id));
+        // (page, message, ours, has a caption)
+        let rows = [
+            ("photos", "photos-forwarded-in", false, false),
+            ("photos", "photos-forwarded-out", true, false),
+            ("photos", "photos-long-caption", false, true),
+            ("video", "demo-video-caption", true, true),
+        ];
+        for theme in ["", ",light"] {
+            for size in [egui::vec2(1280.0, 800.0), egui::vec2(480.0, 720.0)] {
+                let mut room: [Option<f32>; 2] = [None, None];
+                for (page, id, ours, captioned) in rows {
+                    let mut app = app();
+                    let ctx = egui::Context::default();
+                    app.attach(&ctx);
+                    apply_flags(&mut app, Some(&format!("{page}{theme}")));
+                    frames(&mut app, &ctx, size);
+                    let at = format!("{id}{theme} at {size:?}");
+                    let bubble = crate::ui::conversation::bubble_id(chat, id);
+                    let frame = rect(&ctx, bubble.with("rect")).expect(&at);
+                    let footer =
+                        rect(&ctx, crate::ui::conversation::footer_id(chat, id)).expect(&at);
+                    let body = baseline(&ctx, crate::ui::conversation::body_baseline_id(chat, id))
+                        .expect(&at);
+                    let time =
+                        baseline(&ctx, crate::ui::conversation::footer_baseline_id(chat, id))
+                            .expect(&at);
+                    if captioned {
+                        assert!(
+                            footer.top() < body,
+                            "{at}: the time shares the caption's last line ({footer:?}, {body})"
+                        );
+                    }
+                    if footer.top() < body {
+                        assert!(
+                            (time - body).abs() <= 1.0,
+                            "{at}: the time stands on the last line's baseline ({time} vs {body})"
+                        );
+                    }
+                    let gap = frame.right() - footer.right();
+                    let side = &mut room[usize::from(ours)];
+                    match side {
+                        Some(text) => assert!(
+                            (gap - *text).abs() <= 0.5,
+                            "{at}: the time keeps the text bubble's room ({gap} vs {text})"
+                        ),
+                        None => *side = Some(gap),
+                    }
+                }
+            }
+        }
     }
 
     /// A voice message carries its time and ticks on the duration's line,

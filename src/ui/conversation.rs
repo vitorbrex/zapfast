@@ -7871,6 +7871,22 @@ pub fn footer_id(chat: &str, message: &str) -> egui::Id {
     bubble_id(chat, message).with("footer")
 }
 
+/// The baseline a message's time stood on, for layout tests.
+pub fn footer_baseline_id(chat: &str, message: &str) -> egui::Id {
+    footer_id(chat, message).with("baseline")
+}
+
+/// The baseline of the last line of a message's text or caption, for
+/// layout tests.
+pub fn body_baseline_id(chat: &str, message: &str) -> egui::Id {
+    bubble_id(chat, message).with("body-baseline")
+}
+
+/// The font of a bubble's time.
+fn time_font() -> egui::FontId {
+    theme::regular(11.0)
+}
+
 /// Whether "Message info" has receipts to show: our own sent message.
 fn has_message_info(message: &Message) -> bool {
     message.from_me
@@ -7925,7 +7941,7 @@ fn footer(
     actions: &mut Vec<Action>,
 ) {
     let palette = &view.palette;
-    let font = theme::regular(11.0);
+    let font = time_font();
     let time = ui.painter().layout_no_wrap(
         crate::util::clock(message.timestamp),
         font.clone(),
@@ -7974,11 +7990,17 @@ fn footer(
         x -= tick_width;
     }
     x -= time.size().x;
-    ui.painter().galley(
-        pos2(x, rect.center().y - time.size().y / 2.0),
-        time,
-        palette.secondary,
-    );
+    let time_top = rect.center().y - time.size().y / 2.0;
+    if let Some(baseline) = widgets::last_baseline(&time) {
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(
+                footer_baseline_id(&message.chat, &message.id),
+                time_top + baseline,
+            );
+        });
+    }
+    ui.painter()
+        .galley(pos2(x, time_top), time, palette.secondary);
     let status = Rect::from_x_y_ranges(
         x..=rect.right(),
         rect.center().y - 7.5..=rect.center().y + 7.5,
@@ -11311,11 +11333,26 @@ fn rich_body(
             data.insert_temp(right_clicked_link_id(), url.to_owned());
         });
     }
+    let baseline = widgets::last_baseline(&laid.galley).map(|baseline| origin.y + baseline);
+    if let Some(baseline) = baseline {
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(body_baseline_id(&message.chat, &message.id), baseline);
+        });
+    }
     inline.map(|reserve| {
-        Rect::from_min_max(
-            pos2(rect.right() - reserve, rect.bottom() - 15.0),
-            rect.right_bottom(),
-        )
+        let bottom = || {
+            Rect::from_min_max(
+                pos2(rect.right() - reserve, rect.bottom() - 15.0),
+                rect.right_bottom(),
+            )
+        };
+        // The time stands on the last line's baseline, as in WhatsApp.
+        baseline.map_or_else(bottom, |baseline| {
+            let probe = ui
+                .painter()
+                .layout_no_wrap("0".into(), time_font(), palette.secondary);
+            widgets::time_slot(&probe, rect.right(), baseline, reserve, 15.0)
+        })
     })
 }
 
