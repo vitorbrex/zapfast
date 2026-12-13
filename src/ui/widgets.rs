@@ -4747,8 +4747,12 @@ const THEME_CARD_RADIUS: f32 = 12.0;
 const THEME_THUMB_HEIGHT: f32 = 72.0;
 /// The height of the name under a thumbnail.
 const THEME_NAME_HEIGHT: f32 = 20.0;
-/// The selected card's check badge.
-const THEME_BADGE: f32 = 20.0;
+/// The selected card's check badge, centred on its thumbnail.
+const THEME_BADGE: f32 = 24.0;
+/// The check inside [`THEME_BADGE`].
+const THEME_BADGE_GLYPH: f32 = 16.0;
+/// The ring of card surface around [`THEME_BADGE`].
+const THEME_BADGE_RING: f32 = 2.0;
 
 /// The theme picker: one card per option side by side, each a drawn
 /// thumbnail of the interface in that theme over its name. The chosen card
@@ -4835,13 +4839,20 @@ fn paint_theme_card(
         egui::StrokeKind::Inside,
     );
     if chosen {
-        let center = pos2(
-            thumb_rect.left() + 6.0 + THEME_BADGE / 2.0,
-            thumb_rect.bottom() - 6.0 - THEME_BADGE / 2.0,
-        );
+        // Centred on the thumbnail, the same in every card. A ring of the
+        // card's own surface parts the brand disc from a light or a dark
+        // thumbnail alike.
+        let center = thumb_rect.center();
+        painter.circle_filled(center, THEME_BADGE / 2.0 + THEME_BADGE_RING, palette.panel);
         painter.circle_filled(center, THEME_BADGE / 2.0, palette.brand());
         let badge = Rect::from_center_size(center, Vec2::splat(THEME_BADGE));
-        theme::paint_icon(ui, Icon::Check, badge, THEME_BADGE * 0.7, palette.on_accent);
+        theme::paint_icon(
+            ui,
+            Icon::Check,
+            badge,
+            THEME_BADGE_GLYPH,
+            brand_ink(palette),
+        );
     }
     let name_rect = Rect::from_min_size(
         pos2(rect.left(), thumb_rect.bottom() + THEME_CARD_PAD),
