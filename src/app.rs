@@ -986,6 +986,9 @@ pub struct App {
     /// Whether the full call screen is put aside so a chat can be read while
     /// the call runs. The call itself is untouched; a bar offers the way back.
     pub call_surface_hidden: bool,
+    /// Whether the main window was put away on a live call, which the small floating
+    /// window keeps in view. See `ui::call_float`.
+    pub call_float_open: bool,
     /// Whether the call surface has taken the whole screen. A window state:
     /// leaving it never touches the call, and a call that ends puts the
     /// window back itself.
@@ -1942,6 +1945,7 @@ impl App {
             call_chat_draft: String::new(),
             call_more_open: false,
             call_surface_hidden: false,
+            call_float_open: false,
             call_fullscreen: false,
             call_notified: None,
             call_rings: None,
@@ -8182,11 +8186,27 @@ impl App {
         // Close the window and continue headless when background mode is
         // enabled. Decided here rather than in `frame_ui`, which eframe skips
         // for a minimized window: closing one from the taskbar quit instead.
+        let call_live = self.call.as_ref().is_some_and(|call| call.phase.is_live());
+        if self.call_float_open && !call_live {
+            // The call is over: the window that was kept for it goes away too.
+            self.call_float_open = false;
+            self.hide_intent = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         if ctx.input(|input| input.viewport().close_requested())
             && !self.quit_requested
             && self.keeps_running_on_close()
         {
-            self.hide_intent = true;
+            if call_live {
+                // Closing the window must not end the call. The main window
+                // is only hidden: eframe keeps running its `ui` while the
+                // floating window, its child, is visible.
+                self.call_float_open = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            } else {
+                self.hide_intent = true;
+            }
         }
     }
 
@@ -20637,6 +20657,60 @@ mod tests {
         app.settings.keep_running_in_background = true;
         assert!(app.keeps_running_on_close());
         assert!(Resident::start_hidden(&mut app));
+    }
+
+    /// Closes the window in one pass of `window_logic`, as the system's close button does.
+    fn close_window(app: &mut App, ctx: &egui::Context) -> egui::FullOutput {
+        let mut input = egui::RawInput::default();
+        let info = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        info.events.push(egui::ViewportEvent::Close);
+        let mut output = ctx.run_ui(input, |ui| app.window_logic(ui.ctx()));
+        output.textures_delta.clear();
+        output
+    }
+
+    /// Closing the window during a live call, with the app set to keep running, must not end the
+    /// call or leave the app: the window is put away, and the call's floating window (a child of
+    /// it, which keeps eframe running the window's `ui`) holds the call.
+    #[test]
+    fn closing_the_window_on_a_live_call_keeps_the_call_in_its_floating_window() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        app.test_tray_shown = Some(true);
+        crate::demo::call_sample(&mut app, false, false);
+        assert!(app.call.as_ref().is_some_and(|call| call.phase.is_live()));
+        let output = close_window(&mut app, &ctx);
+        assert!(app.call_float_open, "the call moves to its small window");
+        assert!(
+            !app.hide_intent,
+            "the app does not leave its loop: the call would die"
+        );
+        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(commands.contains(&egui::ViewportCommand::CancelClose));
+        assert!(commands.contains(&egui::ViewportCommand::Visible(false)));
+        assert!(app.call.is_some(), "the call itself is untouched");
+
+        // The call ends: the window kept for it goes, and the app is hidden as it would be.
+        app.call = None;
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| app.window_logic(ui.ctx()));
+        assert!(!app.call_float_open);
+        assert!(app.hide_intent);
+        assert!(
+            output.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .contains(&egui::ViewportCommand::Close)
+        );
+    }
+
+    /// With no call, closing hides the app as before: the floating window changes nothing there.
+    #[test]
+    fn closing_the_window_without_a_call_hides_it_as_before() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        app.test_tray_shown = Some(true);
+        close_window(&mut app, &ctx);
+        assert!(app.hide_intent);
+        assert!(!app.call_float_open);
     }
 
     /// At login on GNOME the tray watcher comes up after ZapFast (#429): a

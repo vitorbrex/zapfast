@@ -5,6 +5,7 @@ mod attachment_preview;
 mod avatar_crop;
 mod blocking;
 pub mod call;
+pub mod call_float;
 pub mod calls;
 mod chat_export;
 pub mod chats;
@@ -148,6 +149,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         image_preview::show_sticker(app, ctx);
     }
     call::show(app, ctx);
+    call_float::show(app, ctx);
     if over_call {
         picker::show(app, ctx);
         dialogs::show(app, ctx);

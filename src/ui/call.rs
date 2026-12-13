@@ -527,15 +527,15 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
 
 /// The mini bar's card: dark in either theme, like the video scrim, so the
 /// call keeps one look beside a light or a dark list.
-const MINI_FILL: Color32 = Color32::from_rgb(31, 44, 52);
+pub(super) const MINI_FILL: Color32 = Color32::from_rgb(31, 44, 52);
 /// The pills on the card.
-const MINI_PILL: Color32 = Color32::from_rgb(55, 71, 81);
+pub(super) const MINI_PILL: Color32 = Color32::from_rgb(55, 71, 81);
 /// Words and icons on the card (white on the fill, well over 4.5:1).
-const MINI_TEXT: Color32 = Color32::from_rgb(241, 245, 247);
+pub(super) const MINI_TEXT: Color32 = Color32::from_rgb(241, 245, 247);
 /// The length and the lock (about 7:1 on the fill).
-const MINI_MUTED: Color32 = Color32::from_rgb(170, 184, 192);
-const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
-const MINI_AVATAR: f32 = 48.0;
+pub(super) const MINI_MUTED: Color32 = Color32::from_rgb(170, 184, 192);
+pub(super) const MINI_PILL_SIZE: Vec2 = vec2(48.0, 40.0);
+pub(super) const MINI_AVATAR: f32 = 48.0;
 /// The gap between the card and the edges of its host, and the card's padding.
 const MINI_GAP: f32 = 8.0;
 const MINI_PADDING: f32 = 12.0;
@@ -749,7 +749,7 @@ fn own_preview(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pa
 }
 
 /// One pill of the bar: fully rounded, 56 by 48, or the wider hang up.
-fn pill(
+pub(super) fn pill(
     ui: &mut egui::Ui,
     size: Vec2,
     icon: Icon,
