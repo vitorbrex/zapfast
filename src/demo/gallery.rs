@@ -48,7 +48,17 @@ const DOCS: [(&str, u64, &str, Option<&str>); 9] = [
     ),
 ];
 
-const LINKS: [(&str, &str, &str); 7] = [
+const LINKS: [(&str, &str, &str); 9] = [
+    (
+        "https://www.instagram.com/p/DemoPost2026aB3dE/?utm_source=ig_web_copy_link",
+        "Demo Person no Instagram: \"A very long preview title that cannot fit in one line of the table cell, with a second sentence\"",
+        "Look at this one",
+    ),
+    (
+        "tel:+15550100123",
+        "tel:+15550100123",
+        "Call me when you can",
+    ),
     (
         "https://example.com/blog/shipping-faster",
         "Shipping faster with small changes",
