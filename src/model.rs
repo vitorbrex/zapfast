@@ -2814,6 +2814,8 @@ pub enum InfoView {
     /// A poll's votes, beside the conversation in the WDS showcase
     /// (`enquete-wds.md` §3). The message is `App::info_poll`.
     PollResults,
+    /// Every member of a group, with a search over them.
+    Members,
 }
 
 /// A list (local label) being made or edited in the Lists panel, next to
