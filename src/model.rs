@@ -3763,6 +3763,8 @@ pub enum Action {
     SetWallpaperChoice(crate::settings::WallpaperChoice),
     /// Sets the colour of the bubbles you send; `None` goes back to the theme's.
     SetSentBubble(Option<[u8; 3]>),
+    /// Sets the colour of the unread dots; `None` goes back to the green.
+    SetUnreadDot(Option<[u8; 3]>),
     /// Opens a screen of the chat theme page.
     SetWallpaperView(crate::ui::wallpaper::View),
     /// Asks for an image to use as the chat wallpaper.

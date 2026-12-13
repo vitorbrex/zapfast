@@ -28,6 +28,8 @@ pub enum View {
     Wallpaper,
     /// The sent-bubble colour.
     Bubble,
+    /// The colour of the unread dots.
+    Dot,
 }
 
 impl View {
@@ -35,7 +37,7 @@ impl View {
     pub fn parent(self) -> Option<View> {
         match self {
             View::Theme => None,
-            View::AllThemes | View::Wallpaper | View::Bubble => Some(View::Theme),
+            View::AllThemes | View::Wallpaper | View::Bubble | View::Dot => Some(View::Theme),
         }
     }
 }
@@ -88,6 +90,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         View::AllThemes => all_themes_screen(app, ui),
                         View::Wallpaper => wallpaper_screen(app, ui),
                         View::Bubble => bubble_screen(app, ui),
+                        View::Dot => dot_screen(app, ui),
                     }
                     ui.add_space(24.0);
                 });
@@ -227,6 +230,19 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
     .clicked()
     {
         app.actions.push(Action::SetWallpaperView(View::Bubble));
+    }
+
+    // Notification dot: the colour of unread marks.
+    let label = tr(app, "Notification dot");
+    if nav_row(ui, &palette, Icon::Bell, &label, |ui, rect| {
+        ui.painter()
+            .circle_filled(rect.center(), 12.0, palette.dot());
+        ui.painter()
+            .circle_stroke(rect.center(), 11.5, Stroke::new(1.0, palette.outline));
+    })
+    .clicked()
+    {
+        app.actions.push(Action::SetWallpaperView(View::Dot));
     }
 
     // Wallpaper: a thumbnail of what shows now.
@@ -615,6 +631,64 @@ fn bubble_screen(app: &mut App, ui: &mut egui::Ui) {
                             app.actions.push(Action::SetSentBubble(
                                 (*base != engine::DEFAULT_BUBBLE).then_some(*base),
                             ));
+                        }
+                    });
+                });
+            }
+        });
+    }
+}
+
+// ------------------------------------------------------------------- dot
+
+/// The colour of the unread dots: the green first, then the bubble colours,
+/// each moved until it reads at 3:1 on the list.
+fn dot_screen(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let title = tr(app, "Notification dot");
+    header(app, ui, &title, Some(vec![Action::SetUnreadDot(None)]));
+    let current = app.settings.unread_dot;
+    let grounds = palette.dot_backgrounds();
+    let choices: Vec<Option<[u8; 3]>> = std::iter::once(None)
+        .chain(engine::BUBBLES.iter().copied().map(Some))
+        .collect();
+    let columns = 4;
+    let cell = ui.available_width() / columns as f32;
+    let diameter = (cell - 2.0 * INSET).clamp(40.0, SWATCH);
+    for row in choices.chunks(columns) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            for choice in row {
+                ui.allocate_ui(vec2(cell, diameter + 2.0 * INSET), |ui| {
+                    ui.vertical_centered(|ui| {
+                        let fill = match choice {
+                            Some(base) => engine::dot_fill(*base, &grounds),
+                            None => palette.brand(),
+                        };
+                        let (outer, response) = ui.allocate_exact_size(
+                            Vec2::splat(diameter + 2.0 * INSET),
+                            Sense::click(),
+                        );
+                        let center = outer.center();
+                        ui.painter().circle_filled(center, diameter / 2.0, fill);
+                        ui.painter().circle_stroke(
+                            center,
+                            diameter / 2.0 - 0.5,
+                            Stroke::new(1.0, palette.outline),
+                        );
+                        if *choice == current {
+                            ui.painter().circle_stroke(
+                                center,
+                                diameter / 2.0 + INSET - RING / 2.0,
+                                Stroke::new(RING, ring_color(&palette)),
+                            );
+                            theme::paint_icon(ui, Icon::Check, outer, 24.0, on(fill));
+                        }
+                        if response
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            app.actions.push(Action::SetUnreadDot(*choice));
                         }
                     });
                 });

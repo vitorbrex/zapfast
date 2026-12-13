@@ -214,6 +214,42 @@ pub fn sent_fill(base: [u8; 3], dark: bool) -> Color32 {
     }
 }
 
+/// The fill of an unread dot for `base`, a colour of [`BUBBLES`]: the base
+/// itself when it already reads at 3:1 against every background it can sit on,
+/// else moved toward white on dark backgrounds or toward black on light ones
+/// until it does.
+pub fn dot_fill(base: [u8; 3], backgrounds: &[Color32]) -> Color32 {
+    let color = Color32::from_rgb(base[0], base[1], base[2]);
+    let reads = |fill: Color32| {
+        backgrounds
+            .iter()
+            .all(|background| crate::theme::contrast(fill, *background) >= DOT_CONTRAST)
+    };
+    if reads(color) {
+        return color;
+    }
+    let light_ground = backgrounds
+        .iter()
+        .map(|background| crate::theme::contrast(Color32::WHITE, *background))
+        .sum::<f32>()
+        < backgrounds.len() as f32 * 3.0;
+    let toward = if light_ground {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    for step in 1..=20 {
+        let fill = color.lerp_to_gamma(toward, step as f32 * 0.05);
+        if reads(fill) {
+            return fill;
+        }
+    }
+    toward
+}
+
+/// The least contrast of an unread dot against the list behind it.
+pub const DOT_CONTRAST: f32 = 3.0;
+
 /// A ready-made look: a background, the doodles and a sent-bubble colour,
 /// applied together.
 #[derive(Clone, Copy)]
@@ -1072,6 +1108,41 @@ mod contrast_tests {
             );
             println!(
                 "CONTRAST bubble text {name}: worst sent {worst:.2}, received {received_ratio:.2}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_notification_dot_reads_at_3_to_1_in_every_theme() {
+        let themes = [
+            ("dark", Palette::dark()),
+            ("light", Palette::light()),
+            ("messages dark", Palette::messages()),
+            ("messages light", Palette::messages_light()),
+        ];
+        for (name, palette) in themes {
+            let grounds = palette.dot_backgrounds();
+            let mut worst_dot = f32::MAX;
+            let mut worst_ink = f32::MAX;
+            for base in BUBBLES {
+                let fill = dot_fill(base, &grounds);
+                let mut themed = palette;
+                themed.notify = Some(fill);
+                for ground in grounds {
+                    let ratio = contrast(themed.dot(), ground);
+                    worst_dot = worst_dot.min(ratio);
+                    assert!(
+                        ratio >= 3.0,
+                        "{name} dot {base:02x?} on {ground:?}: {ratio:.2}"
+                    );
+                }
+                let ink = contrast(themed.dot_ink(), themed.dot());
+                worst_ink = worst_ink.min(ink);
+                assert!(ink >= 4.5, "{name} count on {base:02x?}: {ink:.2}");
+            }
+            let default = contrast(palette.dot_ink(), palette.dot());
+            println!(
+                "CONTRAST dot {name}: worst {worst_dot:.2}, worst count ink {worst_ink:.2}, default count {default:.2}"
             );
         }
     }
