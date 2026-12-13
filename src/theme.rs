@@ -339,15 +339,10 @@ impl Palette {
     }
 
     /// Fill of every filled green button (text pill, next disc, confirm
-    /// disc): the showcase's deeper green #008069 in both modes, so white
-    /// reads on it at 4.9:1; other themes fill with their accent.
-    /// Badges, rings, links and dots keep [`Palette::brand`].
+    /// disc): the deeper green #008069 in both modes, so white reads on it at
+    /// 4.9:1. Badges, rings, links and dots keep [`Palette::brand`].
     pub fn button_primary(&self) -> Color32 {
-        if self.showcase() {
-            Color32::from_rgb(0x00, 0x80, 0x69)
-        } else {
-            self.accent
-        }
+        Color32::from_rgb(0x00, 0x80, 0x69)
     }
 
     /// [`Palette::button_primary`] hovered (`0`) or pressed (`1`): one or
@@ -362,67 +357,40 @@ impl Palette {
             .lerp_to_gamma(Color32::BLACK, toward_black)
     }
 
-    /// Label and icon ink on [`Palette::button_primary`] and its steps:
-    /// white on the showcase; on other themes their own `on_accent`
-    /// when it reaches 4.5:1, else whichever of white and near black
-    /// reads better on `fill`.
-    pub fn on_button_primary(&self, fill: Color32) -> Color32 {
-        if self.showcase() {
-            return Color32::WHITE;
-        }
-        if contrast(self.on_accent, fill) >= 4.5 {
-            return self.on_accent;
-        }
-        let dark = Color32::from_rgb(0x0A, 0x0A, 0x0A);
-        if contrast(dark, fill) >= contrast(Color32::WHITE, fill) {
-            dark
-        } else {
-            Color32::WHITE
-        }
+    /// Label and icon ink on [`Palette::button_primary`] and its steps.
+    pub fn on_button_primary(&self, _fill: Color32) -> Color32 {
+        Color32::WHITE
     }
 
     /// The idle underline of every form field: a neutral grey that holds
     /// 3:1 against each surface a field sits on (window, card, row,
-    /// dialog, chat) in both showcase modes. Other themes use their
-    /// secondary ink.
+    /// dialog, chat) in both modes.
     pub fn input_line(&self) -> Color32 {
-        if self.showcase_dark() {
+        if self.dark {
             Color32::from_rgb(0x8a, 0x8d, 0x91)
-        } else if self.showcase == Showcase::Light {
-            Color32::from_rgb(0x86, 0x86, 0x86)
         } else {
-            self.secondary
+            Color32::from_rgb(0x86, 0x86, 0x86)
         }
     }
 
     /// [`Palette::input_line`] under the pointer: one step stronger.
     pub fn input_line_hover(&self) -> Color32 {
-        if self.showcase_dark() {
+        if self.dark {
             Color32::from_rgb(0xa6, 0xa9, 0xad)
-        } else if self.showcase == Showcase::Light {
-            Color32::from_rgb(0x66, 0x66, 0x66)
         } else {
-            self.secondary.lerp_to_gamma(self.text, 0.35)
+            Color32::from_rgb(0x66, 0x66, 0x66)
         }
     }
 
     /// A focused form field's 2 px underline: the brand green on the dark
-    /// showcase, the deeper button green on the light one (the brand green
-    /// holds only 3:1 on white), the accent elsewhere.
+    /// theme, the deeper button green on the light one (the brand green
+    /// holds only 3:1 on white).
     pub fn input_focus(&self) -> Color32 {
-        if self.showcase_dark() {
+        if self.dark {
             self.brand()
-        } else if self.showcase == Showcase::Light {
-            self.button_primary()
         } else {
-            self.accent
+            self.button_primary()
         }
-    }
-
-    /// Whether this is one of the showcase themes measured from the
-    /// reference (the `vitrine` branch replaces Light and Dark).
-    pub fn showcase(&self) -> bool {
-        self.showcase != Showcase::No
     }
 
     /// Whether this is the dark showcase or a palette derived from it, such
@@ -515,10 +483,8 @@ impl Palette {
     pub fn group_fill(&self) -> Color32 {
         if self.showcase_dark() {
             self.overlay
-        } else if self.showcase() {
-            self.surface
         } else {
-            blend(self.panel, self.surface, 0.5)
+            self.surface
         }
     }
 
@@ -534,11 +500,7 @@ impl Palette {
 
     /// A text field inside a settings group.
     pub fn field_fill(&self) -> Color32 {
-        if self.showcase() && !self.dark {
-            self.panel
-        } else {
-            self.surface
-        }
+        if !self.dark { self.panel } else { self.surface }
     }
 
     /// The picked row of a list on the sidebar: one step above it.
@@ -572,24 +534,12 @@ impl Palette {
     /// translucent sidebar darkens the same way, with a little more of it
     /// opaque.
     pub fn rail(&self) -> Color32 {
-        // The showcase's rail is the navigation bar's own tone.
-        if self.showcase != Showcase::No {
-            return self.window;
-        }
-        let sidebar = self.sidebar();
-        let shade = if self.dark {
-            DARK_RAIL_SHADE
+        // The rail is the navigation bar's own tone.
+        if self.dark {
+            self.window
         } else {
-            RAIL_SHADE
-        };
-        let keep = 1.0 - shade;
-        let channel = |value: u8| (f32::from(value) * keep).round() as u8;
-        Color32::from_rgba_premultiplied(
-            channel(sidebar.r()),
-            channel(sidebar.g()),
-            channel(sidebar.b()),
-            (f32::from(sidebar.a()) + (255.0 - f32::from(sidebar.a())) * shade).round() as u8,
-        )
+            Color32::from_rgb(0xf7, 0xf5, 0xf3)
+        }
     }
 
     /// The conversation's background on a vibrant theme: mostly `color`,
@@ -732,46 +682,22 @@ impl Palette {
     /// alone barely darkens a dark chat; [`Palette::raised_edge`] lights
     /// the top as well.
     pub fn bubble_shadow(&self) -> egui::epaint::Shadow {
-        if self.showcase() {
-            // The reference separates surfaces by fill steps and dividers only.
-            return egui::epaint::Shadow::NONE;
-        }
-        egui::epaint::Shadow {
-            offset: [0, 2],
-            blur: 6,
-            spread: 0,
-            color: denser(self.lift_shadow(), SHADOW_DENSITY),
-        }
+        // The reference separates surfaces by fill steps and dividers only.
+        egui::epaint::Shadow::NONE
     }
 
     /// The shadow under a surface that floats over the window for a moment:
     /// menus, toasts, the emoji picker, and egui's own popups.
     pub fn float_shadow(&self) -> egui::epaint::Shadow {
-        if self.showcase() {
-            // The reference separates surfaces by fill steps and dividers only.
-            return egui::epaint::Shadow::NONE;
-        }
-        egui::epaint::Shadow {
-            offset: [0, 6],
-            blur: 20,
-            spread: 0,
-            color: self.shadow,
-        }
+        // The reference separates surfaces by fill steps and dividers only.
+        egui::epaint::Shadow::NONE
     }
 
     /// The deeper shadow under a modal surface that holds the window until
     /// it closes: dialogs, the update dialog, and the image preview.
     pub fn modal_shadow(&self) -> egui::epaint::Shadow {
-        if self.showcase() {
-            // The reference separates surfaces by fill steps and dividers only.
-            return egui::epaint::Shadow::NONE;
-        }
-        egui::epaint::Shadow {
-            offset: [0, 12],
-            blur: 40,
-            spread: 0,
-            color: self.shadow,
-        }
+        // The reference separates surfaces by fill steps and dividers only.
+        egui::epaint::Shadow::NONE
     }
 
     /// The palette's shadow colour, no heavier than the light theme's: a
@@ -788,14 +714,7 @@ impl Palette {
     /// a light one, where the text is dark, it moves toward white instead,
     /// which shows on tinted surfaces and vanishes on white ones.
     pub fn raised_edge(&self, fill: Color32) -> Color32 {
-        if self.showcase() {
-            return fill;
-        }
-        if self.dark {
-            fill.lerp_to_gamma(self.text, DARK_EDGE_TINT)
-        } else {
-            fill.lerp_to_gamma(Color32::WHITE, LIGHT_EDGE_TINT)
-        }
+        fill
     }
 
     /// Group-sender color derived from the avatar hue.
@@ -951,28 +870,10 @@ const LIGHT_PILL_TINT: f32 = 0.5;
 const CHAT_TINT: f32 = 0.82;
 /// How much of the panel colour tints a vibrant sidebar.
 const SIDEBAR_TINT: f32 = 0.35;
-/// How much black the rail lays over the chat list's colour in a light
-/// palette.
-const RAIL_SHADE: f32 = 0.05;
-/// The same in a dark palette, whose panel is already near black.
-const DARK_RAIL_SHADE: f32 = 0.22;
-/// How much denser than the palette's shadow colour a bubble's shadow is.
-const SHADOW_DENSITY: f32 = 1.04;
-/// How far a dark theme's raised edge moves from the surface toward the text.
-const DARK_EDGE_TINT: f32 = 0.128;
 /// The light palette's shadow opacity, the most a raised surface casts.
 const LIGHT_SHADOW_ALPHA: u8 = 50;
-/// How far a light theme's raised edge moves from the surface toward white.
-const LIGHT_EDGE_TINT: f32 = 0.48;
 /// How thick the raised edge is, in points.
 pub const RAISED_EDGE: f32 = 1.0;
-
-/// `color` with its opacity scaled by `factor`, up to opaque.
-fn denser(color: Color32, factor: f32) -> Color32 {
-    let [r, g, b, a] = color.to_srgba_unmultiplied();
-    let alpha = (f32::from(a) * factor).round().clamp(0.0, 255.0) as u8;
-    Color32::from_rgba_unmultiplied(r, g, b, alpha)
-}
 
 /// Converts HSL to color bytes for non-egui drawing.
 pub fn hsl_rgb(hue: f32, saturation: f32, lightness: f32) -> [u8; 3] {
@@ -2197,15 +2098,12 @@ mod tests {
             for colour in &colours {
                 let mut palette = base;
                 palette.bubble_out = crate::wallpaper::sent_fill(*colour, palette.dark);
-                assert!(palette.showcase(), "{colour:?} lost the layout");
                 assert_eq!(palette.showcase_dark(), family == Showcase::Dark);
                 // The bubble's own contents keep it too.
                 assert_eq!(palette.on_bubble(true).showcase, family);
                 assert_eq!(palette.rail(), base.rail());
             }
         }
-        // Messages and custom themes stay outside it.
-        assert!(!Palette::messages().classified().showcase());
     }
 
     /// The design system's scroll rule: a scroll bar never lies over
@@ -2454,53 +2352,34 @@ mod tests {
     }
 
     #[test]
-    fn raised_surfaces_get_a_lit_edge_and_a_denser_shadow() {
+    fn surfaces_are_separated_by_fill_steps_never_by_shadow_or_edge() {
         let preset = |name: &str| {
             crate::theme::presets()
                 .find(|theme| theme.filename == name)
                 .unwrap()
                 .palette
         };
-        // A mid-dark custom palette follows too.
         let mut mid = Palette::dark();
         mid.chat = Color32::from_rgb(0x3a, 0x3f, 0x4b);
-        mid.bubble_in = Color32::from_rgb(0x4c, 0x52, 0x60);
         let palettes = [
             Palette::dark(),
             preset("Catppuccin.json"),
             mid,
             Palette::light(),
             preset("Catppuccin Latte.json"),
+            Palette::messages(),
         ];
-        let luminance = |color: Color32| contrast(color, Color32::BLACK);
         for palette in palettes {
             for fill in [palette.bubble_in, palette.bubble_out, palette.panel] {
-                let edge = palette.raised_edge(fill);
-                // Lighter than the surface, or the same where it is white.
-                assert!(
-                    luminance(edge) > luminance(fill) || fill == Color32::WHITE,
-                    "{fill:?} -> {edge:?}"
-                );
-                if palette.dark {
-                    // Close to a bubble: a hint, not an outline.
-                    if fill != palette.panel {
-                        let lift = contrast(edge, palette.chat) / contrast(fill, palette.chat);
-                        assert!(lift > 1.05 && lift < 1.6, "{fill:?} -> {edge:?}: {lift}");
-                    }
-                } else {
-                    // Toward white, never toward the dark text.
-                    assert_eq!(edge, fill.lerp_to_gamma(Color32::WHITE, LIGHT_EDGE_TINT));
-                }
+                assert_eq!(palette.raised_edge(fill), fill);
             }
-            // The same lift in every theme, as heavy as the light theme's.
-            let shadow = palette.bubble_shadow();
-            assert_eq!((shadow.offset, shadow.blur), ([0, 2], 6));
-            assert_eq!(
-                shadow.color,
-                Palette::light().bubble_shadow().color,
-                "{:?}",
-                palette.shadow
-            );
+            for shadow in [
+                palette.bubble_shadow(),
+                palette.float_shadow(),
+                palette.modal_shadow(),
+            ] {
+                assert_eq!(shadow, egui::epaint::Shadow::NONE);
+            }
         }
     }
 

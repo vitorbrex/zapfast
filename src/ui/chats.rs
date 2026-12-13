@@ -515,7 +515,7 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 } else {
                     name.into_owned()
                 };
-                let response = if palette.showcase() {
+                let response = {
                     // The reference: a 40 px disc in the text colour.
                     theme::circle_button_sized(
                         ui,
@@ -525,16 +525,6 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                         palette.text,
                         palette.text.lerp_to_gamma(palette.panel, 0.15),
                         palette.panel,
-                        tooltip.as_ref(),
-                    )
-                } else {
-                    theme::icon_button_sized(
-                        ui,
-                        Icon::SquarePen,
-                        theme::button::ICON_MD,
-                        theme::button::GLYPH_LG,
-                        palette.secondary,
-                        palette.text,
                         tooltip.as_ref(),
                     )
                 };
@@ -2109,7 +2099,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         );
         let mut x = left;
         // The showcase's preview line is 14 px, as on the reference.
-        let preview_size = if palette.showcase() { 14.0 } else { 13.0 };
+        let preview_size = 14.0;
         let typing = app.typing_in(&chat.id);
         let preview = if !typing.is_empty() {
             let recording = typing[0].2 == ChatActivity::RecordingAudio;
@@ -2189,8 +2179,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             }
             // The showcase marks a photo, a voice message and the like with
             // its kind's icon before the words, as the reference does.
-            if palette.showcase()
-                && last.labelled
+            if last.labelled
                 && let Some(icon) = summary_icon(&last.summary)
             {
                 let icon_rect =

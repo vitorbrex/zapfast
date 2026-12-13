@@ -128,18 +128,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             header.bottom(),
         );
     }
-    // The chat list, or its rail of avatars, stands at the header's level
-    // beside the conversation: it casts the same shadow across it, from
-    // under the header down. A narrow window has no list beside it.
-    if !super::narrow(ui.ctx()) {
-        widgets::paint_shadow_beside(
-            ui,
-            &app.palette,
-            header.left(),
-            header.bottom(),
-            ui.max_rect().bottom(),
-        );
-    }
 }
 
 /// Height of the pinned-message line under the header. It is one line
@@ -502,50 +490,7 @@ fn empty_showcase(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn empty(app: &mut App, ui: &mut egui::Ui) {
-    let palette = app.palette;
-    if palette.showcase() {
-        return empty_showcase(app, ui);
-    }
-    let rect = ui.max_rect();
-    let center = rect.center() - vec2(0.0, 30.0);
-    // The official logo, the z beside the word zapfast, in place of the
-    // old disc and title.
-    let logo_height = 40.0;
-    let logo = Rect::from_center_size(
-        center - vec2(0.0, 20.0),
-        vec2(logo_height * 193.07 / 48.0, logo_height),
-    );
-    let source = if palette.dark {
-        egui::include_image!("../../assets/brand/logo-horizontal-escuro.svg")
-    } else {
-        egui::include_image!("../../assets/brand/logo-horizontal-claro.svg")
-    };
-    egui::Image::new(source)
-        .fit_to_exact_size(logo.size())
-        .paint_at(ui, logo);
-    ui.painter().text(
-        center + vec2(0.0, 30.0),
-        Align2::CENTER_CENTER,
-        if app.chats.is_empty() {
-            crate::i18n::gettext(app.locale, "Your chats appear on the left as they load.")
-        } else {
-            crate::i18n::gettext(app.locale, "Select a chat on the left.")
-        },
-        theme::regular(14.0),
-        palette.secondary,
-    );
-    if app.settings.show_shortcut_hints {
-        ui.painter().text(
-            center + vec2(0.0, 56.0),
-            Align2::CENTER_CENTER,
-            super::keys::label(
-                crate::i18n::gettext(app.locale, "Ctrl+K to search · ? for keyboard shortcuts")
-                    .as_ref(),
-            ),
-            theme::regular(12.5),
-            palette.dim,
-        );
-    }
+    empty_showcase(app, ui);
 }
 
 /// The share of a vibrant header, from its bottom, over which its frost and
@@ -676,11 +621,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 // frosted, with the veil drawn beneath the header instead.
                 .fill(fill)
                 // The showcase's header is 64 tall with 16 at the sides.
-                .inner_margin(if palette.showcase() {
-                    Margin::symmetric(16, 10)
-                } else {
-                    Margin::symmetric(16, 8)
-                }),
+                .inner_margin(Margin::symmetric(16, 10)),
         )
         .show(ui, |ui| {
             // The chat list, expanded or collapsed, clears the traffic lights.

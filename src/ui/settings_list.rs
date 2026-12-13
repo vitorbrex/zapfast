@@ -82,8 +82,8 @@ impl Category {
 
 /// Whether the showcase's split Settings applies: its own themes, and a
 /// window wide enough for the list column.
-pub fn applies(app: &App, ctx: &egui::Context) -> bool {
-    app.palette.showcase() && !super::narrow(ctx)
+pub fn applies(ctx: &egui::Context) -> bool {
+    !super::narrow(ctx)
 }
 
 /// Measured on the reference, from the list column's left edge.

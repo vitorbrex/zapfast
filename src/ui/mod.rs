@@ -425,11 +425,7 @@ fn central_background(app: &App) -> egui::Color32 {
         // No chat is open: the theme's own chat colour, not a wallpaper
         // colour picked for conversations (#829). The showcase themes use
         // the navigation colour here, as the reference does.
-        if app.palette.showcase() {
-            app.palette.rail()
-        } else {
-            app.palette.chat
-        }
+        app.palette.rail()
     } else {
         app.palette.panel
     }

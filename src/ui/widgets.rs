@@ -835,10 +835,8 @@ pub fn tick_status(status: Delivery) -> Option<MessageStatus> {
     })
 }
 
-/// Size of an unread count: 12/600 on the reference, 11 elsewhere.
-fn badge_size(palette: &Palette) -> f32 {
-    if palette.showcase() { 12.0 } else { 11.0 }
-}
+/// Size of an unread count: 12/600, as on the reference.
+const BADGE_SIZE: f32 = 12.0;
 
 /// Chat-row unread badge.
 pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool) -> f32 {
@@ -854,7 +852,7 @@ pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool
     };
     let galley = ui
         .painter()
-        .layout_no_wrap(label, theme::semibold(badge_size(palette)), ink);
+        .layout_no_wrap(label, theme::semibold(BADGE_SIZE), ink);
     let width = (galley.size().x + 12.0).max(20.0);
     let rect = Rect::from_center_size(at, vec2(width, 20.0));
     let fill = if muted { palette.dim } else { palette.dot() };
@@ -1289,7 +1287,6 @@ fn menu_item_row(
     if ui.is_rect_visible(rect) {
         // The showcase's rows, measured: an 18 px icon in the label's
         // colour 11 px in, the 14 px label 40 px in.
-        let showcase = palette.showcase();
         // Pointer and keyboard focus share one highlight: the layer's own
         // focus ring is off (`no_focus_ring_in_layer`), so a focused row
         // never gets a block and an edge of its own.
@@ -1319,11 +1316,7 @@ fn menu_item_row(
         } else {
             palette.text
         };
-        let (inset, size, gap, font) = if showcase {
-            (11.0, 18.0, 29.0, 14.0)
-        } else {
-            (10.0, 16.0, 26.0, 13.5)
-        };
+        let (inset, size, gap, font) = (11.0, 18.0, 29.0, 14.0);
         let mut x = rect.left() + inset;
         let icon = match check {
             Some(true) => Some(Icon::Check),
@@ -1340,10 +1333,8 @@ fn menu_item_row(
                     menu_danger_ink(palette)
                 } else if let Some(tint) = tint {
                     tint
-                } else if showcase || check.is_some() {
-                    palette.text
                 } else {
-                    palette.secondary
+                    palette.text
                 },
                 size,
             )
@@ -1571,11 +1562,7 @@ pub(crate) const MENU_ROW_RADIUS: u8 = 12;
 
 pub fn menu_separator(ui: &mut Ui, palette: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
-    let stroke = if palette.showcase() {
-        egui::Stroke::new(1.0, palette.menu_hover())
-    } else {
-        palette.glass_edge()
-    };
+    let stroke = egui::Stroke::new(1.0, palette.menu_hover());
     ui.painter()
         .hline(rect.x_range().shrink(6.0), rect.center().y, stroke);
 }
@@ -1601,7 +1588,7 @@ pub fn menu_frame(palette: &Palette) -> egui::Frame {
         .fill(palette.popover())
         .stroke(egui::Stroke::new(1.0, palette.popover_edge()))
         .corner_radius(CornerRadius::same(MENU_RADIUS))
-        .inner_margin(egui::Margin::same(if palette.showcase() { 4 } else { 8 }))
+        .inner_margin(egui::Margin::same(4))
 }
 
 /// A text link over a 2 px underline in the link green, the links of the
@@ -2624,11 +2611,7 @@ pub fn row_highlight(ui: &Ui, palette: &Palette, rect: Rect, color: Color32) {
     // WhatsApp's row card: in from the list's left edge, clear of the
     // scroll bar on its right, a little gap between rows.
     // The showcase's card runs 4 px in from either side, as measured.
-    let card = if palette.showcase() {
-        Rect::from_min_max(rect.min + vec2(4.0, 2.0), rect.max - vec2(4.0, 2.0))
-    } else {
-        Rect::from_min_max(rect.min + vec2(11.0, 2.0), rect.max - vec2(20.0, 2.0))
-    };
+    let card = Rect::from_min_max(rect.min + vec2(4.0, 2.0), rect.max - vec2(4.0, 2.0));
     highlight_card(ui, palette, card, color);
 }
 
@@ -2877,9 +2860,6 @@ pub fn chip_scroll_row<R>(
     .inner
 }
 
-/// How far the shadow of a bar or panel reaches over the content beside it.
-const SHADOW_REACH: f32 = 9.0;
-
 /// A soft shadow cast downward from `edge`, for a bar that content scrolls
 /// under, beneath a hairline in the palette's outline colour. One gradient
 /// quad.
@@ -2889,9 +2869,6 @@ pub fn paint_shadow_below(ui: &Ui, palette: &Palette, left: f32, right: f32, edg
         0.0,
         palette.outline,
     );
-    let rect = Rect::from_min_max(pos2(left, edge), pos2(right, edge + SHADOW_REACH));
-    ui.painter()
-        .add(shadow_mesh(palette, rect, [true, true, false, false]));
 }
 
 /// The hairline down the right edge of a panel beside content, in the
@@ -2955,38 +2932,6 @@ pub fn paint_card_corners(ui: &Ui, palette: &Palette, rect: Rect) {
         egui::Stroke::new(f32::from(CARD_RADIUS), palette.rail()),
         egui::StrokeKind::Outside,
     );
-}
-
-/// The same shadow cast to the right of `edge`, from `top` to `bottom`: for
-/// a panel beside content on a lower level, as the chat list is beside the
-/// conversation. The panel draws its own hairline.
-pub fn paint_shadow_beside(ui: &Ui, palette: &Palette, edge: f32, top: f32, bottom: f32) {
-    let rect = Rect::from_min_max(pos2(edge, top), pos2(edge + SHADOW_REACH, bottom));
-    ui.painter()
-        .add(shadow_mesh(palette, rect, [true, false, false, true]));
-}
-
-/// One gradient quad over `rect`, dark at the corners marked in `dark`
-/// (left top, right top, right bottom, left bottom) and clear at the others.
-fn shadow_mesh(palette: &Palette, rect: Rect, dark: [bool; 4]) -> egui::Shape {
-    if palette.showcase() {
-        // The reference separates surfaces by fill steps and dividers only.
-        return egui::Shape::Noop;
-    }
-    let shade = palette.lift_shadow().gamma_multiply(0.64);
-    let mut mesh = egui::Mesh::default();
-    let corners = [
-        rect.left_top(),
-        rect.right_top(),
-        rect.right_bottom(),
-        rect.left_bottom(),
-    ];
-    for (corner, dark) in corners.into_iter().zip(dark) {
-        mesh.colored_vertex(corner, if dark { shade } else { Color32::TRANSPARENT });
-    }
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    egui::Shape::mesh(mesh)
 }
 
 pub use fastframe_ui::paint::Side;
@@ -3285,11 +3230,7 @@ fn dotted_chip(
     };
     let painter = ui.painter();
     // The showcase's chips are WhatsApp's 14/600 labels.
-    let font = if palette.showcase() {
-        theme::semibold(14.0)
-    } else {
-        theme::medium(13.3)
-    };
+    let font = theme::semibold(14.0);
     let text = painter.layout_no_wrap(label.to_owned(), font, color);
     let number =
         (count > 0).then(|| painter.layout_no_wrap(count.to_string(), theme::regular(11.5), color));
@@ -3952,46 +3893,6 @@ mod tests {
             "a submenu {} points wide leaves no gap in a {window}-point window",
             rect.width()
         );
-    }
-
-    /// The header's shadow and the chat list's are one shadow turned a
-    /// quarter: as dark at the edge casting it, clear as far into the content.
-    #[test]
-    fn a_panel_casts_beside_it_the_shadow_a_bar_casts_below() {
-        let palette = Palette::dark();
-        let mesh = |shape: egui::Shape| match shape {
-            egui::Shape::Mesh(mesh) => mesh,
-            other => panic!("not a mesh: {other:?}"),
-        };
-        let below = mesh(shadow_mesh(
-            &palette,
-            Rect::from_min_max(pos2(100.0, 50.0), pos2(400.0, 50.0 + SHADOW_REACH)),
-            [true, true, false, false],
-        ));
-        let beside = mesh(shadow_mesh(
-            &palette,
-            Rect::from_min_max(pos2(100.0, 50.0), pos2(100.0 + SHADOW_REACH, 300.0)),
-            [true, false, false, true],
-        ));
-        let shade = palette.lift_shadow().gamma_multiply(0.64);
-        assert_ne!(shade, Color32::TRANSPARENT);
-        for vertex in &below.vertices {
-            let at_edge = vertex.pos.y == 50.0;
-            assert_eq!(vertex.color == shade, at_edge, "{:?}", vertex.pos);
-            assert!(at_edge || vertex.color == Color32::TRANSPARENT);
-        }
-        for vertex in &beside.vertices {
-            let at_edge = vertex.pos.x == 100.0;
-            assert_eq!(vertex.color == shade, at_edge, "{:?}", vertex.pos);
-            assert!(at_edge || vertex.color == Color32::TRANSPARENT);
-        }
-        // Both reach equally far from their edge.
-        let reach = |mesh: &egui::Mesh, along: fn(&egui::epaint::Vertex) -> f32| {
-            let values: Vec<f32> = mesh.vertices.iter().map(along).collect();
-            values.iter().cloned().fold(f32::MIN, f32::max)
-                - values.iter().cloned().fold(f32::MAX, f32::min)
-        };
-        assert_eq!(reach(&below, |v| v.pos.y), reach(&beside, |v| v.pos.x));
     }
 
     /// Sent shows one tick and delivered, read or played two, where the
