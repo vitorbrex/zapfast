@@ -485,10 +485,7 @@ fn calendar_popup(app: &mut App, ui: &egui::Ui, palette: &Palette, button: Rect)
         .show(ui.ctx(), |ui| {
             widgets::menu_frame(palette)
                 .corner_radius(CornerRadius::same(12))
-                .stroke(Stroke::new(
-                    if palette.dark { 0.0 } else { 1.0 },
-                    palette.surface_active,
-                ))
+                .stroke(Stroke::new(0.0, palette.surface_active))
                 .inner_margin(Margin::symmetric(CARD_SIDE as i8, 8))
                 .show(ui, |ui| {
                     ui.set_width(CELL_W * 7.0);

@@ -2251,7 +2251,7 @@ fn paint_row_head(
     rect: Rect,
     head: &RowHead<'_>,
 ) -> RowLine {
-    let showcase = palette.showcase_dark();
+    let showcase = palette.showcase();
     if showcase {
         // The reference lights the open row and the hovered one alike, and
         // a press a step more.

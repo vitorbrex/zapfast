@@ -2440,7 +2440,7 @@ pub const CARD_RADIUS: u8 = 16;
 /// the list and the conversation stand apart by their own level, with no
 /// line between them.
 pub fn cards(palette: &Palette) -> bool {
-    palette.showcase_dark()
+    palette.showcase()
 }
 
 /// The frame of a pane drawn as a card: the window's level all around, the
@@ -2574,14 +2574,14 @@ pub fn bubble_shape(
         let top = rect.top();
         // WhatsApp Web's tail, measured: 8 by 13, its outer top corner
         // rounded (redrawn from the measures, not from its artwork).
-        let height = if palette.showcase_dark() {
+        let height = if palette.showcase() {
             SHOWCASE_TAIL_HEIGHT
         } else {
             TAIL_HEIGHT
         };
         let reach = height * (TAIL_WIDTH + into.abs()) / TAIL_WIDTH;
         let mut points = vec![pos2(edge + into, top), pos2(edge + into, top + reach)];
-        if palette.showcase_dark() {
+        if palette.showcase() {
             // A quadratic curve rounds the tip between the slope and the top.
             let tip = pos2(edge + out, top);
             let slope = (pos2(edge, top + height) - tip).normalized();
@@ -2870,11 +2870,7 @@ fn dotted_chip(
 
 /// The open filter chip's fill: WhatsApp's de-emphasised accent.
 fn chip_selected(palette: &Palette) -> Color32 {
-    if palette.dark {
-        palette.surface_active
-    } else {
-        Color32::from_rgb(0xf1, 0xee, 0xeb)
-    }
+    palette.surface_active
 }
 
 /// A closed filter chip's outline: the text colour at 20% over the list.
@@ -3638,7 +3634,10 @@ mod tests {
         assert_eq!((right.nw, right.ne), (BUBBLE_RADIUS, 0));
 
         let rect = Rect::from_min_size(pos2(100.0, 50.0), vec2(200.0, 40.0));
-        let palette = Palette::light();
+        let palette = Palette {
+            showcase: crate::theme::Showcase::No,
+            ..Palette::light()
+        };
         for (side, outside) in [(Side::Left, 92.0), (Side::Right, 308.0)] {
             let egui::Shape::Vec(shapes) =
                 bubble_shape(&palette, rect, palette.bubble_out, Some(side), 2.0, SCREEN)
