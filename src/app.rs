@@ -845,6 +845,16 @@ pub struct App {
     pub group_description_edit: Option<String>,
     /// The new-contact dialog's "Save to phone" box.
     pub new_contact_to_phone: bool,
+    /// ISO code of the country picked for the new contact's number.
+    pub new_contact_country: &'static str,
+    /// What is typed in the country list's search.
+    pub new_contact_country_search: String,
+    /// Demo/test: open the new contact's country list.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_country_menu: bool,
+    /// The number field was left or a save was tried, so a number that is
+    /// not valid yet may say so.
+    pub new_contact_phone_touched: bool,
     /// The new-contact form was opened from the new-chat panel, so it
     /// draws inside that panel and Back returns to it.
     pub new_contact_from_list: bool,
@@ -1864,6 +1874,11 @@ impl App {
             group_name_edit: None,
             group_description_edit: None,
             new_contact_to_phone: true,
+            new_contact_country: crate::countries::DEFAULT_ISO,
+            new_contact_country_search: String::new(),
+            #[cfg(any(test, feature = "demo"))]
+            open_country_menu: false,
+            new_contact_phone_touched: false,
             new_contact_from_list: false,
             sidebar_visible: true,
             #[cfg(any(test, feature = "demo"))]
@@ -1999,6 +2014,14 @@ impl App {
             .as_deref()
             .and_then(crate::model::phone_of)
             .and_then(crate::util::home_region)
+    }
+
+    /// The country a new contact's number starts in: the account's own,
+    /// else Brazil.
+    pub fn new_contact_default_country(&self) -> &'static str {
+        self.home_region()
+            .and_then(|region| crate::countries::by_iso(region.as_ref()))
+            .map_or(crate::countries::DEFAULT_ISO, |country| country.iso)
     }
 
     pub fn account_mut(&mut self) -> &mut Account {
@@ -10393,6 +10416,9 @@ impl App {
                 if dialog == Dialog::NewContact {
                     self.new_contact_to_phone = self.account().settings.save_contacts_to_phone;
                     self.new_contact_phone.clear();
+                    self.new_contact_country = self.new_contact_default_country();
+                    self.new_contact_country_search.clear();
+                    self.new_contact_phone_touched = false;
                     self.new_contact_name.clear();
                     self.new_contact_last.clear();
                     self.new_contact_pending = false;

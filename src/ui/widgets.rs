@@ -4854,6 +4854,155 @@ pub fn form_switch_row(
     response
 }
 
+/// Height a [`form_field`] takes before its note row opens.
+pub const FIELD_BODY: f32 =
+    FIELD_LABEL + 4.0 + FIELD_LABEL_GAP + FIELD_VALUE_ROW + FIELD_LINE_GAP + 2.0;
+
+/// A form field whose value is chosen from a menu rather than typed: the
+/// value (`flag` and `code`) on the field's text row, a chevron at the end
+/// and the field's hairline under it, which lights up and thickens while the
+/// menu is open or the control has focus. `width` is its whole width; its
+/// height is a field's, so the two sit on one row. `name` is what a screen
+/// reader says it is.
+pub fn field_selector(
+    ui: &mut Ui,
+    palette: &Palette,
+    name: &str,
+    flag: &str,
+    code: &str,
+    width: f32,
+    open: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, FIELD_BODY), Sense::click());
+    theme::reveal_focus(&response);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            ui.is_enabled(),
+            format!("{name}: {flag} {code}"),
+        )
+    });
+    let value_top = rect.top() + FIELD_LABEL + 4.0 + FIELD_LABEL_GAP;
+    let value_rect = Rect::from_min_max(
+        pos2(rect.left(), value_top),
+        pos2(rect.right(), value_top + FIELD_VALUE_ROW),
+    );
+    let lit = ui.ctx().animate_bool_with_time(
+        response.id.with("field-lit"),
+        open || response.has_focus(),
+        0.15,
+    );
+    let chevron = Rect::from_center_size(
+        pos2(rect.right() - FIELD_ICON / 2.0, value_rect.center().y),
+        Vec2::splat(FIELD_ICON),
+    );
+    theme::paint_icon(ui, Icon::ChevronDown, chevron, 16.0, palette.secondary);
+    let text = line(
+        ui,
+        &format!("{flag} {code}"),
+        theme::regular(FIELD_VALUE),
+        palette.text,
+        (chevron.left() - 4.0 - rect.left()).max(1.0),
+        1,
+    );
+    text.paint(
+        ui,
+        pos2(rect.left(), value_rect.center().y - text.size().y / 2.0),
+        palette.text,
+    );
+    let line_y = value_rect.bottom() + FIELD_LINE_GAP;
+    ui.painter().rect_filled(
+        Rect::from_min_max(
+            pos2(rect.left(), line_y),
+            pos2(rect.right(), line_y + egui::lerp(1.0..=2.0, lit)),
+        ),
+        0.0,
+        field_line(palette).lerp_to_gamma(palette.accent, lit),
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// One row of a country list: the flag, the name over the country's own name
+/// (when it differs), the calling code at the end and a check on the chosen
+/// one, which keeps the hover fill.
+pub fn country_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    flag: &str,
+    name: &str,
+    native: Option<&str>,
+    code: &str,
+    selected: bool,
+) -> egui::Response {
+    const HEIGHT: f32 = 48.0;
+    const PAD: f32 = 12.0;
+    const CHECK: f32 = 16.0;
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+    theme::reveal_focus(&response);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, name)
+    });
+    if ui.is_rect_visible(rect) {
+        if selected || response.hovered() {
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(MENU_ROW_RADIUS),
+                palette.menu_hover(),
+            );
+        }
+        let flag_line = line(ui, flag, theme::regular(20.0), palette.text, 32.0, 1);
+        flag_line.paint(
+            ui,
+            pos2(
+                rect.left() + PAD,
+                rect.center().y - flag_line.size().y / 2.0,
+            ),
+            palette.text,
+        );
+        let code_line = line(ui, code, theme::regular(14.0), palette.secondary, 64.0, 1);
+        let check_left = rect.right() - PAD - CHECK;
+        let code_left = check_left - 8.0 - code_line.size().x;
+        code_line.paint(
+            ui,
+            pos2(code_left, rect.center().y - code_line.size().y / 2.0),
+            palette.secondary,
+        );
+        if selected {
+            theme::paint_icon(
+                ui,
+                Icon::CheckMark,
+                Rect::from_center_size(
+                    pos2(check_left + CHECK / 2.0, rect.center().y),
+                    Vec2::splat(CHECK),
+                ),
+                CHECK,
+                palette.text,
+            );
+        }
+        let text_left = rect.left() + PAD + 32.0 + 8.0;
+        let text_width = (code_left - 8.0 - text_left).max(1.0);
+        let title = line(ui, name, theme::medium(15.0), palette.text, text_width, 1);
+        let sub = native.map(|native| {
+            line(
+                ui,
+                native,
+                theme::regular(13.0),
+                palette.secondary,
+                text_width,
+                1,
+            )
+        });
+        let block = title.size().y + sub.as_ref().map_or(0.0, |sub| sub.size().y);
+        let top = rect.center().y - block / 2.0;
+        title.paint(ui, pos2(text_left, top), palette.text);
+        if let Some(sub) = sub {
+            sub.paint(ui, pos2(text_left, top + title.size().y), palette.secondary);
+        }
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Small vote-count pill of the WDS poll details (`enquete-wds.md` §3):
 /// a dark plate, 12 px bold text at 80 %, 4 px corners, and a star after
 /// the count on the leading answer. Paints right-aligned so it ends at
