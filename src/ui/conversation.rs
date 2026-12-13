@@ -2926,7 +2926,7 @@ fn attach_item(
 
 /// The plus menu beside the composer: send files, take a photo, send
 /// documents or a location, or create a poll.
-fn composer_tools_menu(app: &mut App, chat: &Chat, plus: &egui::Response) {
+pub(crate) fn composer_tools_menu(app: &mut App, chat: &Chat, plus: &egui::Response) {
     let id = plus.id.with("composer-tools");
     let mut open = app.composer_tools_open;
     let picker_open = app.picker.is_some();
@@ -3688,6 +3688,104 @@ fn shows_sender_pictures(chat: &Chat) -> bool {
     chat.is_group()
 }
 
+/// The last messages of a chat drawn with the conversation's own bubbles, for
+/// the chat beside a call: pictures, stickers, voice notes, documents and the
+/// rest look and act as in the chat itself. Nothing here sends or opens
+/// anything directly: what a click asks for comes back as actions, which the
+/// caller queues. Draws nothing for a chat that is not on screen.
+pub(crate) fn call_chat_bubbles(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    chat_id: &str,
+    last: usize,
+) -> Vec<Action> {
+    let Some(chat) = app.chat(chat_id).cloned() else {
+        return Vec::new();
+    };
+    let messages: Vec<Message> = app
+        .conversations
+        .get(chat_id)
+        .map(|conversation| {
+            let skip = conversation.messages.len().saturating_sub(last);
+            conversation.messages[skip..].to_vec()
+        })
+        .unwrap_or_default();
+    let mut avatars = HashMap::new();
+    if shows_sender_pictures(&chat) {
+        for message in messages.iter().filter(|message| !message.from_me) {
+            if !avatars.contains_key(&message.sender) {
+                let picture = app.avatar(&message.sender);
+                avatars.insert(message.sender.clone(), picture);
+            }
+        }
+    }
+    let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
+    let mention_names = |id: &str| app.mention_name(id);
+    let keyboard_navigation = std::cell::Cell::new(false);
+    let view = View {
+        palette: app.palette,
+        locale: app.locale,
+        chat: &chat,
+        me: app.me.as_deref(),
+        auto_download: app.account().settings.auto_download,
+        connected: app.link.is_connected(),
+        account_receipts_off: app.account_receipts_off,
+        poll_voting: &app.poll_voting,
+        interactive_pending: &app.interactive_sending,
+        selecting: false,
+        anchor: None,
+        open_menu: None,
+        starred: app.stars.get(chat_id),
+        pins: app.pins.get(chat_id),
+        pin_notices: app
+            .chat_pins
+            .get(chat_id)
+            .map_or(&[][..], |rows| rows.as_slice()),
+        reaction: None,
+        reaction_menu: app.reaction_beside_menu,
+        reaction_emoji: &app.settings.reaction_emoji,
+        keyboard_navigation: &keyboard_navigation,
+        names_or: &names_or,
+        mention_names: &mention_names,
+        avatars: &avatars,
+        contacts: &app.contacts,
+        now: crate::util::now(),
+        animate: app.window_focused,
+        motion_playing: app
+            .motion_playing
+            .as_ref()
+            .filter(|(playing, _)| playing == chat_id)
+            .map(|(_, message)| message.as_str()),
+        player: &app.player,
+        voice_speed: app.voice_speed_in(Some(chat_id)),
+        video: &app.video,
+        copy_rows: None,
+        download_progress: app.download_progress.get(chat_id),
+    };
+    let mut actions = Vec::new();
+    for (index, message) in messages.iter().enumerate() {
+        let first_in_run = index
+            .checked_sub(1)
+            .and_then(|before| messages.get(before))
+            .is_none_or(|before| {
+                before.from_me != message.from_me || before.sender != message.sender
+            });
+        bubble(
+            ui,
+            &view,
+            message,
+            None,
+            RunPlace {
+                show_sender: first_in_run && !message.from_me && shows_sender_pictures(&chat),
+                show_avatar: false,
+                tailed: false,
+            },
+            &mut actions,
+        );
+    }
+    actions
+}
+
 /// How long the sticky date stays after the transcript stops moving.
 const STICKY_DATE_HOLD: f64 = 1.0;
 /// How long the sticky date takes to fade out.
@@ -3762,6 +3860,11 @@ struct TextSelectionRows {
 /// The conversation's messages. `under` is how much of the list's top lies
 /// beneath the header, which a vibrant window lays over it.
 fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
+    // The call screen covers this chat and draws its last messages itself,
+    // with the same bubbles: one list at a time keeps the widgets' ids apart.
+    if app.call_chat_covers(&chat.id) {
+        return;
+    }
     let palette = app.palette;
     // Taken up front: `names_or` below borrows the rest of `app` for the
     // whole function, so a pending scroll must come out before that.

@@ -134,12 +134,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     slide_shield(ctx, narrow, slide.is_some());
     focus::finish(ctx, main_navigation);
     update::show(app, ctx);
-    picker::show(app, ctx);
-    dialogs::show(app, ctx);
-    avatar_crop::show(app, ctx);
-    image_preview::show(app, ctx);
-    image_preview::show_sticker(app, ctx);
+    // With the call's chat open, what its tools raise (the emoji panel, a
+    // dialog, a picture's viewer) must stand over the call screen.
+    let over_call = app.call.is_some() && app.call_chat_open && !app.call_surface_hidden;
+    if !over_call {
+        picker::show(app, ctx);
+        dialogs::show(app, ctx);
+        avatar_crop::show(app, ctx);
+        image_preview::show(app, ctx);
+        image_preview::show_sticker(app, ctx);
+    }
     call::show(app, ctx);
+    if over_call {
+        picker::show(app, ctx);
+        dialogs::show(app, ctx);
+        avatar_crop::show(app, ctx);
+        image_preview::show(app, ctx);
+        image_preview::show_sticker(app, ctx);
+    }
     image_editor::show(app, ctx);
     viewfinder::show(app, ctx);
     overlay::finish(ctx);

@@ -184,30 +184,11 @@ impl App {
         self.with_call_account(|app| app.avatar(&chat))
     }
 
-    /// The last messages of the call's chat as `(ours, text)`, oldest first,
-    /// for the call screen's chat panel. Nothing while the lock hides the chat
-    /// or when the call belongs to no chat.
-    pub(crate) fn call_chat_lines(&mut self) -> Vec<(bool, String)> {
-        let Some(call) = self.call.as_ref() else {
-            return Vec::new();
-        };
-        if call.chat.is_empty() || self.call_is_private() {
-            return Vec::new();
-        }
-        let chat = call.chat.clone();
-        let locale = self.locale;
-        self.with_call_account(|app| {
-            let Some(conversation) = app.account().conversations.get(&chat) else {
-                return Vec::new();
-            };
-            let skip = conversation.messages.len().saturating_sub(40);
-            conversation
-                .messages
-                .iter()
-                .skip(skip)
-                .map(|message| (message.from_me, message.summary_in(locale)))
-                .collect()
-        })
+    /// Whether the call screen is up with its chat panel open over `chat`.
+    pub(crate) fn call_chat_covers(&self, chat: &str) -> bool {
+        self.call_chat_open
+            && !self.call_surface_hidden
+            && self.call.as_ref().is_some_and(|call| call.chat == chat)
     }
 
     /// Whether the call's chat panel can send: only for the account on screen,

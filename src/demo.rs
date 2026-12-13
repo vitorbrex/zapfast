@@ -3295,6 +3295,24 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 call_sample(app, false, part == "call-video-chat");
                 app.call_chat_open = true;
             }
+            // The same panel with only what carries media: a picture, a
+            // sticker, a document and a voice note, to read them in the column.
+            "call-chat-media" => {
+                call_sample(app, false, false);
+                app.call_chat_open = true;
+                let keep = [
+                    "ada-photo",
+                    "ada-sticker",
+                    "ada-doc",
+                    "ada-voice",
+                    "you-voice",
+                ];
+                if let Some(conversation) = app.conversations.get_mut(SAMPLES[0].id) {
+                    conversation
+                        .messages
+                        .retain(|message| keep.contains(&message.id.as_str()));
+                }
+            }
             // The microphone off, on a video call so the corner badge shows too.
             "call-muted" => {
                 call_sample(app, false, true);
@@ -11341,6 +11359,7 @@ mod tests {
             "call",
             "call-active",
             "call-chat",
+            "call-chat-media",
             "call-video-chat",
             "call-muted",
             "call-more",
