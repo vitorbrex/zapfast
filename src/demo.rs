@@ -1031,6 +1031,8 @@ pub fn populate(app: &mut App) {
         other: 4,
         other_bytes: 524_288,
     });
+    // Contacts who posted today wear the status ring in the chat list.
+    fill_statuses(app);
     app.scroll_to_bottom = true;
     app.focus_composer = false;
 }
@@ -1743,9 +1745,17 @@ fn message_info_sample(app: &mut App, recorded: bool) {
 /// and one new, a new picture, a picture that could not be downloaded, a
 /// new video, and a person whose only post was seen.
 fn statuses_sample(app: &mut App) {
+    app.page = Page::Updates;
+    fill_statuses(app);
+}
+
+/// The contacts' posts of the last day: Ada's two (one seen), Grace's
+/// picture, Katherine's failed download, Yael's video and Margaret's seen
+/// post. The chat list rings these contacts' pictures, the Updates page
+/// lists them.
+fn fill_statuses(app: &mut App) {
     use crate::model::StatusUpdate;
     use crate::ui::updates::BACKGROUNDS;
-    app.page = Page::Updates;
     let now = crate::util::now();
     let dir = app.dirs.media_cache_dir();
     let _ = std::fs::create_dir_all(&dir);
