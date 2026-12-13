@@ -3223,6 +3223,13 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.settings.show_wallpaper = true;
                 app.settings.sent_bubble = Some(crate::wallpaper::BUBBLES[8]);
             }
+            // A conversation with one colour of the bubble grid (`chat-bubble=9`).
+            choice if choice.starts_with("chat-bubble=") => {
+                let index: usize = choice["chat-bubble=".len()..].parse().unwrap_or(0);
+                app.open_chat = Some(SAMPLES[0].id.to_owned());
+                app.settings.sent_bubble =
+                    Some(crate::wallpaper::BUBBLES[index.min(crate::wallpaper::BUBBLES.len() - 1)]);
+            }
             // A conversation under one theme of the list (`chat-theme=2`).
             choice if choice.starts_with("chat-theme=") => {
                 let index: usize = choice["chat-theme=".len()..].parse().unwrap_or(0);

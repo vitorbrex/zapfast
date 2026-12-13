@@ -1113,6 +1113,33 @@ mod contrast_tests {
         }
     }
 
+    /// Inside a sent bubble of any grid colour, in both modes: the text and
+    /// the time read at 4.5:1 and the read ticks at 3:1 (WCAG 1.4.3, 1.4.11).
+    #[test]
+    fn everything_inside_a_sent_bubble_reads_for_every_colour_and_mode() {
+        let mut failures = Vec::new();
+        for (name, palette) in palettes() {
+            for base in BUBBLES {
+                let mut themed = palette;
+                themed.bubble_out = sent_fill(base, palette.dark);
+                let themed = themed.on_bubble(true);
+                let fill = themed.bubble_out;
+                for (what, colour, need) in [
+                    ("text", themed.text, 4.5),
+                    ("time", themed.secondary, 4.5),
+                    ("dim", themed.dim, 4.5),
+                    ("ticks", themed.read, 3.0),
+                ] {
+                    let ratio = contrast(crate::theme::shown_on(fill, colour), fill);
+                    if ratio < need {
+                        failures.push(format!("{name} {base:02x?} {what}: {ratio:.2} < {need}"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
     #[test]
     fn the_notification_dot_reads_at_3_to_1_in_every_theme() {
         let themes = [

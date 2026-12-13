@@ -665,10 +665,14 @@ impl Palette {
         if self.showcase_dark() {
             // WDS `bubble-meta`: time, ticks and secondary text in white at
             // 60 % on either bubble; read ticks in `icon-ack`.
+            // The text token of a recoloured bubble may be the dark one; time,
+            // ticks and secondary text move toward it until they read.
+            let meta = shown_on(fill, self.deemphasized());
+            let meta = readable_on(fill, meta, self.text, 4.5);
             return Self {
-                secondary: self.deemphasized(),
-                dim: self.deemphasized(),
-                read: Color32::from_rgb(0x53, 0xbd, 0xeb),
+                secondary: meta,
+                dim: meta,
+                read: readable_on(fill, Color32::from_rgb(0x53, 0xbd, 0xeb), self.text, 3.0),
                 ..*self
             };
         }
@@ -1980,6 +1984,15 @@ pub fn voice_badge_fill(palette: &Palette, own: bool, heard: bool) -> Color32 {
         .find(|color| contrast(*color, bubble) >= 3.0)
         .unwrap_or(Color32::BLACK);
     readable_on(bubble, base, toward, 3.0)
+
+}
+
+/// `color` as it shows over the opaque `under`: a translucent colour
+/// blended in, an opaque one as it is.
+pub fn shown_on(under: Color32, color: Color32) -> Color32 {
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    let over = Color32::from_rgb(r, g, b);
+    blend(under, over, f32::from(a) / 255.0)
 }
 
 /// Native macOS layout, also selectable in offline layout previews.
