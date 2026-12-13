@@ -204,7 +204,7 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
             theme::text(
                 ui,
                 gettext(locale, "Chat"),
-                theme::semibold(16.0),
+                theme::TextStyle::TitleCard.font(),
                 palette.text,
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -436,8 +436,18 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
                     ui.add_space(4.0);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        theme::text(ui, peer.clone(), theme::semibold(16.0), MINI_TEXT);
-                        theme::text(ui, status(locale, &call), theme::medium(14.0), MINI_MUTED);
+                        theme::text(
+                            ui,
+                            peer.clone(),
+                            theme::TextStyle::TitleCard.font(),
+                            MINI_TEXT,
+                        );
+                        theme::text(
+                            ui,
+                            status(locale, &call),
+                            theme::TextStyle::LabelButton.font(),
+                            MINI_MUTED,
+                        );
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         theme::icon(ui, Icon::Lock, 16.0, MINI_MUTED);
@@ -578,12 +588,12 @@ fn live(
                 widgets::avatar(ui, palette, peer, &call.chat, size, picture);
             }
             ui.add_space(20.0);
-            theme::text(ui, peer, theme::bold(26.0), palette.text);
+            theme::text(ui, peer, theme::TextStyle::TitlePage.font(), palette.text);
             ui.add_space(8.0);
             theme::text(
                 ui,
                 status(locale, call),
-                theme::medium(15.0),
+                theme::TextStyle::ListTitle.font(),
                 status_color(call, palette),
             );
             if call.video_requested {
@@ -595,7 +605,7 @@ fn live(
                         locale,
                         "Wants to switch to video: turn on your camera to answer",
                     ),
-                    theme::medium(12.5),
+                    theme::TextStyle::CaptionMedium.font(),
                     palette.accent,
                 );
             }
@@ -604,7 +614,7 @@ fn live(
                 theme::text(
                     ui,
                     gettext(locale, "Their camera is off"),
-                    theme::medium(12.5),
+                    theme::TextStyle::CaptionMedium.font(),
                     palette.secondary,
                 );
             }
@@ -612,9 +622,11 @@ fn live(
         });
     } else {
         // Over a picture, the name sits bottom left on a plate of its own.
-        let name =
-            ui.painter()
-                .layout_no_wrap(peer.to_owned(), theme::semibold(14.0), Color32::WHITE);
+        let name = ui.painter().layout_no_wrap(
+            peer.to_owned(),
+            theme::TextStyle::BodyStrong.font(),
+            Color32::WHITE,
+        );
         let plate = Rect::from_min_size(
             egui::pos2(
                 screen.left() + 16.0,
@@ -806,7 +818,7 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
             theme::text(
                 ui,
                 status(locale, call),
-                theme::medium(14.0),
+                theme::TextStyle::LabelButton.font(),
                 status_color(call, palette),
             );
         },
@@ -940,7 +952,7 @@ fn more_menu(ui: &mut egui::Ui, app: &mut App, palette: &Palette, anchor: Rect) 
                             egui::pos2(rect.left() + 44.0, rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             label,
-                            theme::medium(14.0),
+                            theme::TextStyle::LabelButton.font(),
                             palette.text,
                         );
                         if row.clicked() {
@@ -1057,7 +1069,7 @@ fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette
         theme::text(
             ui,
             template.replace("{name}", &lost.name),
-            theme::medium(12.5),
+            theme::TextStyle::CaptionMedium.font(),
             note_color(palette),
         );
     }
@@ -1066,7 +1078,7 @@ fn notes(ui: &mut egui::Ui, locale: Locale, call: &CallUpdate, palette: &Palette
         theme::text(
             ui,
             peer_audio_text(locale, audio),
-            theme::medium(12.5),
+            theme::TextStyle::CaptionMedium.font(),
             note_color(palette),
         );
     }
@@ -1333,7 +1345,12 @@ impl Picker<'_> {
             ui.set_width(PICKER);
             ui.horizontal(|ui| {
                 theme::icon(ui, self.icon, 13.0, self.palette.secondary);
-                theme::text(ui, self.title, theme::medium(12.0), self.palette.secondary);
+                theme::text(
+                    ui,
+                    self.title,
+                    theme::TextStyle::MetaMedium.font(),
+                    self.palette.secondary,
+                );
             });
             ui.add_space(4.0);
             // The default first, then what the machine has, as the system
@@ -1415,12 +1432,17 @@ fn ringing(
         let size = (area.height() * 0.24).clamp(96.0, 160.0);
         widgets::avatar(ui, palette, who.peer, &call.chat, size, who.picture);
         ui.add_space(20.0);
-        theme::text(ui, who.peer, theme::bold(26.0), palette.text);
+        theme::text(
+            ui,
+            who.peer,
+            theme::TextStyle::TitlePage.font(),
+            palette.text,
+        );
         ui.add_space(8.0);
         theme::text(
             ui,
             incoming_text(locale, call, who.caller),
-            theme::medium(15.0),
+            theme::TextStyle::ListTitle.font(),
             palette.secondary,
         );
         // Who is on the group call already, by their pictures.
@@ -1511,7 +1533,7 @@ fn faces(ui: &mut egui::Ui, palette: &Palette, people: &[&CallPerson]) {
             at.center(),
             egui::Align2::CENTER_CENTER,
             format!("+{extra}"),
-            theme::semibold(13.0),
+            theme::TextStyle::SecondaryStrong.font(),
             palette.text,
         );
     }
@@ -1601,12 +1623,17 @@ fn group_live(
     let header = Rect::from_min_size(area.min, vec2(area.width(), 52.0)).shrink2(vec2(56.0, 0.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
         ui.vertical_centered(|ui| {
-            theme::text(ui, who.peer, theme::bold(19.0), palette.text);
+            theme::text(
+                ui,
+                who.peer,
+                theme::TextStyle::TitleSection.font(),
+                palette.text,
+            );
             ui.add_space(2.0);
             theme::text(
                 ui,
                 status(locale, call),
-                theme::medium(13.5),
+                theme::TextStyle::CompactMedium.font(),
                 status_color(call, palette),
             );
         });
@@ -1720,7 +1747,7 @@ fn group_live(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     format!("+{rest}"),
-                    theme::bold(24.0),
+                    theme::TextStyle::TitlePage.font(),
                     palette.secondary,
                 );
             }
@@ -1784,9 +1811,11 @@ fn video_tile(ui: &mut egui::Ui, name: &str, texture: egui::TextureId, uv: Rect,
         .uv(uv)
         .corner_radius(CornerRadius::same(14))
         .paint_at(ui, rect);
-    let label = ui
-        .painter()
-        .layout_no_wrap(name.to_owned(), theme::semibold(13.0), Color32::WHITE);
+    let label = ui.painter().layout_no_wrap(
+        name.to_owned(),
+        theme::TextStyle::SecondaryStrong.font(),
+        Color32::WHITE,
+    );
     let width = label.size().x.min(rect.width() - 36.0).max(0.0);
     let plate = Rect::from_min_size(
         egui::pos2(
@@ -1889,12 +1918,12 @@ fn person_tile(
             } else {
                 palette.secondary
             };
-            theme::text(ui, &person.name, theme::semibold(14.0), color);
+            theme::text(ui, &person.name, theme::TextStyle::BodyStrong.font(), color);
             if !person.joined {
                 theme::text(
                     ui,
                     gettext(locale, "Invited"),
-                    theme::medium(12.0),
+                    theme::TextStyle::MetaMedium.font(),
                     palette.dim,
                 );
             }
@@ -1918,7 +1947,12 @@ fn answer(
         |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             let response = control(ui, icon, fill, tint, label, enabled);
-            theme::text(ui, label, theme::medium(13.0), palette.secondary);
+            theme::text(
+                ui,
+                label,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.secondary,
+            );
             response
         },
     )

@@ -50,21 +50,26 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         theme::text(
             ui,
             crate::i18n::gettext(locale, "Create poll"),
-            theme::medium(15.0),
+            theme::TextStyle::ListTitle.font(),
             palette.text,
         );
     });
     // Gaps from `enquete-wds.md` §2: the first section title about 60 px
     // below the panel's top, each section title 57-60 px above its field.
     let section = |ui: &mut egui::Ui, title: &str, below: f32| {
-        theme::text(ui, title, theme::bold(17.0), palette.text);
+        theme::text(
+            ui,
+            title,
+            theme::TextStyle::TitleSection.font(),
+            palette.text,
+        );
         ui.add_space(below);
     };
     ui.add_space(12.0);
     ui.add_enabled_ui(!app.poll_creating, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         section(ui, &crate::i18n::gettext(locale, "Question"), 35.0);
-        let format = egui::TextFormat::simple(theme::regular(15.0), palette.text);
+        let format = egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
         let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
             crate::bidi::layout_field(ui, text.as_str(), &format)
         };
@@ -82,7 +87,7 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
                 .char_limit(255)
                 .align(egui::Align2([question_align, egui::Align::TOP]))
                 .layouter(&mut layouter),
-            theme::regular(15.0),
+            theme::TextStyle::BodyLarge.font(),
             0.0,
             None,
         );
@@ -96,7 +101,8 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             .max_height(height)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let answer_format = egui::TextFormat::simple(theme::regular(15.0), palette.text);
+                let answer_format =
+                    egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
                 let mut answer_layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
                     crate::bidi::layout_field(ui, text.as_str(), &answer_format)
                 };
@@ -134,7 +140,7 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
                             .char_limit(100)
                             .align(egui::Align2([answer_align, egui::Align::TOP]))
                             .layouter(&mut answer_layouter),
-                        theme::regular(15.0),
+                        theme::TextStyle::BodyLarge.font(),
                         if removable { 28.0 } else { 0.0 },
                         if removable { Some(&mut trailing) } else { None },
                     );
@@ -164,7 +170,12 @@ fn showcase_create(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let valid = draft.validated();
     ui.add_space(8.0);
     if let Err(error) = valid.as_ref() {
-        theme::text(ui, error.said(locale), theme::regular(12.0), palette.dim);
+        theme::text(
+            ui,
+            error.said(locale),
+            theme::TextStyle::Meta.font(),
+            palette.dim,
+        );
     }
     // Footer: a 76 px band across the whole panel in the neutral surface
     // grey (the human's choice over the reference's blue). The send disc
@@ -288,7 +299,7 @@ fn showcase_ballot(
             let title = widgets::line(
                 ui,
                 question,
-                theme::semibold(16.0),
+                theme::TextStyle::TitleCard.font(),
                 palette.text,
                 width,
                 usize::MAX,
@@ -314,7 +325,7 @@ fn showcase_ballot(
                     pos2(rect.left() + 20.0, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     hint,
-                    theme::regular(13.0),
+                    theme::TextStyle::Secondary.font(),
                     palette.secondary,
                 );
             }
@@ -335,7 +346,7 @@ fn showcase_ballot(
                 let tally = widgets::line(
                     ui,
                     &count.to_string(),
-                    theme::bold(15.0),
+                    theme::TextStyle::TitleSubpage.font(),
                     palette.text,
                     f32::INFINITY,
                     1,
@@ -353,7 +364,7 @@ fn showcase_ballot(
                 let label = widgets::line(
                     ui,
                     option,
-                    theme::regular(15.0),
+                    theme::TextStyle::BodyLarge.font(),
                     palette.text,
                     (width - SHOWCASE_LABEL_X - side).max(50.0),
                     3,
@@ -480,7 +491,7 @@ fn showcase_ballot(
                 None
             };
             if let Some(status) = status {
-                widgets::rich_text(ui, &status, theme::regular(11.0), palette.dim);
+                widgets::rich_text(ui, &status, theme::TextStyle::Micro.font(), palette.dim);
             }
         });
     if enabled
@@ -546,7 +557,7 @@ pub fn results_button(
     }
     let (rule, font, ink) = (
         palette.text.gamma_multiply(0.10),
-        theme::medium(14.0),
+        theme::TextStyle::LabelButton.font(),
         // WDS `poll-show-votes`.
         egui::Color32::from_rgb(0x21, 0xc0, 0x63),
     );
@@ -608,7 +619,7 @@ fn showcase_results(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
         theme::text(
             ui,
             crate::i18n::gettext(locale, "Poll results"),
-            theme::medium(15.0),
+            theme::TextStyle::ListTitle.font(),
             palette.text,
         );
     });
@@ -638,7 +649,7 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
             widgets::rich_text(
                 ui,
                 &crate::i18n::gettext(locale, "This poll is no longer available."),
-                theme::regular(15.0),
+                theme::TextStyle::BodyLarge.font(),
                 palette.secondary,
             );
         });
@@ -656,7 +667,14 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
     padded(ui, &mut |ui| {
         // The whole question wraps: the panel never hides it behind "…".
         let width = ui.available_width().max(1.0);
-        let lines = widgets::line(ui, question, theme::regular(20.0), palette.text, width, 8);
+        let lines = widgets::line(
+            ui,
+            question,
+            theme::TextStyle::Headline.font(),
+            palette.text,
+            width,
+            8,
+        );
         let (rect, _) = ui.allocate_exact_size(lines.size(), egui::Sense::hover());
         lines.paint(ui, rect.min, palette.text);
         if !state.history_complete {
@@ -667,7 +685,7 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
                     locale,
                     "Earlier votes may still be missing. Results update as they arrive.",
                 ),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.secondary,
             );
         }
@@ -693,7 +711,7 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
                 let label = widgets::line(
                     ui,
                     option,
-                    theme::regular(16.0),
+                    theme::TextStyle::BodyLarge.font(),
                     palette.text,
                     text_width,
                     usize::MAX,
@@ -757,14 +775,14 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
                             let name = widgets::line(
                                 ui,
                                 &voter.name,
-                                theme::regular(16.0),
+                                theme::TextStyle::BodyLarge.font(),
                                 palette.text,
                                 width,
                                 1,
                             );
                             let stamp = ui.painter().layout_no_wrap(
                                 crate::util::moment_stamp(locale, voter.timestamp),
-                                theme::regular(15.0),
+                                theme::TextStyle::BodyLarge.font(),
                                 palette.text.gamma_multiply(0.6),
                             );
                             let total = name.size().y + 2.0 + stamp.size().y;
@@ -786,7 +804,7 @@ pub fn showcase_results_body(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &
                                 locale,
                                 "Participant details are not available yet",
                             ),
-                            theme::regular(13.0),
+                            theme::TextStyle::Secondary.font(),
                             palette.secondary,
                         );
                     });

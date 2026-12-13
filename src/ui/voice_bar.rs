@@ -102,7 +102,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let clock = widgets::line(
         ui,
         &crate::markup::plain(&clock, &[]),
-        theme::regular(12.0),
+        theme::TextStyle::Meta.font(),
         palette.secondary,
         60.0,
         1,
@@ -117,7 +117,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let label = widgets::line(
         ui,
         &crate::markup::plain(&title, &[]),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.text,
         (clock_left - 8.0 - text_left).max(1.0),
         1,

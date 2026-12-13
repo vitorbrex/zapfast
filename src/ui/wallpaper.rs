@@ -120,7 +120,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, title: &str, reset: Option<Vec<Actio
         {
             app.actions.push(back);
         }
-        theme::text(ui, title, theme::bold(24.0), palette.text);
+        theme::text(ui, title, theme::TextStyle::TitlePage.font(), palette.text);
         if let Some(actions) = reset {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let label = tr(app, "Reset");
@@ -146,14 +146,19 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             // Leave room for the pill: a long subtitle wraps instead of touching it.
             ui.set_max_width((ui.available_width() - 104.0).max(120.0));
-            theme::text(ui, tr(app, "Themes"), theme::semibold(18.0), palette.text);
+            theme::text(
+                ui,
+                tr(app, "Themes"),
+                theme::TextStyle::TitleHeader.font(),
+                palette.text,
+            );
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(tr(
                         app,
                         "This changes the colour and wallpaper of the chat.",
                     ))
-                    .font(theme::regular(14.0))
+                    .font(theme::TextStyle::Body.font())
                     .color(palette.secondary),
                 )
                 .wrap()
@@ -213,7 +218,7 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
     theme::text(
         ui,
         tr(app, "Customize"),
-        theme::semibold(18.0),
+        theme::TextStyle::TitleHeader.font(),
         palette.text,
     );
     ui.add_space(8.0);
@@ -554,9 +559,11 @@ fn tile_card(app: &mut App, ui: &mut egui::Ui, tile: Tile, size: Vec2, choice: W
                 palette.text,
             );
             let label = tr(app, "Send image");
-            let galley = ui
-                .painter()
-                .layout_no_wrap(label, theme::medium(13.0), palette.text);
+            let galley = ui.painter().layout_no_wrap(
+                label,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.text,
+            );
             let at = pos2(
                 rect.center().x - galley.size().x / 2.0,
                 rect.center().y + 10.0,
@@ -819,7 +826,7 @@ fn settings_row<R: Default>(
                 theme::paint_icon(ui, icon, rect, 24.0, palette.secondary);
                 ui.add_space(8.0);
             }
-            theme::text(ui, label, theme::regular(16.0), palette.text);
+            theme::text(ui, label, theme::TextStyle::BodyLarge.font(), palette.text);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 result = trailing(ui);
             });
@@ -851,9 +858,11 @@ fn nav_row(
         Vec2::splat(24.0),
     );
     theme::paint_icon(ui, icon, icon_rect, 24.0, palette.secondary);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), theme::regular(16.0), palette.text);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::TextStyle::BodyLarge.font(),
+        palette.text,
+    );
     let at = pos2(
         icon_rect.right() + 12.0,
         rect.center().y - galley.size().y / 2.0,
@@ -875,9 +884,11 @@ fn nav_row(
 
 /// The "See all" pill: an outline, link-coloured text.
 fn outline_pill(ui: &mut egui::Ui, palette: &Palette, label: &str) -> egui::Response {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), theme::medium(14.0), palette.link);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::TextStyle::LabelButton.font(),
+        palette.link,
+    );
     let size = vec2(galley.size().x + 32.0, 32.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);

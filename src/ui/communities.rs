@@ -117,7 +117,7 @@ pub fn paint_card_badge(
     let text = widgets::line(
         ui,
         name,
-        theme::medium(10.5),
+        theme::TextStyle::MicroMedium.font(),
         palette.text,
         max_text_width,
         1,
@@ -336,11 +336,9 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         .unread
         .is_some_and(|(count, marked, _)| count > 0 || marked);
     let stamp_color = if unread { palette.accent } else { palette.dim };
-    let stamp = ui.painter().layout_no_wrap(
-        entry.stamp,
-        theme::regular(row_layout::STAMP_SIZE),
-        stamp_color,
-    );
+    let stamp = ui
+        .painter()
+        .layout_no_wrap(entry.stamp, row_layout::STAMP.font(), stamp_color);
     let name_top = rect.top() + row_layout::NAME_TOP;
     ui.painter().galley(
         pos2(right - stamp.size().x, name_top + 1.0),
@@ -348,9 +346,9 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         stamp_color,
     );
     let name_font = if unread {
-        theme::semibold(row_layout::NAME_SIZE)
+        row_layout::NAME_UNREAD.font()
     } else {
-        theme::medium(row_layout::NAME_SIZE)
+        row_layout::NAME.font()
     };
     let name_width = (right - stamp.size().x - 8.0 - left).max(0.0);
     widgets::line(ui, entry.title, name_font, palette.text, name_width, 1).paint(
@@ -385,7 +383,7 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
     widgets::line(
         ui,
         entry.line,
-        theme::regular(row_layout::LINE_SIZE),
+        row_layout::LINE.font(),
         line_color,
         (line_right - left).max(0.0),
         1,
@@ -511,7 +509,7 @@ fn community_rows(
             let text = widgets::line(
                 ui,
                 &label,
-                theme::medium(row_layout::LINE_SIZE),
+                theme::TextStyle::LabelButton.font(),
                 ink,
                 (rect.width() - row_layout::TEXT_LEFT - row_layout::RIGHT_INSET).max(0.0),
                 1,
@@ -677,14 +675,14 @@ fn header(app: &mut App, ui: &mut egui::Ui, community: &CommunityInfo, subtitle:
                                 widgets::rich_text(
                                     ui,
                                     &community.name,
-                                    theme::semibold(15.0),
+                                    theme::TextStyle::TitleCard.font(),
                                     palette.text,
                                 );
                                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                                     widgets::rich_text(
                                         ui,
                                         subtitle,
-                                        theme::regular(12.5),
+                                        theme::TextStyle::Caption.font(),
                                         palette.secondary,
                                     );
                                 });
@@ -809,7 +807,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                 theme::paragraph(
                                     ui,
                                     description,
-                                    theme::regular(13.5),
+                                    theme::TextStyle::Compact.font(),
                                     palette.secondary,
                                 );
                             });
@@ -871,7 +869,12 @@ const SECTION_GAP: f32 = 16.0;
 /// A section's title in the overview, its room above it.
 fn section(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     ui.add_space(SECTION_GAP);
-    theme::text(ui, label, theme::semibold(13.5), palette.secondary);
+    theme::text(
+        ui,
+        label,
+        theme::TextStyle::CompactStrong.font(),
+        palette.secondary,
+    );
     ui.add_space(4.0);
 }
 
@@ -927,7 +930,7 @@ fn unjoined_subgroup_row(
     widgets::line(
         ui,
         &sg.name,
-        theme::medium(row_layout::NAME_SIZE),
+        row_layout::NAME.font(),
         palette.text,
         (right - left).max(0.0),
         1,
@@ -941,7 +944,7 @@ fn unjoined_subgroup_row(
         widgets::line(
             ui,
             &members_count_label(locale, count as usize),
-            theme::regular(row_layout::LINE_SIZE),
+            row_layout::LINE.font(),
             palette.dim,
             (right - left).max(0.0),
             1,
@@ -982,7 +985,7 @@ pub fn switcher_popup(
             let name = widgets::line(
                 ui,
                 &community.name,
-                theme::semibold(13.0),
+                theme::TextStyle::SecondaryStrong.font(),
                 palette.text,
                 220.0,
                 1,
@@ -996,7 +999,7 @@ pub fn switcher_popup(
                     gettext(locale, "Community"),
                     groups_count_label(locale, visible.len())
                 ),
-                theme::regular(11.0),
+                theme::TextStyle::Micro.font(),
                 palette.dim,
             );
         });
@@ -1076,7 +1079,7 @@ pub fn switcher_popup(
                     } else if !joined {
                         let tag = ui.painter().layout_no_wrap(
                             gettext(locale, "Join").into_owned(),
-                            theme::medium(11.0),
+                            theme::TextStyle::MicroMedium.font(),
                             palette.accent,
                         );
                         ui.painter().galley(
@@ -1093,7 +1096,7 @@ pub fn switcher_popup(
                     let title = widgets::line(
                         ui,
                         &title_text,
-                        theme::medium(12.5),
+                        theme::TextStyle::CaptionMedium.font(),
                         palette.text,
                         (badge_right - left).max(30.0),
                         1,
@@ -1114,7 +1117,7 @@ pub fn switcher_popup(
                         let sub_line = widgets::line(
                             ui,
                             &sub,
-                            theme::regular(11.0),
+                            theme::TextStyle::Micro.font(),
                             palette.dim,
                             (badge_right - left).max(30.0),
                             1,
@@ -1167,7 +1170,7 @@ pub fn info_section(
     theme::text(
         ui,
         gettext(locale, "Community").as_ref(),
-        theme::medium(12.5),
+        theme::TextStyle::CaptionMedium.font(),
         palette.secondary,
     );
     Frame::new()
@@ -1189,7 +1192,12 @@ pub fn info_section(
                 );
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
-                    theme::text(ui, &community.name, theme::semibold(13.5), palette.text);
+                    theme::text(
+                        ui,
+                        &community.name,
+                        theme::TextStyle::CompactStrong.font(),
+                        palette.text,
+                    );
                     let groups = groups_count_label(locale, visible.len());
                     let meta = match community.participant_count {
                         Some(m) => {
@@ -1197,12 +1205,12 @@ pub fn info_section(
                         }
                         None => groups,
                     };
-                    theme::text(ui, &meta, theme::regular(11.5), palette.dim);
+                    theme::text(ui, &meta, theme::TextStyle::Micro.font(), palette.dim);
                 });
             });
 
             if let Some(desc) = community.description.as_deref() {
-                theme::paragraph(ui, desc, theme::regular(12.0), palette.secondary);
+                theme::paragraph(ui, desc, theme::TextStyle::Meta.font(), palette.secondary);
             }
 
             if !is_announcements
@@ -1240,7 +1248,7 @@ pub fn info_section(
                 theme::text(
                     ui,
                     format!("{} ({other_total})", gettext(locale, "Other groups")),
-                    theme::medium(11.5),
+                    theme::TextStyle::MicroMedium.font(),
                     palette.dim,
                 );
                 for sg in others {

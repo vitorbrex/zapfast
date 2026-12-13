@@ -7446,7 +7446,7 @@ mod tests {
             crate::ui::widgets::rich_text(
                 ui,
                 "Fixture hello 🙂",
-                crate::theme::regular(14.0),
+                crate::theme::TextStyle::Body.font(),
                 palette.text,
             );
             let text = crate::markup::layout(
@@ -29319,11 +29319,8 @@ mod bubble_detail_tests {
             frames(&mut app, &ctx, egui::vec2(1180.0, 780.0));
             let bubble = rect(&ctx, crate::ui::conversation::typing_bubble_id(chat))
                 .unwrap_or_else(|| panic!("{flags}: the typing bubble is drawn"));
-            let line = ctx.fonts_mut(|fonts| {
-                fonts.row_height(&crate::theme::regular(
-                    crate::ui::widgets::MESSAGE_TEXT_SIZE,
-                ))
-            });
+            let line =
+                ctx.fonts_mut(|fonts| fonts.row_height(&crate::theme::TextStyle::Body.font()));
             assert!(
                 (bubble.height() - (line + 10.0)).abs() < 0.5,
                 "{flags}: {bubble:?}, a line is {line}"

@@ -934,6 +934,186 @@ pub fn bold(size: f32) -> egui::FontId {
     fastframe_fonts::Weight::Bold.font_id(size)
 }
 
+/// Semantic type roles. Text picks a role, never a size: each role fixes
+/// size, weight and line height on the ten-step scale (11, 12, 12.5, 13,
+/// 13.5, 14, 16, 18, 22, 32). Line heights sit on the 4 px grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TextStyle {
+    /// 32 regular: the title of the sign-in screen.
+    Display,
+    /// 32 bold: a pairing code to read out.
+    Code,
+    /// 22 bold: the title of a page or a panel ("Chats", a call peer).
+    TitlePage,
+    /// 22 medium: the title of a dialog or of a sign-in step.
+    TitleDialog,
+    /// 22 regular: a large light line (the wordmark, a poll question).
+    Headline,
+    /// 22 regular: an emoji shown on its own (suggestions, reactions).
+    Emoji,
+    /// 18 bold: the title of a section or of a small dialog.
+    TitleSection,
+    /// 18 semibold: the title in a header bar.
+    TitleHeader,
+    /// 18 regular: a lead line (sign-in steps, showcase names).
+    Lead,
+    /// 16 bold: the title of a sub-page in the chat list (Archived).
+    TitleSubpage,
+    /// 16 semibold: a strong name (an unread chat, a card title).
+    TitleCard,
+    /// 16 medium: the name in a list row or a chat header.
+    ListTitle,
+    /// 16 regular: large body text and the value of a text field.
+    BodyLarge,
+    /// 14 semibold: body text with emphasis.
+    BodyStrong,
+    /// 14 medium: the label of a button, a tab or a menu item.
+    LabelButton,
+    /// 14 regular: body text, message text, the second line of a row.
+    Body,
+    /// 13.5 semibold: a compact title (a quote, a reply card).
+    CompactStrong,
+    /// 13.5 medium: a compact label (toasts, poll buttons).
+    CompactMedium,
+    /// 13.5 regular: compact body text (cards, previews, pickers).
+    Compact,
+    /// 13 semibold: a small title (call strips, tabs, shortcuts).
+    SecondaryStrong,
+    /// 13 medium: a small label (choices, section heads).
+    SecondaryMedium,
+    /// 13 regular: secondary text, help and hints.
+    Secondary,
+    /// 12.5 semibold: a caption title (section labels, strip titles).
+    CaptionStrong,
+    /// 12.5 medium: a caption label.
+    CaptionMedium,
+    /// 12.5 regular: a caption under or beside content.
+    Caption,
+    /// 12 semibold: a count badge or a strong pill.
+    Badge,
+    /// 12 medium: the label of a chip or a pill.
+    MetaMedium,
+    /// 12 regular: metadata (timestamps, counts, sizes).
+    Meta,
+    /// 11 bold: a tiny tag on a thumbnail (a file type).
+    Tag,
+    /// 11 medium: a tiny label (message footers, speed pills).
+    MicroMedium,
+    /// 11 regular: the smallest text (message times, fine print).
+    Micro,
+}
+
+impl TextStyle {
+    /// Every role, largest first.
+    pub const ALL: [TextStyle; 31] = [
+        TextStyle::Display,
+        TextStyle::Code,
+        TextStyle::TitlePage,
+        TextStyle::TitleDialog,
+        TextStyle::Headline,
+        TextStyle::Emoji,
+        TextStyle::TitleSection,
+        TextStyle::TitleHeader,
+        TextStyle::Lead,
+        TextStyle::TitleSubpage,
+        TextStyle::TitleCard,
+        TextStyle::ListTitle,
+        TextStyle::BodyLarge,
+        TextStyle::BodyStrong,
+        TextStyle::LabelButton,
+        TextStyle::Body,
+        TextStyle::CompactStrong,
+        TextStyle::CompactMedium,
+        TextStyle::Compact,
+        TextStyle::SecondaryStrong,
+        TextStyle::SecondaryMedium,
+        TextStyle::Secondary,
+        TextStyle::CaptionStrong,
+        TextStyle::CaptionMedium,
+        TextStyle::Caption,
+        TextStyle::Badge,
+        TextStyle::MetaMedium,
+        TextStyle::Meta,
+        TextStyle::Tag,
+        TextStyle::MicroMedium,
+        TextStyle::Micro,
+    ];
+
+    /// The ten sizes of the scale.
+    pub const SIZES: [f32; 10] = [11.0, 12.0, 12.5, 13.0, 13.5, 14.0, 16.0, 18.0, 22.0, 32.0];
+
+    /// Size, weight and line height of the role.
+    pub const fn spec(self) -> (f32, fastframe_fonts::Weight, f32) {
+        use fastframe_fonts::Weight::{Bold, Medium, Regular, SemiBold};
+        match self {
+            TextStyle::Display => (32.0, Regular, 40.0),
+            TextStyle::Code => (32.0, Bold, 40.0),
+            TextStyle::TitlePage => (22.0, Bold, 28.0),
+            TextStyle::TitleDialog => (22.0, Medium, 28.0),
+            TextStyle::Headline | TextStyle::Emoji => (22.0, Regular, 28.0),
+            TextStyle::TitleSection => (18.0, Bold, 24.0),
+            TextStyle::TitleHeader => (18.0, SemiBold, 24.0),
+            TextStyle::Lead => (18.0, Regular, 24.0),
+            TextStyle::TitleSubpage => (16.0, Bold, 20.0),
+            TextStyle::TitleCard => (16.0, SemiBold, 20.0),
+            TextStyle::ListTitle => (16.0, Medium, 20.0),
+            TextStyle::BodyLarge => (16.0, Regular, 20.0),
+            TextStyle::BodyStrong => (14.0, SemiBold, 20.0),
+            TextStyle::LabelButton => (14.0, Medium, 20.0),
+            TextStyle::Body => (14.0, Regular, 20.0),
+            TextStyle::CompactStrong => (13.5, SemiBold, 20.0),
+            TextStyle::CompactMedium => (13.5, Medium, 20.0),
+            TextStyle::Compact => (13.5, Regular, 20.0),
+            TextStyle::SecondaryStrong => (13.0, SemiBold, 16.0),
+            TextStyle::SecondaryMedium => (13.0, Medium, 16.0),
+            TextStyle::Secondary => (13.0, Regular, 16.0),
+            TextStyle::CaptionStrong => (12.5, SemiBold, 16.0),
+            TextStyle::CaptionMedium => (12.5, Medium, 16.0),
+            TextStyle::Caption => (12.5, Regular, 16.0),
+            TextStyle::Badge => (12.0, SemiBold, 16.0),
+            TextStyle::MetaMedium => (12.0, Medium, 16.0),
+            TextStyle::Meta => (12.0, Regular, 16.0),
+            TextStyle::Tag => (11.0, Bold, 16.0),
+            TextStyle::MicroMedium => (11.0, Medium, 16.0),
+            TextStyle::Micro => (11.0, Regular, 16.0),
+        }
+    }
+
+    pub const fn size(self) -> f32 {
+        self.spec().0
+    }
+
+    pub const fn weight(self) -> fastframe_fonts::Weight {
+        self.spec().1
+    }
+
+    /// Height of one line of the role, on the 4 px grid. Row geometry and
+    /// wrapped paragraphs use it; a `FontId` alone does not carry it.
+    pub const fn line_height(self) -> f32 {
+        self.spec().2
+    }
+
+    /// The font of the role.
+    pub fn font(self) -> egui::FontId {
+        self.weight().font_id(self.size())
+    }
+
+    /// The role in the tabular face, for counting timers: its figures are
+    /// all one width, so a timer does not shift as it counts.
+    pub fn tabular(self) -> egui::FontId {
+        egui::FontId::new(self.size(), tabular_family(self.weight()))
+    }
+
+    /// The role's line height for a font of the same size, if the size is
+    /// on the scale.
+    pub fn line_height_for(font: &egui::FontId) -> Option<f32> {
+        TextStyle::ALL
+            .iter()
+            .find(|style| style.size() == font.size)
+            .map(|style| style.line_height())
+    }
+}
+
 /// The face for counting timers (recording, playback positions): Inter at
 /// `weight`, whose figures are all one width, so a timer does not shift as
 /// it counts. San Francisco and Segoe UI draw proportional figures.
@@ -1041,7 +1221,7 @@ pub fn apply(ctx: &egui::Context, palette: &Palette) {
     use egui::FontFamily::{Monospace, Proportional};
     use egui::{FontId, TextStyle};
     style.text_styles = [
-        (TextStyle::Small, FontId::new(11.5, Proportional)),
+        (TextStyle::Small, FontId::new(11.0, Proportional)),
         (TextStyle::Body, FontId::new(14.0, Proportional)),
         (TextStyle::Button, FontId::new(14.0, Proportional)),
         (TextStyle::Heading, FontId::new(22.0, Proportional)),
@@ -1600,9 +1780,11 @@ const SOFT_ICON: f32 = 16.0;
 
 /// Calculates [`soft_button`] width before layout.
 pub fn soft_button_width(ui: &egui::Ui, label: &str, icon: bool) -> f32 {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), medium(13.0), Color32::WHITE);
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        self::TextStyle::SecondaryMedium.font(),
+        Color32::WHITE,
+    );
     let icon_width = if icon { SOFT_ICON + 6.0 } else { 0.0 };
     (galley.size().x + icon_width + 24.0).ceil()
 }
@@ -1773,9 +1955,14 @@ pub fn paragraph(
     color: Color32,
 ) -> Response {
     ui.add(
-        egui::Label::new(egui::RichText::new(text).font(font).color(color))
-            .wrap()
-            .selectable(false),
+        egui::Label::new(
+            egui::RichText::new(text)
+                .line_height(TextStyle::line_height_for(&font))
+                .font(font)
+                .color(color),
+        )
+        .wrap()
+        .selectable(false),
     )
 }
 
@@ -1801,11 +1988,21 @@ pub fn link(
 }
 
 pub fn section_title(ui: &mut egui::Ui, palette: &Palette, label: &str) -> Response {
-    text(ui, label, bold(17.0), palette.text)
+    text(
+        ui,
+        label,
+        self::TextStyle::TitleSection.font(),
+        palette.text,
+    )
 }
 
 pub fn subtle(ui: &mut egui::Ui, palette: &Palette, label: &str) -> Response {
-    text(ui, label, regular(13.0), palette.secondary)
+    text(
+        ui,
+        label,
+        self::TextStyle::Secondary.font(),
+        palette.secondary,
+    )
 }
 
 /// Mixes two colors; `t = 1` returns `b`.
@@ -2850,6 +3047,177 @@ mod input_line {
                     "hover not stronger on {name}"
                 );
             }
+        }
+    }
+}
+
+/// The type scale holds: every text in the app takes a [`TextStyle`] role,
+/// never a raw size.
+#[cfg(test)]
+mod type_scale {
+    use super::TextStyle;
+    use std::path::{Path, PathBuf};
+
+    /// Calls that build a font from a raw size.
+    const CALLS: [&str; 8] = [
+        "theme::regular(",
+        "theme::medium(",
+        "theme::semibold(",
+        "theme::bold(",
+        "theme::tabular(",
+        "FontId::new(",
+        "FontId::proportional(",
+        "FontId::monospace(",
+    ];
+
+    /// Raw sizes that stay, each with its reason. `("file", "fn")`; `"*"`
+    /// takes the whole file.
+    const ALLOWED: &[(&str, &str, &str)] = &[
+        ("info.rs", "*", "with the info and pane task"),
+        ("pane.rs", "*", "with the info and pane task"),
+        ("settings.rs", "*", "with the settings task"),
+        (
+            "call.rs",
+            "chat_panel",
+            "15 pt matches the composer draft, off the scale on purpose",
+        ),
+        (
+            "widgets.rs",
+            "country_row",
+            "15 pt country name matches the field it fills",
+        ),
+        (
+            "widgets.rs",
+            "paint_avatar_shaped",
+            "initials scale with the avatar diameter",
+        ),
+        (
+            "login.rs",
+            "showcase",
+            "17 pt step text is measured for its cap span",
+        ),
+        ("settings_list.rs", "*", "with the settings task"),
+        ("conversation.rs", "composer", "with the composer task"),
+        (
+            "conversation.rs",
+            "recording_strip",
+            "with the composer task",
+        ),
+        (
+            "conversation.rs",
+            "unsent_voice_strip",
+            "with the audio task",
+        ),
+        ("conversation.rs", "speed_pill", "with the audio task"),
+        ("conversation.rs", "voice_player", "with the audio task"),
+        ("conversation.rs", "video_controls", "with the audio task"),
+        ("conversation.rs", "video_note", "with the audio task"),
+        ("widgets.rs", "recording_bar", "with the audio task"),
+        ("markup.rs", "*", "the caller gives the size"),
+        ("picker.rs", "emoji_grid", "a glyph, not text"),
+        (
+            "widgets.rs",
+            "paint_avatar",
+            "initials scale with the avatar",
+        ),
+        ("widgets.rs", "badge", "the badge size follows the theme"),
+        (
+            "widgets.rs",
+            "form_field",
+            "the label moves between two roles",
+        ),
+    ];
+
+    fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// The name of the last `fn` that starts at or above `at`.
+    fn owner(lines: &[&str], at: usize) -> String {
+        lines[..=at]
+            .iter()
+            .rev()
+            .find_map(|line| {
+                let rest = line.split_once("fn ")?.1;
+                let name: String = rest
+                    .chars()
+                    .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
+                    .collect();
+                (!name.is_empty()).then_some(name)
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn text_takes_a_role_not_a_size() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&root, &mut files);
+        files.sort();
+        let mut stray = Vec::new();
+        for path in files {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if name == "theme.rs" {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<&str> = source.lines().collect();
+            let mut test_block: Option<String> = None;
+            for (at, line) in lines.iter().enumerate() {
+                let trimmed = line.trim_start();
+                if let Some(end) = &test_block {
+                    if line.trim_end() == end {
+                        test_block = None;
+                    }
+                    continue;
+                }
+                let test_module = lines
+                    .get(at + 1)
+                    .is_some_and(|next| next.trim_start().contains("mod "));
+                if trimmed.starts_with("#[cfg(test)]") && test_module {
+                    let indent = &line[..line.len() - trimmed.len()];
+                    test_block = Some(format!("{indent}}}"));
+                    continue;
+                }
+                if trimmed.starts_with("//") || !CALLS.iter().any(|call| line.contains(call)) {
+                    continue;
+                }
+                let function = owner(&lines, at);
+                let allowed = ALLOWED
+                    .iter()
+                    .any(|(file, key, _)| *file == name && (*key == "*" || *key == function));
+                if !allowed {
+                    stray.push(format!("{name}:{} in {function}: {trimmed}", at + 1));
+                }
+            }
+        }
+        assert!(
+            stray.is_empty(),
+            "pick a theme::TextStyle role instead of a raw size:\n{}",
+            stray.join("\n")
+        );
+    }
+
+    #[test]
+    fn roles_stay_on_the_scale() {
+        for style in TextStyle::ALL {
+            assert!(
+                TextStyle::SIZES.contains(&style.size()),
+                "{style:?} is off the size scale"
+            );
+            assert_eq!(
+                style.line_height() % 4.0,
+                0.0,
+                "{style:?} line height is off the 4 grid"
+            );
+            assert!(style.line_height() >= style.size(), "{style:?} clips");
         }
     }
 }
