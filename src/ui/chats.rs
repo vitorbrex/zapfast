@@ -431,6 +431,8 @@ enum HeaderButton {
     NewStatus,
     RefreshCommunities,
     HideList,
+    /// Hide the chat list, beside the menu that also holds it.
+    ToggleList,
 }
 
 /// What the list header's first row needs beside the caption buttons
@@ -468,7 +470,13 @@ fn list_header_buttons(app: &App, ctx: &egui::Context) -> Vec<HeaderButton> {
     if (calls && app.new_call) || (!calls && (app.show_starred || app.show_all_unread)) {
         return Vec::new();
     }
-    header_buttons(ctx, calls)
+    let mut buttons = header_buttons(ctx, calls);
+    // The menu holds Hide the chat list; a button left of the menu does
+    // the same in one click, as the human asked to keep both.
+    if buttons.contains(&HeaderButton::HideList) {
+        buttons.push(HeaderButton::ToggleList);
+    }
+    buttons
 }
 
 /// Draws `buttons` in a right-to-left layout, with the macOS shortcuts in
@@ -568,22 +576,28 @@ fn header_button_row(app: &mut App, ui: &mut egui::Ui, buttons: &[HeaderButton],
                 } else {
                     crate::i18n::gettext(app.locale, "Hide the chat list (Ctrl+B)")
                 };
-                if palette.showcase() {
-                    // The reference folds the list's other commands, hiding
-                    // it among them, into a menu behind a vertical ellipsis.
-                    let more = crate::i18n::gettext(app.locale, "Menu");
-                    let response = theme::icon_button_sized(
-                        ui,
-                        Icon::EllipsisVertical,
-                        theme::button::ICON_MD,
-                        theme::button::GLYPH_LG,
-                        palette.secondary,
-                        palette.text,
-                        more.as_ref(),
-                    )
-                    .tab_stop(Stop::Sidebar);
-                    list_menu(app, &response, tooltip.as_ref());
-                } else if theme::icon_button_sized(
+                // The reference folds the list's other commands, hiding it
+                // among them, into a menu behind a vertical ellipsis.
+                let more = crate::i18n::gettext(app.locale, "Menu");
+                let response = theme::icon_button_sized(
+                    ui,
+                    Icon::EllipsisVertical,
+                    theme::button::ICON_MD,
+                    theme::button::GLYPH_LG,
+                    palette.secondary,
+                    palette.text,
+                    more.as_ref(),
+                )
+                .tab_stop(Stop::ListMenu);
+                list_menu(app, &response, tooltip.as_ref());
+            }
+            HeaderButton::ToggleList => {
+                let tooltip = if macos {
+                    crate::i18n::gettext(app.locale, "Hide the chat list (⌘B)")
+                } else {
+                    crate::i18n::gettext(app.locale, "Hide the chat list (Ctrl+B)")
+                };
+                if theme::icon_button_sized(
                     ui,
                     Icon::PanelLeft,
                     theme::button::ICON_MD,
@@ -640,7 +654,7 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
                 }
             }
             widgets::menu_separator(ui, &palette);
-            if widgets::menu_item(ui, &palette, Some(Icon::LogOut), log_out.as_ref()) {
+            if widgets::menu_item_danger(ui, &palette, Some(Icon::LogOut), log_out.as_ref()) {
                 chosen = Some(Action::ShowDialog(Dialog::ConfirmUnlink));
             }
         });
@@ -2845,7 +2859,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
         crate::i18n::gettext(locale, "Leave group")
     };
     if chat.can_leave(&app.our_ids())
-        && super::menu::item(ui, Some(Icon::LogOut), leave_label.as_ref())
+        && super::menu::item_danger(ui, Some(Icon::LogOut), leave_label.as_ref())
     {
         app.actions
             .push(Action::ShowDialog(Dialog::ConfirmLeaveGroup(
@@ -2916,7 +2930,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
                 chat.id.clone(),
             )));
     }
-    if super::menu::item_enabled(
+    if super::menu::item_danger_enabled(
         ui,
         Some(Icon::Trash),
         &crate::i18n::gettext(locale, "Delete chat"),

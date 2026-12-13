@@ -60,9 +60,41 @@ pub fn item_focusable(
     enabled: bool,
     focusable: bool,
 ) -> Response {
+    row(menu, icon, label, accessible, enabled, focusable, false)
+}
+
+/// A row that deletes, leaves or blocks, in the danger colour; whether it
+/// was chosen.
+pub fn item_danger(menu: &mut MenuUi<'_>, icon: Option<Icon>, label: &str) -> bool {
+    item_danger_enabled(menu, icon, label, true)
+}
+
+/// [`item_danger`], greyed out and not chosen unless `enabled`.
+pub fn item_danger_enabled(
+    menu: &mut MenuUi<'_>,
+    icon: Option<Icon>,
+    label: &str,
+    enabled: bool,
+) -> bool {
+    let response = row(menu, icon, label, label, enabled, enabled, true);
+    enabled && response.clicked()
+}
+
+fn row(
+    menu: &mut MenuUi<'_>,
+    icon: Option<Icon>,
+    label: &str,
+    accessible: &str,
+    enabled: bool,
+    focusable: bool,
+    danger: bool,
+) -> Response {
     let mut row = MenuItem::new(label)
         .disabled(!enabled)
         .focusable(focusable && !enabled);
+    if danger {
+        row = row.destructive();
+    }
     if accessible != label {
         row = row.accessibility_label(accessible);
     }

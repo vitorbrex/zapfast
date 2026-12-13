@@ -1104,7 +1104,11 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                             }
                             ui.separator();
                             if chat.can_leave(&app.our_ids())
-                                && super::menu::item(ui, Some(Icon::LogOut), leave_label.as_ref())
+                                && super::menu::item_danger(
+                                    ui,
+                                    Some(Icon::LogOut),
+                                    leave_label.as_ref(),
+                                )
                             {
                                 app.actions
                                     .push(Action::ShowDialog(Dialog::ConfirmLeaveGroup(
@@ -8549,7 +8553,7 @@ fn selection_delete_items(
             !selected.is_empty(),
         ),
     ] {
-        if widgets::menu_item_enabled(ui, palette, Some(Icon::Trash), &label, enabled) {
+        if widgets::menu_item_danger_enabled(ui, palette, Some(Icon::Trash), &label, enabled) {
             actions.push(Action::ShowDialog(Dialog::ConfirmDeleteSelection {
                 chat: chat.to_owned(),
                 messages: selected.to_vec(),
@@ -8855,7 +8859,7 @@ fn context_menu(
         actions.push(Action::Edit(message.id.clone()));
     }
     if can_revoke
-        && widgets::menu_item(
+        && widgets::menu_item_danger(
             ui,
             &palette,
             Some(Icon::Trash),
@@ -8864,7 +8868,7 @@ fn context_menu(
     {
         actions.push(delete_for_everyone_action(chat, &message.id));
     }
-    let delete_for_me = widgets::menu_item_response(
+    let delete_for_me = widgets::menu_item_danger_response(
         ui,
         &palette,
         Some(Icon::EyeOff),
