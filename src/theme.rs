@@ -1995,6 +1995,23 @@ pub fn shown_on(under: Color32, color: Color32) -> Color32 {
     blend(under, over, f32::from(a) / 255.0)
 }
 
+/// The hairline around a menu that opens over a panel: the palette's outline
+/// darkened (or lightened) only as far as it takes to read at 3:1 against
+/// both the menu and what is behind it.
+pub fn menu_outline(palette: &Palette) -> Color32 {
+    let mut step = 0.0;
+    loop {
+        let candidate = blend(palette.outline, palette.text, step);
+        if step >= 1.0
+            || (contrast(candidate, palette.overlay) >= 3.0
+                && contrast(candidate, palette.panel) >= 3.0)
+        {
+            return candidate;
+        }
+        step = (step + 0.05_f32).min(1.0);
+    }
+}
+
 /// Native macOS layout, also selectable in offline layout previews.
 pub fn macos_chrome(ctx: &egui::Context) -> bool {
     #[cfg(any(test, feature = "demo"))]
@@ -2147,6 +2164,17 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The border of a menu opened over the call's chat panel reads at 3:1
+    /// against the menu and against the panel behind it, in both themes.
+    #[test]
+    fn a_menu_outline_reads_at_three_to_one_in_both_themes() {
+        for palette in [Palette::dark(), Palette::light()] {
+            let line = menu_outline(&palette);
+            assert!(contrast(line, palette.overlay) >= 3.0);
+            assert!(contrast(line, palette.panel) >= 3.0);
+        }
+    }
 
     /// The design-system layout never depends on the chat theme: whichever
     /// theme of the list, and every bubble colour, recolours the sent bubble

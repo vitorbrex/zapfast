@@ -36,7 +36,9 @@ const PILL_HANG_UP: Vec2 = vec2(72.0, 48.0);
 /// The gap between a card and the window edge, and between the two cards.
 const CARD_MARGIN: f32 = 8.0;
 /// The chat panel's width, as long as the window leaves it room.
-const CHAT_WIDTH: f32 = 336.0;
+const CHAT_WIDTH: f32 = 420.0;
+/// The height of the one line of text in the chat's field.
+const COMPOSER_LINE: f32 = 24.0;
 /// The plate under words drawn over a video picture: dark in either theme,
 /// because the picture is not themed.
 const VIDEO_SCRIM: Color32 = Color32::from_black_alpha(150);
@@ -183,7 +185,14 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
     ui.painter()
         .rect_filled(panel, CornerRadius::same(CARD_RADIUS), palette.panel);
     let inner = panel.shrink(16.0);
+    // Clear of the caption buttons ZapFast draws over the window's corners:
+    // the close button sits left of them, on the title's row.
     let header = Rect::from_min_size(inner.min, vec2(inner.width(), 40.0));
+    let room = super::caption_room(ui.ctx(), header, 120.0);
+    let header = Rect::from_min_max(
+        egui::pos2(header.left() + room.left, header.top() + room.top),
+        egui::pos2(header.right() - room.right, header.bottom() + room.top),
+    );
     let composer = Rect::from_min_max(egui::pos2(inner.left(), inner.bottom() - 48.0), inner.max);
     let list = Rect::from_min_max(
         egui::pos2(inner.left(), header.bottom() + 8.0),
@@ -191,7 +200,7 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
     );
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(header), |ui| {
-        ui.horizontal(|ui| {
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             theme::text(
                 ui,
                 gettext(locale, "Chat"),
@@ -200,7 +209,7 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let close = gettext(locale, "Close").into_owned();
-                if theme::icon_button(ui, Icon::X, 20.0, palette.secondary, palette.text, &close)
+                if theme::icon_button(ui, Icon::X, 16.0, palette.secondary, palette.text, &close)
                     .clicked()
                 {
                     app.call_chat_open = false;
@@ -267,7 +276,7 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
         })
         .inner;
     if let Some(chat_row) = app.chat(&chat).cloned() {
-        super::conversation::composer_tools_menu(app, &chat_row, &tools);
+        super::conversation::composer_tools_menu(app, &chat_row, &tools, true);
     }
     let smile = ui
         .scope_builder(egui::UiBuilder::new().max_rect(smile_rect), |ui| {
@@ -303,18 +312,28 @@ fn chat_panel(ui: &mut egui::Ui, app: &mut App, palette: &Palette, panel: Rect) 
     ui.painter()
         .rect_filled(field, CornerRadius::same(24), palette.surface);
     let mut submit = false;
+    // One line of text, centred on the field as the chat's own composer does:
+    // the same size and a hint in the dim colour.
+    let line = Rect::from_center_size(field.center(), vec2(field.width() - 20.0, COMPOSER_LINE));
     ui.scope_builder(
         egui::UiBuilder::new()
-            .max_rect(field.shrink2(vec2(10.0, 0.0)))
+            .max_rect(line)
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
             let response = ui.add_enabled(
                 can_send,
                 egui::TextEdit::singleline(&mut app.call_chat_draft)
-                    .hint_text(gettext(locale, "Type a message"))
-                    .font(theme::medium(14.0))
+                    .hint_text(
+                        egui::RichText::new(gettext(locale, "Type a message"))
+                            .color(palette.dim)
+                            .font(theme::regular(15.0)),
+                    )
+                    .font(theme::regular(15.0))
                     .text_color(palette.text)
-                    .desired_width(field.width() - 20.0)
+                    .desired_width(line.width())
+                    .align(egui::Align2::LEFT_CENTER)
+                    .min_size(line.size())
                     .frame(Frame::NONE),
             );
             if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {

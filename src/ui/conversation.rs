@@ -2324,7 +2324,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                         &crate::i18n::gettext(app.locale, "Attach"),
                     ))
                     .tab_stop(Stop::Attach);
-                    composer_tools_menu(app, chat, &tools);
+                    composer_tools_menu(app, chat, &tools, false);
                     // Plus and emoji sit close together, as a pair.
                     ui.add_space(COMPOSER_PAIR_GAP - ui.spacing().item_spacing.x);
                     let smile = last_line(ui, line, |ui| theme::icon_button(
@@ -2926,7 +2926,16 @@ fn attach_item(
 
 /// The plus menu beside the composer: send files, take a photo, send
 /// documents or a location, or create a poll.
-pub(crate) fn composer_tools_menu(app: &mut App, chat: &Chat, plus: &egui::Response) {
+///
+/// `outlined` draws the menu with a hairline border, for where it opens over
+/// a panel of its own colour (the chat beside a call) and would otherwise
+/// vanish into it.
+pub(crate) fn composer_tools_menu(
+    app: &mut App,
+    chat: &Chat,
+    plus: &egui::Response,
+    outlined: bool,
+) {
     let id = plus.id.with("composer-tools");
     let mut open = app.composer_tools_open;
     let picker_open = app.picker.is_some();
@@ -2943,7 +2952,12 @@ pub(crate) fn composer_tools_menu(app: &mut App, chat: &Chat, plus: &egui::Respo
             .open_bool(&mut draw_open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
             .width(190.0)
-            .frame(widgets::menu_frame(&app.palette))
+            .frame(if outlined {
+                widgets::menu_frame(&app.palette)
+                    .stroke(egui::Stroke::new(1.0, theme::menu_outline(&app.palette)))
+            } else {
+                widgets::menu_frame(&app.palette)
+            })
             .show(|ui| {
                 let send_files = crate::i18n::gettext(app.locale, "Send files");
                 if attach_item(
@@ -3438,6 +3452,9 @@ struct View<'a> {
     copy_rows: Option<&'a std::sync::Mutex<Vec<crate::transcript::Row>>>,
     /// How far this chat's downloading attachments have got, by message.
     download_progress: Option<&'a HashMap<String, u8>>,
+    /// Bubbles may take the whole column up to the usual cap, as in a narrow
+    /// panel beside a call, instead of a share of it.
+    full_width: bool,
 }
 
 /// How far `message`'s attachment download has got, once the worker has said.
@@ -3761,6 +3778,7 @@ pub(crate) fn call_chat_bubbles(
         video: &app.video,
         copy_rows: None,
         download_progress: app.download_progress.get(chat_id),
+        full_width: true,
     };
     let mut actions = Vec::new();
     for (index, message) in messages.iter().enumerate() {
@@ -4040,6 +4058,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         copy_rows: (!app.selection.as_ref().is_some_and(|(id, _)| *id == chat.id))
             .then_some(app.copy_rows.as_ref()),
         download_progress: app.download_progress.get(&chat.id),
+        full_width: false,
     };
     let mut actions = Vec::new();
     let mut anchored = false;
@@ -6010,6 +6029,8 @@ fn bubble(
     let carousel = matches!(&message.content, Content::Interactive { card: Some(card), .. } if !card.carousel.is_empty());
     let share = if carousel {
         0.95
+    } else if view.full_width {
+        1.0
     } else if view.palette.bubbles == theme::BubbleStyle::Messages {
         MESSAGES_WIDTH_SHARE
     } else {
@@ -8598,6 +8619,7 @@ pub(crate) fn list_menu(
         account_receipts_off: app.account_receipts_off,
         copy_rows: Some(app.copy_rows.as_ref()),
         download_progress: app.download_progress.get(&chat.id),
+        full_width: false,
         selecting: false,
         motion_playing: None,
         starred: marks.starred.then_some(&stars),
@@ -15600,6 +15622,7 @@ END:VCARD"
             account_receipts_off: false,
             copy_rows: Some(app.copy_rows.as_ref()),
             download_progress: None,
+            full_width: false,
             selecting: false,
             motion_playing: None,
             starred: None,

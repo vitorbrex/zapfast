@@ -3300,7 +3300,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "call-chat-media" => {
                 call_sample(app, false, false);
                 app.call_chat_open = true;
-                let keep = ["ada-photo", "ada-sticker", "ada-doc"];
+                let keep = ["ada-tall", "ada-sticker", "ada-doc"];
                 if let Some(conversation) = app.conversations.get_mut(SAMPLES[0].id) {
                     conversation
                         .messages
