@@ -720,6 +720,9 @@ fn header(
             // Row 2: the groups from margin to margin, the leftover space
             // shared between them. When even the least space does not fit,
             // the file group goes behind "⋯".
+            // The caption buttons sit on row 1 only: row 2 runs on to the
+            // right margin beneath them.
+            let width = width + super::caption_room(ui.ctx(), ui.clip_rect(), 0.0).right;
             let divider = DIVIDER.x + 2.0 * GROUP_GAP_MIN;
             let needed = |groups: &[Vec<Control>]| {
                 groups.iter().map(|g| group_width(g, side)).sum::<f32>()
