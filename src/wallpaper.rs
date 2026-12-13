@@ -63,15 +63,16 @@ pub const PRESET_TILE: f32 = 418.0;
 /// What the line art's flat ground measures in the source files.
 const PRESET_GROUND_LUMA: f32 = 21.0;
 /// The ground a ready-made background has in the light theme: WhatsApp Web's
-/// own light wallpaper colour (#F5F1EB), so the light chat keeps its warmth.
-const LIGHT_GROUND: [f32; 3] = [245.0, 241.0, 235.0];
+/// light chat colour, neutral: the light chat is the dark one with another
+/// colour, so its ground is the palette's white, not a warm tint.
+const LIGHT_GROUND: [f32; 3] = [255.0, 255.0, 255.0];
 
 /// The flat ground a ready-made background sits on, before its veil.
 pub fn preset_ground(dark: bool) -> Color32 {
     if dark {
         Color32::from_rgb(21, 22, 22)
     } else {
-        Color32::from_rgb(245, 241, 235)
+        Color32::from_rgb(255, 255, 255)
     }
 }
 

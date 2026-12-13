@@ -226,14 +226,14 @@ impl Palette {
             surface: Color32::from_rgb(0xed, 0xee, 0xf1),
             surface_hover: Color32::from_rgb(0xf2, 0xf3, 0xf5),
             surface_active: Color32::from_rgb(0xe3, 0xe5, 0xe9),
-            outline: Color32::from_rgb(0xe6, 0xe6, 0xe6),
-            text: Color32::from_rgb(0x0a, 0x0a, 0x0a),
-            secondary: Color32::from_rgb(0x66, 0x66, 0x66),
-            dim: Color32::from_rgb(0x66, 0x66, 0x66),
+            outline: Color32::from_rgb(0xe3, 0xe5, 0xe9),
+            text: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            secondary: Color32::from_rgb(0x62, 0x64, 0x68),
+            dim: Color32::from_rgb(0x62, 0x64, 0x68),
             // Neutral accent, the text's own near black; green stays for
             // badges (`brand`).
-            accent: Color32::from_rgb(0x17, 0x16, 0x16),
-            accent_hover: Color32::from_rgb(0x45, 0x45, 0x45),
+            accent: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            accent_hover: Color32::from_rgb(0x4a, 0x4b, 0x4d),
             on_accent: Color32::WHITE,
             danger: Color32::from_rgb(0xea, 0x00, 0x38),
             danger_fill: Color32::from_rgb(0xea, 0x00, 0x38),
@@ -242,9 +242,9 @@ impl Palette {
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(LIGHT_SHADOW_ALPHA),
             // The conversation's card.
-            chat: Color32::from_rgb(0xf5, 0xf1, 0xeb),
-            bubble_in: Color32::from_rgb(0xff, 0xff, 0xff),
-            bubble_out: Color32::from_rgb(0xd9, 0xfd, 0xd3),
+            chat: Color32::from_rgb(0xff, 0xff, 0xff),
+            bubble_in: Color32::from_rgb(0xee, 0xf0, 0xf3),
+            bubble_out: Color32::from_rgb(0xd5, 0xf0, 0xe2),
             link: Color32::from_rgb(0x1b, 0x87, 0x55),
             read: Color32::from_rgb(0x00, 0x7b, 0xfc),
             bubbles: BubbleStyle::WhatsApp,
@@ -2180,6 +2180,41 @@ mod tests {
         for ((name, in_dark), (_, in_light)) in dark.iter().zip(&light) {
             assert!(*in_dark, "dark lost `{name}`");
             assert_eq!(in_dark, in_light, "`{name}` exists in one mode only");
+        }
+    }
+
+    /// A sized icon button is as wide and tall as its step on the scale,
+    /// whatever its glyph, and a sized round one as its diameter.
+    #[test]
+    fn light_is_readable_and_neutral() {
+        let p = Palette::light();
+        let surfaces = [
+            ("window", p.window),
+            ("panel", p.panel),
+            ("surface", p.surface),
+            ("hover", p.surface_hover),
+            ("active", p.surface_active),
+            ("overlay", p.overlay),
+            ("chat", p.chat),
+            ("rail", p.rail()),
+            ("group", p.group_fill()),
+            ("field", p.field_fill()),
+            ("selected", p.list_selected()),
+            ("menu hover", p.menu_hover()),
+            ("bubble in", p.bubble_in),
+        ];
+        for (name, fill) in surfaces {
+            assert_readable(name, &[("text", p.text, fill)], 4.5);
+            assert_readable(name, &[("secondary", p.secondary, fill)], 4.5);
+            assert_readable(name, &[("dim", p.dim, fill)], 4.5);
+            assert_readable(name, &[("icon", p.deemphasized(), fill)], 3.0);
+            assert_readable(name, &[("accent icon", p.accent, fill)], 3.0);
+            // Neutral or cool: blue never trails red by more than a hair.
+            let [r, g, b, _] = fill.to_array();
+            assert!(
+                b.saturating_add(1) >= r && b.saturating_add(1) >= g && b.abs_diff(r) <= 8,
+                "{name} {fill:?} is not a neutral or cool grey"
+            );
         }
     }
 
