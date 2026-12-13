@@ -5214,6 +5214,11 @@ pub struct RecordingBar<'a> {
     pub paused: bool,
     /// Height of the row, the one-line composer's.
     pub row_height: f32,
+    /// Space before the first button: the composer's plus sits this far from
+    /// the field's inner edge.
+    pub lead: f32,
+    /// Space after the send button, the composer's own closing gap.
+    pub trail: f32,
     /// Tooltip of the discard button.
     pub discard_label: &'a str,
     /// Tooltip of the pause button.
@@ -5249,6 +5254,7 @@ pub fn recording_bar(
         Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = theme::voice::GAP;
+            ui.add_space(bar.lead);
             if theme::circle_button_sized(
                 ui,
                 Icon::Trash,
@@ -5277,7 +5283,7 @@ pub fn recording_bar(
                 palette.text,
             );
             let spacing = ui.spacing().item_spacing.x;
-            let wave_width = (ui.available_width() - 2.0 * (side + spacing)).max(0.0);
+            let wave_width = (ui.available_width() - 2.0 * (side + spacing) - bar.trail).max(0.0);
             let (rect, _) =
                 ui.allocate_exact_size(vec2(wave_width, theme::voice::BAR_HEIGHT), Sense::hover());
             wave = rect;
@@ -5315,6 +5321,7 @@ pub fn recording_bar(
             {
                 action = Some(RecordingBarAction::Send);
             }
+            ui.add_space(bar.trail);
         },
     );
     RecordingBarResponse { action, wave }
