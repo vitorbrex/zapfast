@@ -748,7 +748,8 @@ pub enum Command {
         name: Option<String>,
         about: Option<String>,
     },
-    /// Asks for a picture and makes it our profile picture.
+    /// Asks for a picture to frame as our profile picture, answered by
+    /// `Event::AvatarPicked`.
     PickProfilePicture,
     /// Internal: a picked picture, cropped and encoded as JPEG.
     SetProfilePicture(Vec<u8>),
@@ -762,16 +763,25 @@ pub enum Command {
         chat: ChatId,
         description: String,
     },
-    /// Asks for a picture and makes it the group's photo.
+    /// Asks for a picture to frame as the group's photo, answered by
+    /// `Event::AvatarPicked`.
     PickGroupPicture(ChatId),
     /// Sets the group's photo to a JPEG, or removes it with `None`.
     SetGroupPicture {
         chat: ChatId,
         jpeg: Option<Vec<u8>>,
     },
-    /// Asks for a picture for a group being created, and answers with
-    /// `Event::NewGroupPicture`: cropped and encoded as a group photo is.
+    /// Asks for a picture to frame for a group being created, answered by
+    /// `Event::AvatarPicked`.
     PickNewGroupPicture,
+    /// Crops a framed picture to its square (left, top, side) and makes it
+    /// the target's photo. A new group's is answered by
+    /// `Event::NewGroupPicture`, encoded as a group photo is.
+    CropAvatar {
+        target: crate::model::AvatarTarget,
+        path: PathBuf,
+        square: (u32, u32, u32),
+    },
     /// Creates a group with us as its admin, answered by `Event::GroupCreated`.
     /// `members` are canonical chat ids; `picture` a staged JPEG from
     /// `PickNewGroupPicture`, set once the group exists.
@@ -1681,6 +1691,14 @@ pub enum Event {
     },
     /// A picture picked for a group being created, staged as a JPEG.
     NewGroupPicture(Result<std::path::PathBuf, String>),
+    /// A picture picked for a profile or group photo, to frame before it
+    /// is cropped.
+    AvatarPicked {
+        target: crate::model::AvatarTarget,
+        path: PathBuf,
+        width: u32,
+        height: u32,
+    },
     /// A group's invite link, or why it could not be had.
     GroupInviteLink {
         chat: ChatId,

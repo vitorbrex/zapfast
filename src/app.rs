@@ -787,6 +787,9 @@ pub struct App {
     pub camera_texture: Option<CallTexture>,
     /// The staged picture being cropped, while the cropper is open.
     pub picture_edit: Option<crate::model::PictureEdit>,
+    /// The picked profile or group photo being framed, while the framer is
+    /// open.
+    pub avatar_crop: Option<crate::model::AvatarCrop>,
     /// The staged picture whose size was asked for, and whose cropper that
     /// answer may still open. A size that arrives for anything else has been
     /// overtaken by a cancellation or by another picture, and opening the
@@ -1830,6 +1833,7 @@ impl App {
             camera_chat: None,
             camera_texture: None,
             picture_edit: None,
+            avatar_crop: None,
             picture_inspecting: None,
             picture_edit_followed: None,
             picture_applying: Default::default(),
@@ -5401,6 +5405,21 @@ impl App {
                             }
                         }
                     }
+                }
+            }
+            Event::AvatarPicked {
+                target,
+                path,
+                width,
+                height,
+            } => {
+                let open = match &target {
+                    crate::model::AvatarTarget::NewGroup => self.new_group.is_some(),
+                    _ => true,
+                };
+                if live && open {
+                    self.avatar_crop =
+                        Some(crate::model::AvatarCrop::new(target, path, width, height));
                 }
             }
             Event::NewGroupPicture(result) => match result {
@@ -10957,6 +10976,26 @@ impl App {
                 self.backend.send(Command::SetProfile { name, about });
             }
             Action::PickProfilePicture => self.backend.send(Command::PickProfilePicture),
+            Action::ApplyAvatarCrop => {
+                if let Some(crop) = self.avatar_crop.take() {
+                    let square = crop.square();
+                    self.backend.send(Command::CropAvatar {
+                        target: crop.target,
+                        path: crop.path,
+                        square,
+                    });
+                }
+            }
+            Action::CancelAvatarCrop => self.avatar_crop = None,
+            Action::ReplaceAvatarCrop => {
+                if let Some(crop) = self.avatar_crop.take() {
+                    self.backend.send(match crop.target {
+                        crate::model::AvatarTarget::Profile => Command::PickProfilePicture,
+                        crate::model::AvatarTarget::Group(chat) => Command::PickGroupPicture(chat),
+                        crate::model::AvatarTarget::NewGroup => Command::PickNewGroupPicture,
+                    });
+                }
+            }
             Action::EditGroupName(name) => self.group_name_edit = Some(name),
             Action::CloseGroupName => self.group_name_edit = None,
             Action::EditGroupDescription(text) => self.group_description_edit = Some(text),

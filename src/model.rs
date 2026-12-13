@@ -2534,6 +2534,106 @@ pub enum PictureSource {
     Pasted(Arc<Vec<u8>>),
 }
 
+/// Whose photo a picked picture becomes once it is framed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AvatarTarget {
+    /// Our own profile picture.
+    Profile,
+    /// The photo of a group we may edit.
+    Group(ChatId),
+    /// The photo of the group being created.
+    NewGroup,
+}
+
+/// A picked profile or group photo being framed in its circle before it is
+/// cropped, as WhatsApp frames one: the picture moves under a fixed circle
+/// and zooms in, and the circle's square is what is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AvatarCrop {
+    pub target: AvatarTarget,
+    pub path: PathBuf,
+    /// The picture's own size, in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// 1 fits the picture's short side across the circle; more is closer.
+    pub zoom: f32,
+    /// The circle's centre, in the picture's pixels.
+    pub centre: [f32; 2],
+}
+
+impl AvatarCrop {
+    /// The closest zoom: the circle then spans a quarter of the short side.
+    pub const MAX_ZOOM: f32 = 4.0;
+
+    /// A picture framed whole: its short side across the circle, centred.
+    pub fn new(target: AvatarTarget, path: PathBuf, width: u32, height: u32) -> Self {
+        let width = width.max(1);
+        let height = height.max(1);
+        Self {
+            target,
+            path,
+            width,
+            height,
+            zoom: 1.0,
+            centre: [width as f32 / 2.0, height as f32 / 2.0],
+        }
+    }
+
+    /// The circle's width in the picture's pixels.
+    pub fn side(&self) -> f32 {
+        self.width.min(self.height) as f32 / self.zoom
+    }
+
+    /// Keeps the zoom in range and the circle on the picture, so no empty
+    /// room ever shows inside it.
+    pub fn clamp(&mut self) {
+        self.zoom = if self.zoom.is_finite() {
+            self.zoom.clamp(1.0, Self::MAX_ZOOM)
+        } else {
+            1.0
+        };
+        let radius = self.side() / 2.0;
+        let limits = [self.width as f32, self.height as f32];
+        for (centre, limit) in self.centre.iter_mut().zip(limits) {
+            *centre = if centre.is_finite() {
+                centre.clamp(radius, limit - radius)
+            } else {
+                limit / 2.0
+            };
+        }
+    }
+
+    /// Moves the picture by `delta` screen points under a circle `circle`
+    /// points wide: the picture follows the pointer, so the circle's centre
+    /// moves the other way.
+    pub fn drag(&mut self, delta: [f32; 2], circle: f32) {
+        let scale = self.side() / circle.max(1.0);
+        self.centre[0] -= delta[0] * scale;
+        self.centre[1] -= delta[1] * scale;
+        self.clamp();
+    }
+
+    /// Zooms by `factor`, keeping the circle's centre where it is.
+    pub fn zoom_by(&mut self, factor: f32) {
+        self.zoom *= factor;
+        self.clamp();
+    }
+
+    /// The square kept, as (left, top, side) in the picture's pixels, whole
+    /// and inside the picture.
+    pub fn square(&self) -> (u32, u32, u32) {
+        let short = self.width.min(self.height);
+        let side = (self.side().round() as u32).clamp(1, short);
+        let left = (self.centre[0] - side as f32 / 2.0).round().max(0.0) as u32;
+        let top = (self.centre[1] - side as f32 / 2.0).round().max(0.0) as u32;
+        (
+            left.min(self.width - side),
+            top.min(self.height - side),
+            side,
+        )
+    }
+}
+
 /// A staged picture on its way to being cropped and sent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureEdit {
@@ -3716,8 +3816,14 @@ pub enum Action {
         name: Option<String>,
         about: Option<String>,
     },
-    /// Asks for a picture and makes it our profile picture.
+    /// Asks for a picture to frame as our profile picture.
     PickProfilePicture,
+    /// Crops the framed photo to its circle and makes it its target's.
+    ApplyAvatarCrop,
+    /// Closes the photo framer without changing any photo.
+    CancelAvatarCrop,
+    /// Closes the photo framer and asks for another picture for its target.
+    ReplaceAvatarCrop,
     /// Opens the group name editor in the group info dialog, starting from
     /// the current name.
     EditGroupName(String),
@@ -3889,6 +3995,51 @@ mod storage_tests {
 
 #[cfg(test)]
 mod tests {
+
+    fn portrait() -> super::AvatarCrop {
+        super::AvatarCrop::new(super::AvatarTarget::Profile, "p.jpg".into(), 900, 1200)
+    }
+
+    #[test]
+    fn an_avatar_crop_starts_whole_and_centred() {
+        let crop = portrait();
+        assert_eq!(crop.square(), (0, 150, 900));
+    }
+
+    #[test]
+    fn an_avatar_crop_never_leaves_the_picture() {
+        let mut crop = portrait();
+        // At the least zoom the circle spans the short side: it cannot move
+        // across, only along the long side.
+        crop.drag([500.0, -5000.0], 300.0);
+        assert_eq!(crop.square(), (0, 300, 900));
+        crop.zoom_by(0.1);
+        assert_eq!(crop.zoom, 1.0, "never smaller than the circle");
+        crop.zoom_by(100.0);
+        assert_eq!(crop.zoom, super::AvatarCrop::MAX_ZOOM);
+        for delta in [[9000.0, 9000.0], [-9000.0, -9000.0], [9000.0, -9000.0]] {
+            crop.drag(delta, 300.0);
+            let (left, top, side) = crop.square();
+            assert_eq!(side, 225);
+            assert!(left + side <= 900 && top + side <= 1200, "{delta:?}");
+        }
+    }
+
+    #[test]
+    fn dragging_moves_the_picture_with_the_pointer() {
+        let mut crop = portrait();
+        crop.zoom_by(2.0);
+        let before = crop.square();
+        // Dragging right and down shows more of the left and the top.
+        crop.drag([30.0, 30.0], 300.0);
+        let after = crop.square();
+        assert!(
+            after.0 < before.0 && after.1 < before.1,
+            "{before:?} {after:?}"
+        );
+        // 30 points of a 300 point circle are a tenth of its 450 pixels.
+        assert_eq!(before.0 - after.0, 45);
+    }
     /// Checks compatibility with older archived quotes that omitted a source chat.
     #[test]
     fn archived_quotes_without_a_source_chat_remain_readable() {
