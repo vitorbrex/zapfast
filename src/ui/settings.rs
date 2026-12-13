@@ -182,6 +182,9 @@ enum Control {
     Choice {
         selected: String,
         options: Vec<(String, bool)>,
+        /// Rows after the options that do something rather than pick one,
+        /// after a divider; `pick` gets them after the options' indexes.
+        actions: Vec<String>,
         enabled: bool,
         pick: Pick,
         extra: Option<Draw>,
@@ -319,9 +322,36 @@ impl Section {
         pick: impl FnOnce(usize, &mut App) + 'static,
         extra: Option<Draw>,
     ) {
+        self.choice_with_actions(
+            title,
+            description,
+            selected,
+            options,
+            Vec::new(),
+            enabled,
+            pick,
+            extra,
+        );
+    }
+
+    /// [`Self::choice`] whose menu ends, after a divider, in `actions`:
+    /// `pick` gets the first one as `options.len()`.
+    #[allow(clippy::too_many_arguments)]
+    fn choice_with_actions(
+        &mut self,
+        title: impl Into<Text>,
+        description: impl Into<Text>,
+        selected: impl Into<String>,
+        options: Vec<(String, bool)>,
+        actions: Vec<String>,
+        enabled: bool,
+        pick: impl FnOnce(usize, &mut App) + 'static,
+        extra: Option<Draw>,
+    ) {
         let control = Control::Choice {
             selected: selected.into(),
             options,
+            actions,
             enabled,
             pick: Box::new(pick),
             extra,
@@ -472,6 +502,7 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
         Control::Choice {
             selected,
             options,
+            actions,
             enabled,
             pick,
             extra,
@@ -487,6 +518,7 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
                         row.icon,
                         &selected,
                         &options,
+                        &actions,
                         |ui| {
                             if let Some(extra) = extra {
                                 extra(ui, app);
@@ -495,8 +527,10 @@ fn show_entry(ui: &mut egui::Ui, app: &mut App, place: RowPlace, row: &Row, cont
                     )
                 })
                 .inner;
-            if let Some(index) = picked {
-                pick(index, app);
+            match picked {
+                Some(widgets::DropdownPick::Option(index)) => pick(index, app),
+                Some(widgets::DropdownPick::Action(index)) => pick(options.len() + index, app),
+                None => {}
             }
         }
         Control::Nav {
@@ -901,7 +935,11 @@ fn sections(app: &App) -> Vec<Section> {
         let auto = gettext(locale, "Auto").into_owned();
         let mut languages = vec![(auto.clone(), selected.is_none())];
         let mut actions = vec![Action::SetInterfaceLanguage(None)];
-        for language in Locale::ALL.iter().copied() {
+        // Auto first, then each language by its own name, A to Z; the names
+        // in other scripts (Cyrillic, Chinese) follow the Latin ones.
+        let mut sorted = Locale::ALL;
+        sorted.sort_by_key(|language| language.label().to_lowercase());
+        for language in sorted {
             languages.push((language.label().to_owned(), selected == Some(language)));
             actions.push(Action::SetInterfaceLanguage(Some(language)));
         }
@@ -2283,9 +2321,22 @@ fn sound_choice(section: &mut Section, app: &App, mention: bool) {
     } else {
         app.settings.message_sound.clone()
     };
+    // The row's own default first (Pidgin for messages, Pidgin alert for
+    // mentions), then the other Pidgin sound, the system's, and none.
+    let (default, other) = if mention {
+        (
+            (NotificationSound::Alert, gettext(locale, "Pidgin alert")),
+            (NotificationSound::Receive, "Pidgin".into()),
+        )
+    } else {
+        (
+            (NotificationSound::Receive, "Pidgin".into()),
+            (NotificationSound::Alert, gettext(locale, "Pidgin alert")),
+        )
+    };
     let choices = [
-        (NotificationSound::Receive, "Pidgin".into()),
-        (NotificationSound::Alert, gettext(locale, "Pidgin alert")),
+        default,
+        other,
         (NotificationSound::System, gettext(locale, "System default")),
         // Translators: no notification sound.
         (NotificationSound::None, pgettext(locale, "sound", "None")),
@@ -2305,8 +2356,14 @@ fn sound_choice(section: &mut Section, app: &App, mention: bool) {
         .iter()
         .map(|(sound, name)| (name.to_string(), *sound == current))
         .collect();
-    options.push((gettext(locale, "Choose a file…").into_owned(), false));
-    let sounds: Vec<NotificationSound> = choices.into_iter().map(|(sound, _)| sound).collect();
+    let actions = vec![gettext(locale, "Choose a file…").into_owned()];
+    let mut sounds: Vec<NotificationSound> = choices.into_iter().map(|(sound, _)| sound).collect();
+    // A file of one's own shows checked, by its name, last among the
+    // choices, as the chat's sound menu shows it.
+    if matches!(current, NotificationSound::Custom(_)) {
+        options.push((selected.clone(), true));
+        sounds.push(current.clone());
+    }
     let extra: Option<Draw> =
         (!matches!(current, NotificationSound::System | NotificationSound::None)).then(|| {
             let current = current.clone();
@@ -2327,11 +2384,12 @@ fn sound_choice(section: &mut Section, app: &App, mention: bool) {
             }) as Draw
         });
     let (title, description) = sound_text(locale, mention);
-    section.choice(
+    section.choice_with_actions(
         title,
         description,
         selected,
         options,
+        actions,
         true,
         move |index, app| match sounds.into_iter().nth(index) {
             Some(sound) => app
