@@ -6453,7 +6453,6 @@ fn speed_pill(
     if resting && !response.hovered() && !response.has_focus() {
         // A voice note at rest wears the microphone badge; the chip shows
         // itself under the pointer or the keyboard focus.
-        widgets::paint_voice_badge(ui, &palette, rect, theme::button::ICON_SM);
         return response.on_hover_cursor(egui::CursorIcon::PointingHand);
     }
     if ui.is_rect_visible(rect) {
@@ -12935,7 +12934,46 @@ fn bottom_filler(viewport: f32, natural: Option<f32>, spacing: f32) -> f32 {
 }
 
 /// How far the play triangle moves right of its box centre so it looks centred.
-const PLAY_OPTICAL_SHIFT: f32 = 1.5;
+const PLAY_OPTICAL_SHIFT: f32 = 1.0;
+/// The player's one row: the avatar's height, with every part centred on it.
+const PLAYER_ROW: f32 = 44.0;
+/// The play and pause control's touch target.
+const PLAY_SLOT: f32 = 32.0;
+/// The play and pause glyph's height.
+const PLAY_GLYPH: f32 = 16.0;
+/// The microphone badge on the avatar, and the ring that sets it off.
+const MIC_BADGE: f32 = 18.0;
+const MIC_RING: f32 = 2.0;
+
+/// A solid play triangle or pause bars of the same height, centred in `rect`.
+fn paint_play_glyph(ui: &egui::Ui, rect: Rect, playing: bool, colour: Color32) {
+    let centre = rect.center();
+    let half = PLAY_GLYPH / 2.0;
+    if playing {
+        for dx in [-4.0, 4.0] {
+            ui.painter().rect_filled(
+                Rect::from_center_size(pos2(centre.x + dx, centre.y), vec2(4.0, PLAY_GLYPH)),
+                1.5,
+                colour,
+            );
+        }
+    } else {
+        let x = centre.x + PLAY_OPTICAL_SHIFT;
+        let corners = vec![
+            pos2(x - 6.0, centre.y - half),
+            pos2(x + 7.0, centre.y),
+            pos2(x - 6.0, centre.y + half),
+        ];
+        ui.painter().add(egui::Shape::convex_polygon(
+            corners.clone(),
+            colour,
+            Stroke::NONE,
+        ));
+        // A thin same-colour outline softens the corners.
+        ui.painter()
+            .add(egui::Shape::closed_line(corners, Stroke::new(1.5, colour)));
+    }
+}
 /// The room between the waveform's band and the length under it.
 const DURATION_GAP: f32 = 4.0;
 
@@ -12956,9 +12994,9 @@ fn voice_player(
     use crate::audio::State;
     let palette = view.palette;
     let status = view.player.status(&message.id);
-    let button = theme::button::CIRCLE_MD;
+    let button = PLAY_SLOT;
     let bar_height = theme::voice::BAR_HEIGHT;
-    let chip = 44.0;
+    let chip = PLAYER_ROW;
     let voice_note = matches!(
         message.content,
         Content::Audio {
@@ -12969,11 +13007,18 @@ fn voice_player(
     // The chip appears with the playable clip; the waveform takes its space
     // back while the audio is still downloading.
     let shows_chip = media.path.is_some();
+    // A voice note ends in its avatar, which the speed chip replaces while
+    // the clip plays; an audio file ends in its music badge and then the chip.
     let wave_width = (width
         - button
+        - 8.0
         - 12.0
-        - if shows_chip { chip + 12.0 } else { 0.0 }
-        - if voice_note { 0.0 } else { button + 12.0 })
+        - chip
+        - if shows_chip && !voice_note {
+            chip + 8.0
+        } else {
+            0.0
+        })
     .max(0.0);
     let bars: Vec<u8> = if !waveform.is_empty() {
         waveform.to_vec()
@@ -13001,10 +13046,10 @@ fn voice_player(
     let mut controls = Rect::NOTHING;
     let mut wave_rect = Rect::NOTHING;
     let row = ui.allocate_ui_with_layout(
-        vec2(width.max(0.0), button),
+        vec2(width.max(0.0), PLAYER_ROW),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+            ui.spacing_mut().item_spacing.x = 8.0;
             match (&media.path, &media.state) {
                 (None, MediaState::Downloading) => waiting(ui, download_fraction(view, message)),
                 (None, _) => {
@@ -13035,11 +13080,8 @@ fn voice_player(
                         } else {
                             (Icon::Play, crate::i18n::gettext(view.locale, "Play"))
                         };
-                        // Bare glyph at rest, as in WhatsApp Web: the round
-                        // wash appears only under the pointer.
-                        // The play triangle's weight sits left of its box, so
-                        // it is nudged right to look centred (optical
-                        // alignment); the pause bars are symmetric.
+                        // A bare solid glyph at rest, as in WhatsApp Web: the
+                        // round wash appears only under the pointer.
                         let (slot, response) =
                             ui.allocate_exact_size(Vec2::splat(button), Sense::click());
                         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -13047,18 +13089,7 @@ fn voice_player(
                             ui.painter()
                                 .circle_filled(slot.center(), button / 2.0, hover);
                         }
-                        let nudge = if icon == Icon::Play {
-                            vec2(PLAY_OPTICAL_SHIFT, 0.0)
-                        } else {
-                            Vec2::ZERO
-                        };
-                        theme::paint_icon(
-                            ui,
-                            icon,
-                            slot.translate(nudge),
-                            theme::button::GLYPH_LG,
-                            palette.secondary,
-                        );
+                        paint_play_glyph(ui, slot, icon == Icon::Pause, palette.secondary);
                         response.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip.as_ref())
                         });
@@ -13115,9 +13146,8 @@ fn voice_player(
                     // Played bars follow the position; the knob rides it
                     // while the clip plays and under the pointer.
                     let started = status.state != State::Idle;
-                    let knob = (response.hovered()
-                        || matches!(status.state, State::Playing | State::Paused))
-                    .then(|| response.hovered());
+                    // The cursor sits at the start of the wave at rest.
+                    let knob = Some(response.hovered());
                     widgets::voice_waveform(
                         ui,
                         &palette,
@@ -13159,10 +13189,12 @@ fn voice_player(
                     }
                 }
             }
+            ui.add_space(4.0);
             if !voice_note {
-                let (slot, response) = ui.allocate_exact_size(Vec2::splat(button), Sense::hover());
+                let (slot, response) =
+                    ui.allocate_exact_size(Vec2::splat(PLAYER_ROW), Sense::hover());
                 // The music badge is a marker, not a button: it stays at
-                // 36, centred in its 40 slot on the row's one axis.
+                // 36, centred in its slot on the row's one axis.
                 let badge = 36.0;
                 let at = Rect::from_center_size(slot.center(), Vec2::splat(badge));
                 ui.painter().circle_filled(at.center(), badge / 2.0, fill);
@@ -13175,28 +13207,38 @@ fn voice_player(
                     data.insert_temp(bubble_id(&view.chat.id, &message.id).with("audio-file"), at);
                 });
             }
+            // The voice note's avatar slot.
+            let avatar_slot = if voice_note {
+                ui.allocate_exact_size(Vec2::splat(PLAYER_ROW), Sense::hover())
+                    .0
+            } else {
+                Rect::NOTHING
+            };
             // Speed chip, cycling 1x, 1.5x, and 2x like the phone. The
             // message menu lists every speed, including 1.25x and 1.75x.
+            let mut chip_on = false;
             if shows_chip {
                 let speed = view.voice_speed;
                 // The label follows the click at once, faded until this
                 // clip actually plays at that speed.
                 let preparing = view.player.preparing_speed(&message.id);
-                // Reserve the chip's place in the row, then draw it level
-                // with the middle of the waveform rather than the whole row.
                 let size = vec2(chip, 20.0);
-                let (slot, _) = ui.allocate_exact_size(size, Sense::hover());
-                // A voice note at rest wears the round microphone badge;
-                // the speed chip takes its place once the clip plays.
+                let slot = if voice_note {
+                    avatar_slot
+                } else {
+                    ui.allocate_exact_size(vec2(chip, PLAYER_ROW), Sense::hover())
+                        .0
+                };
+                // A voice note at rest wears its avatar; the chip takes its
+                // place once the clip plays and shows under the pointer.
                 let resting = voice_note && status.state == State::Idle;
-                // Centred on the row's axis, level with the play button and
-                // the waveform.
                 let at = Rect::from_center_size(slot.center(), size);
                 let response = ui
                     .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
                         speed_pill(ui, view, size, speed, speed > 1.0, preparing, resting)
                     })
                     .inner;
+                chip_on = !resting || response.hovered() || response.has_focus();
                 ui.ctx().data_mut(|data| {
                     data.insert_temp(speed_chip_id(&view.chat.id, &message.id), response.rect);
                 });
@@ -13215,6 +13257,61 @@ fn voice_player(
                         "Playback speed. Right-click for every speed.",
                     )
                 });
+            }
+            if voice_note && !chip_on {
+                let heard = message.from_me || message.status == Delivery::Played;
+                // Who recorded it: us, or the sender (the contact in a
+                // one-to-one chat, the member in a group).
+                let (who, named) = match (message.from_me, view.me) {
+                    (true, Some(me)) => (me, (view.names_or)(me, None)),
+                    _ => (
+                        message.sender.as_str(),
+                        (view.names_or)(&message.sender, message.sender_name.as_deref()),
+                    ),
+                };
+                let picture = view
+                    .avatars
+                    .get(who)
+                    .or_else(|| view.avatars.get(&view.chat.id))
+                    .and_then(|picture| picture.as_deref());
+                widgets::paint_avatar(
+                    ui,
+                    &palette,
+                    avatar_slot,
+                    named.trim_start_matches('~'),
+                    who,
+                    picture,
+                );
+                let badge = Rect::from_center_size(
+                    pos2(
+                        avatar_slot.left() + MIC_BADGE / 2.0,
+                        avatar_slot.bottom() - MIC_BADGE / 2.0,
+                    ),
+                    Vec2::splat(MIC_BADGE),
+                );
+                let bubble = if message.from_me {
+                    palette.bubble_out
+                } else {
+                    palette.bubble_in
+                };
+                ui.painter()
+                    .circle_filled(badge.center(), MIC_BADGE / 2.0 + MIC_RING, bubble);
+                let (fill, glyph) = if heard {
+                    (palette.accent, palette.on_accent)
+                } else {
+                    (palette.secondary, bubble)
+                };
+                ui.painter()
+                    .circle_filled(badge.center(), MIC_BADGE / 2.0, fill);
+                theme::paint_icon(ui, Icon::Mic, badge, 12.0, glyph);
+                if !heard && !matches!(media.state, MediaState::Failed(_)) {
+                    ui.ctx().data_mut(|data| {
+                        data.insert_temp(
+                            bubble_id(&view.chat.id, &message.id).with("unheard"),
+                            badge,
+                        );
+                    });
+                }
             }
         },
     );
@@ -13258,25 +13355,6 @@ fn voice_player(
             };
             let shown = theme::text(ui, text, font, palette.secondary).rect;
             duration = Some(shown);
-            // A dot beside the length until their voice message is heard,
-            // here or on another device.
-            if voice_note
-                && !message.from_me
-                && message.status != Delivery::Played
-                && !matches!(media.state, MediaState::Failed(_))
-            {
-                let dot = Rect::from_center_size(
-                    pos2(shown.right() + 7.0, shown.center().y),
-                    Vec2::splat(6.0),
-                );
-                ui.painter()
-                    .circle_filled(dot.center(), 3.0, palette.accent);
-                // The time beside it keeps clear of the dot too.
-                duration = Some(shown.union(dot));
-                ui.ctx().data_mut(|data| {
-                    data.insert_temp(bubble_id(&view.chat.id, &message.id).with("unheard"), dot);
-                });
-            }
         },
     );
     // Only this frame's rect: one left from an earlier frame, before the row
@@ -13303,7 +13381,11 @@ fn voice_player(
     }
     // The time and ticks share the duration's line, as on the phone. A long
     // error leaves them no room, so they keep a line of their own.
-    let right = row.response.rect.right();
+    let right = if voice_note {
+        wave_rect.right()
+    } else {
+        row.response.rect.right()
+    };
     duration
         .filter(|duration| duration.right() + 8.0 + reserve <= right)
         .map(|duration| {
