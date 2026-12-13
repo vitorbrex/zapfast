@@ -974,6 +974,8 @@ pub struct App {
     pub call_devices: crate::calls::DeviceList,
     /// Whether the call screen shows its device pickers.
     pub call_devices_open: bool,
+    /// Demo and tests: the device picker whose menu is held open.
+    pub call_picker_open: Option<String>,
     /// Whether the call screen shows the side panel that chats with the other
     /// side while the call runs.
     pub call_chat_open: bool,
@@ -1935,6 +1937,7 @@ impl App {
             call_surface_until: None,
             call_devices: crate::calls::DeviceList::default(),
             call_devices_open: false,
+            call_picker_open: None,
             call_chat_open: false,
             call_chat_draft: String::new(),
             call_more_open: false,
