@@ -1657,8 +1657,8 @@ const OVERLAY_HIDE_AFTER: f64 = 2.5;
 /// The volume slider: track length.
 const VOLUME_TRACK: f32 = 96.0;
 
-/// The video's controls, laid over the picture: speed, volume and the way back
-/// along the top; play, the position, the seek bar and the time left along the
+/// The video's controls, laid over the picture: speed, volume and, when
+/// `back_to_message`, the way back along the top; play, the position, the seek bar and the time left along the
 /// bottom. They are white on a dark scrim in either theme, as on any video,
 /// and fade out while it plays until the pointer or a key asks for them.
 #[allow(clippy::too_many_arguments)]
