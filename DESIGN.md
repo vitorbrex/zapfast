@@ -76,7 +76,7 @@ The spacing guard test `ui::widgets::spacing_scale` fails on an off-scale gap. O
 ### Feedback
 - Every action gives visible feedback: hover, pressed, focus, disabled, busy, done or error.
 - Use a toast for a result of an action that leaves the screen. Use an inline note for a field.
-- Keyboard focus is visible (`theme::focus_outline`). Do not remove it.
+- Keyboard focus is visible (`theme::focus_outline`). Do not remove it. Today the ring is 1 px (`FOCUS_STROKE_WIDTH`) in `palette.accent`, which is neutral (light on dark, dark on light), and `on_accent` over a fill of that colour. A form field shows focus with its green underline instead (`input_focus()`). Pending decision (human): neutral or green keyboard focus ring. Until it is decided, do not change the ring colour in a view.
 - A disabled control stays visible and uses the disabled style of its widget. Do not hide it unless the rule of the screen says so.
 
 ### Robust layout

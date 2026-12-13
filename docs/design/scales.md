@@ -90,8 +90,8 @@ A status badge on an avatar is 38% of the side, clamped to 14 to 18.
 
 - Minimum click target is 32.
 - `icon_button` hit area = glyph + `ICON_BUTTON_PAD` (12).
-- Primary: filled, `brand()`. Secondary: text only, hover `surface`, pressed `surface_active`. Outline variant: `secondary_pill`, 1 px line. Danger: `danger_pill`.
-- Label: semibold 14. Disabled primary: fill at 12% opacity.
+- Primary: fill `palette.button_primary()` (#008069 in both showcase themes, `accent` elsewhere), hover and press `button_primary_step(1|2)` (14% and 26% toward black), label `palette.on_button_primary(fill)` (white on the showcase). Secondary: text only, hover `surface`, pressed `surface_active`. Outline variant: `secondary_pill`, 1 px line. Danger: `danger_pill`.
+- Label: semibold 14. Disabled primary: fill `palette.text` at 12% opacity, label `palette.text`.
 - One primary button per view or dialog.
 
 ## Icons
