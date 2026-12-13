@@ -1984,7 +1984,6 @@ pub fn voice_badge_fill(palette: &Palette, own: bool, heard: bool) -> Color32 {
         .find(|color| contrast(*color, bubble) >= 3.0)
         .unwrap_or(Color32::BLACK);
     readable_on(bubble, base, toward, 3.0)
-
 }
 
 /// `color` as it shows over the opaque `under`: a translucent colour

@@ -6829,6 +6829,14 @@ fn bubble_frame(
     if !(show_sender && view.chat.is_group()) && !message.forwarded && opens_with_box(message) {
         margin.top = margin.left;
     }
+    // `max_width` is the room the bubble may take. The frame adds its margin
+    // around the contents, so in a column the bubble fills (the call's chat),
+    // the contents give that margin back or the bubble leaves the column.
+    let max_width = if view.full_width {
+        (max_width - margin.sum().x).max(0.0)
+    } else {
+        max_width
+    };
     let inner = Frame::new().inner_margin(margin).show(ui, |ui| {
         ui.set_max_width(max_width);
         ui.spacing_mut().item_spacing.y = 4.0;
