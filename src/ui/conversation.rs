@@ -13669,14 +13669,30 @@ fn voice_player(
                 // notice as wide as the row would otherwise push the bubble
                 // past its settled card width, out to the right, and the whole
                 // transcript with it.
-                let (rect, response) =
-                    ui.allocate_exact_size(vec2(wave_width, bar_height), Sense::click());
+                let (_, rect) = ui.allocate_space(vec2(wave_width, bar_height));
+                // A playable clip takes drags too, or the strip beneath would
+                // sweep messages into a selection instead.
+                let response = ui.interact(
+                    rect,
+                    bubble_id(&view.chat.id, &message.id).with("voice-seek"),
+                    if media.path.is_some() {
+                        Sense::click_and_drag()
+                    } else {
+                        Sense::click()
+                    },
+                );
+                let pointed = response
+                    .interact_pointer_pos()
+                    .filter(|_| rect.width() > 0.0)
+                    .map(|pointer| ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0));
+                // Seeking restarts the clip, so a drag seeks once, where it ends.
+                let dragged = pointed.filter(|_| response.dragged());
                 wave_rect = rect;
-                let fraction = if status.total > Duration::ZERO {
+                let fraction = dragged.unwrap_or(if status.total > Duration::ZERO {
                     status.position.as_secs_f32() / status.total.as_secs_f32()
                 } else {
                     0.0
-                };
+                });
                 let played_until = rect.left() + fraction * rect.width();
                 let quiet = palette.secondary.gamma_multiply(0.7);
                 let kind = if voice_note {
@@ -13700,9 +13716,9 @@ fn voice_player(
                 } else {
                     // Played bars follow the position; the knob rides it
                     // while the clip plays and under the pointer.
-                    let started = status.state != State::Idle;
+                    let started = status.state != State::Idle || dragged.is_some();
                     // The cursor sits at the start of the wave at rest.
-                    let knob = Some(response.hovered());
+                    let knob = Some(response.hovered() || dragged.is_some());
                     widgets::voice_waveform(
                         ui,
                         &palette,
@@ -13728,14 +13744,9 @@ fn voice_player(
                 if let Some(path) = &media.path {
                     controls = controls.union(rect);
                     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if response.clicked()
-                        && let Some(pointer) = response.interact_pointer_pos()
+                    if (response.clicked() || response.drag_stopped())
+                        && let Some(fraction) = pointed
                     {
-                        let fraction = if rect.width() > 0.0 {
-                            ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0)
-                        } else {
-                            0.0
-                        };
                         actions.push(Action::SeekVoice {
                             message: message.id.clone(),
                             path: path.clone(),
