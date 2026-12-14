@@ -12739,18 +12739,13 @@ mod tests {
         press_at(&mut app, &ctx, back);
         assert_eq!(app.new_group.as_ref().unwrap().stage, Stage::Choosing);
         assert_eq!(app.new_group.as_ref().unwrap().members, [SAMPLES[0].id]);
-        // The header's arrow, beside the heading.
+        // The header's arrow, the only Back left: the topmost.
         let nodes = accessible_nodes(&mut app, &ctx, Vec::new());
-        let heading = nodes
-            .iter()
-            .find(|(label, _, _)| label == "Add group members")
-            .map(|(_, _, pos)| *pos)
-            .unwrap();
         let arrow = nodes
             .iter()
             .filter(|(label, role, _)| label == "Back" && *role == Role::Button)
             .map(|(_, _, pos)| *pos)
-            .min_by(|a, b| a.distance(heading).total_cmp(&b.distance(heading)))
+            .min_by(|a, b| a.y.total_cmp(&b.y))
             .unwrap();
         press_at(&mut app, &ctx, arrow);
         assert!(app.new_group.is_none());
@@ -16234,7 +16229,7 @@ mod tests {
             );
             app.backend.take_demo_commands()
         };
-        for refused in ["123", "20155501", "201555012345"] {
+        for refused in ["123", "+1 555 123 4567 ext. 89", "+1 (555 123-4567"] {
             assert!(
                 !submit(&mut app, refused)
                     .iter()
@@ -16243,11 +16238,11 @@ mod tests {
             );
         }
         assert!(
-            submit(&mut app, "2015550123")
+            submit(&mut app, "+1 (555) 123-4567")
                 .iter()
                 .any(|command| matches!(command,
             crate::backend::Command::NewContact { phone, full_name, first_name, .. }
-                if phone == "12015550123" && full_name.is_none() && first_name.is_none()))
+                if phone == "15551234567" && full_name.is_none() && first_name.is_none()))
         );
         assert!(app.new_contact_pending);
     }

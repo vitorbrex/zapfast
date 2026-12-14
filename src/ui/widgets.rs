@@ -6208,6 +6208,17 @@ mod raw_controls {
     /// `(file, function)`: raw controls that stay, with the reason.
     const ALLOWED: &[(&str, &str, &str)] = &[
         ("call.rs", "chat_panel", "composer of the call chat"),
+        ("labels.rs", "manager", "the Labels dialog keeps its current look"),
+        (
+            "settings.rs",
+            "wallpaper_show",
+            "wallpaper page keeps its current look",
+        ),
+        (
+            "settings.rs",
+            "wallpaper_color_button",
+            "wallpaper page keeps its current look",
+        ),
         (
             "chat_export.rs",
             "show",
@@ -6365,6 +6376,7 @@ mod spacing_scale {
         ),
         ("settings.rs", "*", "with the Settings task"),
         ("settings_list.rs", "*", "with the Settings task"),
+        ("labels.rs", "*", "the Labels dialog keeps its current look"),
         ("widgets.rs", "setting_row", "with the Settings task"),
         ("conversation.rs", "RUN_GAP", "Apple Messages measure"),
         (

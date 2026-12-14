@@ -921,8 +921,8 @@ fn pointer_click(trace: &mut Trace, step: &str, pos: egui::Pos2) {
     trace.settle(step, 4);
 }
 
-/// Where the last control on the layer `layer` was drawn last. In the
-/// viewer's header Close comes last (`visor-barra`: the controls sit in
+/// Where the rightmost control of the layer's header row `layer` was drawn
+/// last. In the viewer's header Close comes last (`visor-barra`: the controls sit in
 /// groups by what they act on, Close at the margin).
 fn last_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
     trace
@@ -935,8 +935,10 @@ fn last_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
                 .filter(|(layer_id, _)| layer_id.id == layer)
                 .flat_map(|(_, widgets)| widgets.iter())
                 .filter(|widget| widget.enabled && widget.visible && widget.sense.is_focusable())
-                .last()
                 .map(|widget| widget.rect.center())
+                // The header row, at the top; Close is its rightmost control.
+                .filter(|center| center.y < 96.0)
+                .max_by(|a, b| a.x.total_cmp(&b.x))
         })
         .expect("a control on the layer")
 }

@@ -8113,6 +8113,8 @@ impl App {
                 Palette::light()
             }
         });
+        // The design-system layout is fixed by the base colours.
+        let palette = palette.classified();
         if crate::theme::apply_text_rendering_change(ctx) {
             self.applied_dark = None;
         }

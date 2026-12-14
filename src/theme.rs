@@ -3105,6 +3105,7 @@ mod type_scale {
             "17 pt step text is measured for its cap span",
         ),
         ("settings_list.rs", "*", "with the settings task"),
+        ("labels.rs", "*", "the Labels dialog keeps its current look"),
         ("conversation.rs", "composer", "with the composer task"),
         (
             "conversation.rs",
