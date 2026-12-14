@@ -8865,15 +8865,14 @@ impl Worker {
                     let mut dialog = rfd::FileDialog::new()
                         .set_title(crate::i18n::gettext(locale, "Save attachment"))
                         .set_file_name(&name);
-                    if let Some(downloads) = directories::UserDirs::new()
-                        .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
-                    {
-                        dialog = dialog.set_directory(downloads);
+                    if let Some(start) = save_dialog_start_dir() {
+                        dialog = dialog.set_directory(start);
                     }
                     // Cancelling the dialog saves nothing and says nothing.
                     let Some(target) = dialog.save_file() else {
                         return;
                     };
+                    remember_save_dir(&target);
                     let event = match copy_unless_same_file(&source, &target) {
                         Ok(()) => Event::Info(
                             crate::i18n::gettext(locale, "Saved {}").replacen(
@@ -8955,14 +8954,13 @@ impl Worker {
                 tokio::task::spawn_blocking(move || {
                     let mut dialog = rfd::FileDialog::new()
                         .set_title(crate::i18n::gettext(locale, "Save album"));
-                    if let Some(downloads) = directories::UserDirs::new()
-                        .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
-                    {
-                        dialog = dialog.set_directory(downloads);
+                    if let Some(start) = save_dialog_start_dir() {
+                        dialog = dialog.set_directory(start);
                     }
                     let Some(folder) = dialog.pick_folder() else {
                         return;
                     };
+                    remember_save_dir_folder(&folder);
                     let mut saved = 0usize;
                     let mut failed = Vec::new();
                     for (source, name) in files {
@@ -16608,10 +16606,58 @@ fn clear_boundary(read: crate::archive::Result<Vec<Message>>) -> Option<i64> {
     })
 }
 
+/// Folder of the last "Save as…" in this run; the next dialog opens there.
+static LAST_SAVE_DIR: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// Picks where a save dialog starts: the remembered folder while it still
+/// exists, otherwise the Downloads folder.
+fn resolve_save_start_dir(last: Option<&Path>, downloads: Option<PathBuf>) -> Option<PathBuf> {
+    match last {
+        Some(dir) if dir.is_dir() => Some(dir.to_path_buf()),
+        _ => downloads,
+    }
+}
+
+fn save_dialog_start_dir() -> Option<PathBuf> {
+    let last = LAST_SAVE_DIR.lock().ok().and_then(|guard| guard.clone());
+    let downloads = directories::UserDirs::new()
+        .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf));
+    resolve_save_start_dir(last.as_deref(), downloads)
+}
+
+fn remember_save_dir(saved_file: &Path) {
+    if let Some(parent) = saved_file.parent().filter(|p| !p.as_os_str().is_empty()) {
+        remember_save_dir_folder(parent);
+    }
+}
+
+fn remember_save_dir_folder(folder: &Path) {
+    if let Ok(mut guard) = LAST_SAVE_DIR.lock() {
+        *guard = Some(folder.to_path_buf());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn save_dialog_reopens_in_the_last_folder_until_it_disappears() {
+        let downloads = Some(PathBuf::from("downloads"));
+        let dir = std::env::temp_dir().join(format!("zapfast-save-dir-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(
+            resolve_save_start_dir(Some(&dir), downloads.clone()),
+            Some(dir.clone())
+        );
+        assert_eq!(resolve_save_start_dir(None, downloads.clone()), downloads);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            resolve_save_start_dir(Some(&dir), downloads.clone()),
+            downloads
+        );
+    }
 
     #[test]
     fn only_chat_history_chunks_say_history_is_loading() {
