@@ -6589,6 +6589,18 @@ mod spacing_scale {
             "header",
             "64 header = 44 control + 2 x 10",
         ),
+        ("chats.rs", "header", "64 header = 44 control + 2 x 10"),
+        (
+            "chats.rs",
+            "macos_header",
+            "64 header = 44 control + 2 x 10",
+        ),
+        (
+            "communities.rs",
+            "header",
+            "64 header = 44 control + 2 x 10",
+        ),
+        ("updates.rs", "header", "64 header = 44 control + 2 x 10"),
         (
             "dialogs.rs",
             "show",

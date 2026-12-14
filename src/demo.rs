@@ -6200,14 +6200,32 @@ mod tests {
         // The dots are a busy indicator, and the only thing still asking.
         let plain = run(false);
         let delay = plain.indicator.expect("the dots asked for a frame");
-        assert_eq!(plain.delay, plain.indicator, "{plain:?}");
+        // The two clocks agree to within float rounding of a frame time.
+        assert!(
+            plain
+                .delay
+                .zip(plain.indicator)
+                .is_some_and(|(delay, indicator)| {
+                    delay.abs_diff(indicator) < std::time::Duration::from_micros(10)
+                }),
+            "{plain:?}"
+        );
         assert!(
             delay > std::time::Duration::ZERO && delay <= crate::motion::STEP,
             "{plain:?}"
         );
         let stepped = run(true);
         let delay = stepped.indicator.expect("the dots asked for a frame");
-        assert_eq!(stepped.delay, stepped.indicator, "{stepped:?}");
+        // The two clocks agree to within float rounding of a frame time.
+        assert!(
+            stepped
+                .delay
+                .zip(stepped.indicator)
+                .is_some_and(|(delay, indicator)| {
+                    delay.abs_diff(indicator) < std::time::Duration::from_micros(10)
+                }),
+            "{stepped:?}"
+        );
         assert!(
             delay > std::time::Duration::from_millis(75) && delay <= crate::motion::STEP,
             "{stepped:?}"
