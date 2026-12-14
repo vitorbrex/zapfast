@@ -229,11 +229,13 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
     let field = search(app, ui);
     let needle = crate::util::search_key(app.new_chat_search.trim());
     let contacts = super::dialogs::contact_choices(app, &needle);
-    if field.has_focus()
-        && ui.input(|input| input.key_pressed(egui::Key::Enter))
-        && let Some(contact) = contacts.first()
-    {
-        start_chat(app, contact);
+    let typed = typed_number(app, &contacts);
+    if field.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+        if let Some(contact) = contacts.first() {
+            start_chat(app, contact);
+        } else if let Some(phone) = &typed {
+            start_number_chat(app, phone);
+        }
     }
     egui::ScrollArea::vertical()
         .id_salt("new-chat-panel-list")
@@ -293,7 +295,14 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
                     start_chat(app, contact);
                 }
             }
-            if contacts.is_empty() {
+            if let Some(phone) = &typed {
+                let label = crate::i18n::gettext(app.locale, "Message {number}")
+                    .replace("{number}", &crate::util::phone(phone));
+                if action_row(ui, &palette, Icon::MessageCircle, &label, pointer).clicked() {
+                    start_number_chat(app, phone);
+                }
+            }
+            if contacts.is_empty() && typed.is_none() {
                 ui.add_space(24.0);
                 inset(ui, |ui| {
                     ui.add_space(PAD);
@@ -307,6 +316,30 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
             }
             ui.add_space(8.0);
         });
+}
+
+/// The number typed in the search, when it is a valid phone number that no
+/// listed contact has: someone to message who is not in the contacts.
+fn typed_number(app: &App, contacts: &[Contact]) -> Option<String> {
+    let phone = crate::util::international_phone_with_default(
+        app.new_chat_search.trim(),
+        app.home_region(),
+    )?;
+    let known = |id: &str| crate::model::phone_of(id) == Some(phone.as_str());
+    (!contacts.iter().any(|contact| known(&contact.id)) && !app.me.as_deref().is_some_and(known))
+        .then_some(phone)
+}
+
+/// Opens the chat with a typed number, as with a contact.
+fn start_number_chat(app: &mut App, phone: &str) {
+    let id = format!("{phone}@s.whatsapp.net");
+    // The contact's name when the number is one, the number otherwise.
+    let name = app.display_name(&id);
+    app.actions.push(Action::StartChat {
+        id,
+        name,
+        dismiss_dialog: true,
+    });
 }
 
 fn start_chat(app: &mut App, contact: &Contact) {

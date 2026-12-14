@@ -13022,6 +13022,53 @@ mod tests {
         assert!(app.new_group.is_none());
     }
 
+    /// A phone number that is in no contact can still be messaged from New
+    /// chat: the list offers a row for it, and a number a contact has does not.
+    #[test]
+    fn new_chat_offers_a_number_that_is_not_a_contact() {
+        let (mut app, ctx) = new_group_dialog();
+        let row = "Message +39 333 123 4567";
+        let offered = |app: &mut App, ctx: &egui::Context| {
+            accessible_nodes(app, ctx, Vec::new())
+                .iter()
+                .any(|(name, _, _)| name == row)
+        };
+        app.new_chat_search = "+39 333 123 4567".into();
+        render(&mut app, &ctx);
+        assert!(offered(&mut app, &ctx), "an unknown number gets a row");
+        press_labelled(&mut app, &ctx, row, egui::accesskit::Role::Button);
+        assert_eq!(
+            app.open_chat.as_deref(),
+            Some("393331234567@s.whatsapp.net")
+        );
+        assert!(app.chat("393331234567@s.whatsapp.net").is_some());
+
+        let (mut app, ctx) = new_group_dialog();
+        let known = crate::model::phone_of(
+            SAMPLES
+                .iter()
+                .find(|sample| sample.id.ends_with("@s.whatsapp.net"))
+                .unwrap()
+                .id,
+        )
+        .unwrap();
+        // Listed by its digits, a contact needs no extra row.
+        app.new_chat_search = known.into();
+        render(&mut app, &ctx);
+        let extra = |app: &mut App, ctx: &egui::Context| {
+            accessible_nodes(app, ctx, Vec::new())
+                .iter()
+                .any(|(name, _, _)| name.starts_with("Message +"))
+        };
+        assert!(
+            !extra(&mut app, &ctx),
+            "a contact's number gets no extra row"
+        );
+        app.new_chat_search = "ada".into();
+        render(&mut app, &ctx);
+        assert!(!extra(&mut app, &ctx), "a name is no number");
+    }
+
     /// The choosing step's search narrows the list, and checking someone
     /// clears it for the next name.
     #[test]
