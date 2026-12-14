@@ -9597,6 +9597,13 @@ impl App {
                 let Some(chat) = self.open_chat.clone() else {
                     return;
                 };
+                // Only a selection already open takes a sweep. A drag that
+                // starts on the strip beside a bubble, on an image or over
+                // text is a text selection or an image drag, and must never
+                // turn selection mode on by accident.
+                if !self.selecting_in(&chat) {
+                    return;
+                }
                 // A sweep adds to what was selected when it began, so
                 // dragging back leaves out the rows it passes again.
                 if self
@@ -22340,10 +22347,8 @@ mod tests {
             },
             &ctx,
         );
-        assert_eq!(
-            app.selection,
-            Some((chat.into(), vec!["first".into(), "last".into()]))
-        );
+        // A drag does not bring selection back after it was cancelled.
+        assert_eq!(app.selection, None);
     }
 
     /// #246: a sweep adds its range to what was selected when it began, in
@@ -22377,7 +22382,11 @@ mod tests {
                 &ctx,
             );
         };
-        // Outside a selection, a sweep starts one.
+        // Outside a selection, a drag never starts one.
+        sweep(&mut app, "fifth");
+        assert_eq!(selected(&app), None);
+        assert!(app.sweep.is_none());
+        app.apply(Action::StartSelection, &ctx);
         sweep(&mut app, "fifth");
         assert_eq!(selected(&app), Some(vec!["fifth".into()]));
         sweep(&mut app, "second");

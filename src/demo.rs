@@ -20215,7 +20215,7 @@ mod tests {
     /// off the text, starts selecting and sweeps the messages it passes. A
     /// drag over the text still selects the text.
     #[test]
-    fn a_drag_beside_the_bubbles_starts_selecting_messages() {
+    fn a_drag_beside_the_bubbles_sweeps_only_while_selecting() {
         let (mut app, ctx, chat) = sweep_chat(8);
         // Over the text, a drag selects text as before.
         let text = drawn_rect(&ctx, &chat, "m002", "body");
@@ -20234,20 +20234,29 @@ mod tests {
         assert!(text_selected(&ctx), "the drag over the text selects text");
         assert!(app.selection.is_none(), "and no messages");
         render(&mut app, &ctx);
-        // Beside the bubbles, it sweeps messages instead.
+        // Beside the bubbles, a drag never turns selection mode on by itself.
         let from = beside(&ctx, &chat, "m003", false);
         let to = beside(&ctx, &chat, "m005", false);
         let via = beside(&ctx, &chat, "m004", true);
-        frame_with(
-            &mut app,
-            &ctx,
-            vec![egui::Event::PointerMoved(from), primary(from, true)],
-        );
-        for pos in [via, to, to] {
-            frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)]);
-        }
-        frame_with(&mut app, &ctx, vec![primary(to, false)]);
+        let drag = |app: &mut App| {
+            frame_with(
+                app,
+                &ctx,
+                vec![egui::Event::PointerMoved(from), primary(from, true)],
+            );
+            for pos in [via, to, to] {
+                frame_with(app, &ctx, vec![egui::Event::PointerMoved(pos)]);
+            }
+            frame_with(app, &ctx, vec![primary(to, false)]);
+            render(app, &ctx);
+        };
+        drag(&mut app);
+        assert!(app.selection.is_none(), "a drag alone selects no message");
+        assert!(app.sweep.is_none());
+        // Once selecting, it sweeps messages.
+        app.apply(crate::model::Action::StartSelection, &ctx);
         render(&mut app, &ctx);
+        drag(&mut app);
         assert_eq!(selected_ids(&app), ["m003", "m004", "m005"]);
         assert!(app.sweep.is_none());
         // A click beside a bubble in selection mode still toggles it.
@@ -20343,6 +20352,7 @@ mod tests {
                     .is_some_and(|rect| view.intersects(rect))
             })
             .count();
+        app.apply(crate::model::Action::StartSelection, &ctx);
         let from = beside(&ctx, &chat, "m398", true);
         let hold = egui::pos2(from.x, view.top() + 4.0);
         frame_with(
