@@ -423,6 +423,11 @@ msgstr ""
 msgid "Message yourself"
 msgstr ""
 
+#: src/ui/new_chat_panel.rs:299
+#, rust-format
+msgid "Message {number}"
+msgstr ""
+
 #: src/ui/chats.rs:1620 src/ui/conversation.rs:1008
 #, rust-format
 msgid "{name} is recording audio…"
