@@ -176,8 +176,12 @@ pub(super) fn script() -> Vec<Cue> {
 
     // Photos open in the app.
     add(15.4, Key(K::End, command(), "Ctrl + End · Latest messages"));
-    add(16.2, Move(Bubble("ada-photo")));
-    add(16.6, Click(left));
+    // The photo is taller than the view in the new bubbles: the end of the
+    // chat shows only its foot, so bring the picture itself into view.
+    add(15.9, Move(Bubble("ada-photo")));
+    add(16.2, Wheel(260.0));
+    add(16.8, Move(Bubble("ada-photo")));
+    add(17.2, Click(left));
     add(17.9, Move(Label("Fit")));
     add(18.3, Click(left));
     add(19.3, Key(K::Plus, Modifiers::NONE, "+ · Zoom in"));
@@ -194,7 +198,7 @@ pub(super) fn script() -> Vec<Cue> {
     // Sticker shelves and search.
     add(30.3, Move(Picker));
     add(30.7, Click(left));
-    add(31.3, Move(Label("Stickers")));
+    add(31.3, Move(Button("Stickers")));
     add(31.7, Click(left));
     add(33.0, Move(Shelf(1)));
     add(33.4, Click(left));
@@ -217,7 +221,7 @@ pub(super) fn script() -> Vec<Cue> {
     // Favorites and label chips, and a chat's menu.
     add(47.4, Move(Label("Favorites")));
     add(47.8, Click(left));
-    add(49.0, Move(Label("Work")));
+    add(49.0, Move(LabelChip("label-work")));
     add(49.4, Click(left));
     add(50.6, Move(Label("All")));
     add(51.0, Click(left));
@@ -271,10 +275,12 @@ pub(super) fn script() -> Vec<Cue> {
 
     // Settings on cards: languages, search, and the light theme.
     add(73.2, Key(K::Comma, command(), "Ctrl + , · Settings"));
+    add(73.5, Move(Label("Appearance")));
+    add(73.8, Click(left));
     add(74.2, Move(Label("English")));
     add(74.6, Click(left));
     add(75.3, Move(Label("Deutsch")));
-    add(75.7, Wheel(-160.0));
+    add(75.7, Wheel(-900.0));
     add(76.8, esc("Esc · Close the list"));
     add(77.2, Key(K::F, command(), "Ctrl + F · Search settings"));
     add(80.4, esc("Esc · Clear the search"));

@@ -404,6 +404,10 @@ fn run() -> eframe::Result<()> {
     if demo {
         zapfast::demo::populate(&mut app);
         zapfast::demo::apply_flags(&mut app, cli.demo_page.as_deref());
+        // A plain demo run has made-up numbers to switch between.
+        if cli.demo_page.is_none() && !cli.demo_tour {
+            zapfast::demo::simulate_accounts(&mut app);
+        }
         if cli.demo_tour {
             tour_script(&cli.demo_tour_script).prepare(&mut app);
         }
@@ -760,6 +764,9 @@ impl Shell {
         let Some(shot) = self.shot.as_mut() else {
             return;
         };
+        // A capture holds the main window only: the call's floating window is drawn
+        // inside it, as egui does where the system gives no second window.
+        ctx.set_embed_viewports(self.app.call_float_open);
         ctx.request_repaint();
         if !shot.asked && std::time::Instant::now() >= shot.due {
             let taken = std::sync::Arc::clone(&shot.image);

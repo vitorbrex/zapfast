@@ -8,7 +8,7 @@ use crate::model::Action;
 use crate::theme::{self, Icon};
 
 /// Room left around everything, in points, as the cropper leaves.
-pub(crate) const MARGIN: f32 = 28.0;
+pub(crate) const MARGIN: f32 = 32.0;
 /// The round button that takes the photo. The row above the picture, with
 /// the close button, is as tall, so the picture sits centred between them.
 pub(crate) const SHUTTER: f32 = 56.0;
@@ -64,7 +64,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     rect.center(),
                     Align2::CENTER_CENTER,
                     text,
-                    theme::regular(15.0),
+                    theme::TextStyle::BodyLarge.font(),
                     palette.secondary,
                 );
             };

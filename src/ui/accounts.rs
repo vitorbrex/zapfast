@@ -16,7 +16,7 @@ const MENU_WIDTH: f32 = 280.0;
 /// Height of one account row in it.
 const ROW: f32 = 48.0;
 /// Avatar size in an account row.
-const ROW_AVATAR: f32 = 32.0;
+const ROW_AVATAR: f32 = widgets::avatar_size::SM;
 /// Side of the notifications button at the end of an account row.
 const BELL: f32 = 28.0;
 
@@ -226,7 +226,8 @@ fn account_row(app: &App, ui: &mut egui::Ui, entry: &Entry) -> Option<RowClick> 
             } else {
                 palette.surface_hover
             };
-            ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(widgets::MENU_ROW_RADIUS), fill);
         }
         let avatar = Rect::from_center_size(
             pos2(rect.left() + 8.0 + ROW_AVATAR / 2.0, rect.center().y),
@@ -282,7 +283,7 @@ fn account_row(app: &App, ui: &mut egui::Ui, entry: &Entry) -> Option<RowClick> 
         let name = single_line(
             ui,
             &entry.name,
-            theme::semibold(13.5),
+            theme::TextStyle::CompactStrong.font(),
             palette.text,
             max_width,
         );
@@ -290,7 +291,7 @@ fn account_row(app: &App, ui: &mut egui::Ui, entry: &Entry) -> Option<RowClick> 
             single_line(
                 ui,
                 &entry.detail,
-                theme::regular(12.0),
+                theme::TextStyle::Meta.font(),
                 palette.secondary,
                 max_width,
             )
@@ -374,7 +375,7 @@ pub fn login_choices(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let palette = app.palette;
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         let back = if app.adding_account {
             gettext(app.locale, "Cancel").into_owned()
@@ -384,18 +385,33 @@ pub fn login_choices(app: &mut App, ui: &mut egui::Ui) {
         let remove = (!app.adding_account).then(|| gettext(app.locale, "Remove this account"));
         let width = ui
             .painter()
-            .layout_no_wrap(back.clone(), theme::medium(13.0), palette.link)
+            .layout_no_wrap(
+                back.clone(),
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.link,
+            )
             .size()
             .x
             + remove.as_ref().map_or(0.0, |remove| {
                 24.0 + ui
                     .painter()
-                    .layout_no_wrap(remove.to_string(), theme::medium(13.0), palette.link)
+                    .layout_no_wrap(
+                        remove.to_string(),
+                        theme::TextStyle::SecondaryMedium.font(),
+                        palette.link,
+                    )
                     .size()
                     .x
             });
         ui.add_space((ui.available_width() - width).max(0.0) / 2.0);
-        if theme::link(ui, &back, theme::medium(13.0), palette.link).clicked() {
+        if theme::link(
+            ui,
+            &back,
+            theme::TextStyle::SecondaryMedium.font(),
+            palette.link,
+        )
+        .clicked()
+        {
             if app.adding_account {
                 app.actions.push(Action::CancelAddAccount);
             } else {
@@ -404,7 +420,14 @@ pub fn login_choices(app: &mut App, ui: &mut egui::Ui) {
         }
         if let Some(remove) = remove {
             ui.add_space(24.0);
-            if theme::link(ui, remove.as_ref(), theme::medium(13.0), palette.danger).clicked() {
+            if theme::link(
+                ui,
+                remove.as_ref(),
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.danger,
+            )
+            .clicked()
+            {
                 let id = app.account().id.clone();
                 app.actions.push(Action::ShowDialog(
                     crate::model::Dialog::ConfirmRemoveAccount(id),
@@ -425,6 +448,6 @@ pub fn corner(app: &mut App, ctx: &egui::Context) {
         .anchor(Align2::LEFT_TOP, vec2(14.0 + inset, 12.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            avatar_button(app, ui, 34.0);
+            avatar_button(app, ui, widgets::avatar_size::SM);
         });
 }

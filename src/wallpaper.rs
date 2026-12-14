@@ -37,10 +37,315 @@ pub struct Look {
     pub doodles: bool,
     /// A decoded image of the reader's, which wins over colour and doodles.
     pub image: Option<(u64, Arc<ColorImage>)>,
+    /// A ready-made background (see `PRESETS`) tiled over the colour.
+    pub preset: Option<u8>,
+    /// Whether the window is dark, which picks the veil and the preset's
+    /// light or dark rendering.
+    pub dark: bool,
 }
+
+/// The ready-made backgrounds, drawn by the app's brand work: line art on
+/// near-black (about #151616), 627 px square, and repeating with almost no seam.
+const PRESETS: [&[u8]; 5] = [
+    include_bytes!("../assets/wallpapers/fundo-01.png"),
+    include_bytes!("../assets/wallpapers/fundo-02.png"),
+    include_bytes!("../assets/wallpapers/fundo-03.png"),
+    include_bytes!("../assets/wallpapers/fundo-04.png"),
+    include_bytes!("../assets/wallpapers/fundo-05.png"),
+];
+
+/// How many ready-made backgrounds the app ships.
+pub const PRESET_COUNT: u8 = PRESETS.len() as u8;
+
+/// The logical size one repeat of a ready-made background takes in a chat.
+pub const PRESET_TILE: f32 = 418.0;
+
+/// What the line art's flat ground measures in the source files.
+const PRESET_GROUND_LUMA: f32 = 21.0;
+/// The ground a ready-made background has in the light theme: WhatsApp Web's
+/// light chat colour, neutral: the light chat is the dark one with another
+/// colour, so its ground is the palette's white, not a warm tint.
+const LIGHT_GROUND: [f32; 3] = [255.0, 255.0, 255.0];
+
+/// The flat ground a ready-made background sits on, before its veil.
+pub fn preset_ground(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(21, 22, 22)
+    } else {
+        Color32::from_rgb(255, 255, 255)
+    }
+}
+
+/// The veil over a ready-made background. Dark: a little black keeps the line
+/// art from competing with the bubbles. Light: the art is first inverted onto
+/// a light ground (see `preset_texture`), then a little white calms it.
+pub fn preset_veil(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_black_alpha(26)
+    } else {
+        Color32::from_white_alpha(51)
+    }
+}
+
+/// The veil over a picture of the reader's: strong, because nothing is known of
+/// how bright or busy it is, and the text on top must stay readable in both
+/// themes.
+pub fn image_veil(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_black_alpha(166)
+    } else {
+        Color32::from_white_alpha(199)
+    }
+}
+
+/// One pixel of the art as the theme shows it: as drawn in the dark theme,
+/// laid on the light ground (keeping its relief) in the light one.
+fn preset_pixel(pixel: [u8; 3], dark: bool) -> Color32 {
+    if dark {
+        return Color32::from_rgb(pixel[0], pixel[1], pixel[2]);
+    }
+    let luma =
+        0.2126 * f32::from(pixel[0]) + 0.7152 * f32::from(pixel[1]) + 0.0722 * f32::from(pixel[2]);
+    let relief = (luma - PRESET_GROUND_LUMA).max(0.0);
+    let channel = |ground: f32| (ground - relief).clamp(0.0, 255.0) as u8;
+    Color32::from_rgb(
+        channel(LIGHT_GROUND[0]),
+        channel(LIGHT_GROUND[1]),
+        channel(LIGHT_GROUND[2]),
+    )
+}
+
+/// Decodes background `id` into a texture for the dark or light theme, once
+/// per window. The light rendering keeps the art's relief but lays it on a
+/// light ground, with the lines darker than it.
+fn preset_texture(ctx: &egui::Context, id: u8, dark: bool) -> Option<TextureHandle> {
+    let key = egui::Id::unique("chat-wallpaper-preset").with((id, dark));
+    if let Some(texture) = ctx.data(|data| data.get_temp::<TextureHandle>(key)) {
+        return Some(texture);
+    }
+    let bytes = PRESETS.get(usize::from(id))?;
+    let decoded = image::load_from_memory(bytes).ok()?.to_rgb8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let pixels = decoded
+        .pixels()
+        .map(|pixel| preset_pixel([pixel[0], pixel[1], pixel[2]], dark))
+        .collect();
+    let options = TextureOptions {
+        wrap_mode: egui::TextureWrapMode::Repeat,
+        ..TextureOptions::LINEAR
+    };
+    let texture = ctx.load_texture(
+        format!("chat-wallpaper-preset-{id}"),
+        ColorImage::new(size, pixels),
+        options,
+    );
+    ctx.data_mut(|data| data.insert_temp(key, texture.clone()));
+    Some(texture)
+}
+
+/// Paints background `id` with its veil into `rect`, repeating every `tile`
+/// logical pixels from the rectangle's top-left corner.
+pub fn paint_preset(ui: &egui::Ui, rect: Rect, id: u8, dark: bool, tile: f32) {
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.rect_filled(rect, 0.0, preset_ground(dark));
+    if let Some(texture) = preset_texture(ui.ctx(), id, dark) {
+        let uv = Rect::from_min_max(
+            pos2(0.0, 0.0),
+            pos2(rect.width() / tile, rect.height() / tile),
+        );
+        painter.image(texture.id(), rect, uv, Color32::WHITE);
+    }
+    painter.rect_filled(rect, 0.0, preset_veil(dark));
+}
+
+/// The sent-bubble colours the picker offers, as dark-theme bases: each takes
+/// white text at 4.5:1 or better. The light theme lightens them (see
+/// [`sent_fill`]). The first is the theme's own green.
+pub const BUBBLES: [[u8; 3]; 32] = [
+    [0x14, 0x4d, 0x37],
+    [0x0f, 0x5c, 0x4d],
+    [0x1a, 0x6b, 0x3a],
+    [0x3d, 0x6b, 0x1f],
+    [0x0e, 0x5a, 0x6e],
+    [0x0d, 0x4f, 0x8b],
+    [0x1f, 0x4f, 0xb0],
+    [0x3b, 0x3f, 0xa6],
+    [0x5b, 0x3a, 0xa6],
+    [0x7a, 0x2f, 0x9e],
+    [0x9a, 0x2a, 0x7a],
+    [0xa3, 0x24, 0x5a],
+    [0xa3, 0x2a, 0x2a],
+    [0xa8, 0x48, 0x0c],
+    [0x8a, 0x55, 0x10],
+    [0x70, 0x62, 0x0e],
+    [0x5a, 0x5a, 0x5a],
+    [0x3a, 0x4a, 0x56],
+    [0x4e, 0x3b, 0x2c],
+    [0x6b, 0x3b, 0x2e],
+    [0x08, 0x7f, 0x5b],
+    [0x1c, 0x7f, 0x94],
+    [0x2b, 0x63, 0xc4],
+    [0x6f, 0x4f, 0xd1],
+    [0xc0, 0x39, 0x2b],
+    [0x9a, 0x44, 0x0a],
+    [0xb8, 0x32, 0x80],
+    [0x8a, 0x3e, 0xc4],
+    [0x2f, 0x7d, 0x32],
+    [0x0a, 0x7b, 0x83],
+    [0x3a, 0x5f, 0xcd],
+    [0x6b, 0x6f, 0x78],
+];
+
+/// The theme's own sent-bubble colour, which picking it again restores.
+pub const DEFAULT_BUBBLE: [u8; 3] = BUBBLES[0];
+
+/// The light theme's own sent bubble (WhatsApp's #D9FDD3).
+const LIGHT_DEFAULT_BUBBLE: Color32 = Color32::from_rgb(0xd9, 0xfd, 0xd3);
+
+/// The fill of a sent bubble for `base`: as it is in the dark theme, lightened
+/// toward white in the light theme so dark text reads on it.
+pub fn sent_fill(base: [u8; 3], dark: bool) -> Color32 {
+    let color = Color32::from_rgb(base[0], base[1], base[2]);
+    if dark {
+        color
+    } else if base == DEFAULT_BUBBLE {
+        LIGHT_DEFAULT_BUBBLE
+    } else {
+        color.lerp_to_gamma(Color32::WHITE, 0.62)
+    }
+}
+
+/// The fill of an unread dot for `base`, a colour of [`BUBBLES`]: the base
+/// itself when it already reads at 3:1 against every background it can sit on,
+/// else moved toward white on dark backgrounds or toward black on light ones
+/// until it does.
+pub fn dot_fill(base: [u8; 3], backgrounds: &[Color32]) -> Color32 {
+    let color = Color32::from_rgb(base[0], base[1], base[2]);
+    let reads = |fill: Color32| {
+        backgrounds
+            .iter()
+            .all(|background| crate::theme::contrast(fill, *background) >= DOT_CONTRAST)
+    };
+    if reads(color) {
+        return color;
+    }
+    let light_ground = backgrounds
+        .iter()
+        .map(|background| crate::theme::contrast(Color32::WHITE, *background))
+        .sum::<f32>()
+        < backgrounds.len() as f32 * 3.0;
+    let toward = if light_ground {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    for step in 1..=20 {
+        let fill = color.lerp_to_gamma(toward, step as f32 * 0.05);
+        if reads(fill) {
+            return fill;
+        }
+    }
+    toward
+}
+
+/// The least contrast of an unread dot against the list behind it.
+pub const DOT_CONTRAST: f32 = 3.0;
+
+/// A ready-made look: a background, the doodles and a sent-bubble colour,
+/// applied together.
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub name: &'static str,
+    pub choice: crate::settings::WallpaperChoice,
+    pub doodles: bool,
+    pub bubble: [u8; 3],
+}
+
+/// The themes of the picker. The ready-made backgrounds come first, then the
+/// flat chat colour with the classic doodles.
+pub const THEMES: [Theme; 12] = {
+    use crate::settings::WallpaperChoice::{Preset, Solid};
+    [
+        Theme {
+            name: "Forest",
+            choice: Preset(0),
+            doodles: true,
+            bubble: BUBBLES[0],
+        },
+        Theme {
+            name: "Garden",
+            choice: Preset(1),
+            doodles: true,
+            bubble: BUBBLES[2],
+        },
+        Theme {
+            name: "Ocean",
+            choice: Preset(2),
+            doodles: true,
+            bubble: BUBBLES[5],
+        },
+        Theme {
+            name: "Ember",
+            choice: Preset(3),
+            doodles: true,
+            bubble: BUBBLES[13],
+        },
+        Theme {
+            name: "Violet",
+            choice: Preset(4),
+            doodles: true,
+            bubble: BUBBLES[8],
+        },
+        Theme {
+            name: "Lagoon",
+            choice: Preset(0),
+            doodles: true,
+            bubble: BUBBLES[4],
+        },
+        Theme {
+            name: "Rose",
+            choice: Preset(2),
+            doodles: true,
+            bubble: BUBBLES[11],
+        },
+        Theme {
+            name: "Slate",
+            choice: Preset(1),
+            doodles: true,
+            bubble: BUBBLES[17],
+        },
+        Theme {
+            name: "Classic",
+            choice: Solid,
+            doodles: true,
+            bubble: BUBBLES[0],
+        },
+        Theme {
+            name: "Midnight",
+            choice: Solid,
+            doodles: true,
+            bubble: BUBBLES[6],
+        },
+        Theme {
+            name: "Plum",
+            choice: Solid,
+            doodles: true,
+            bubble: BUBBLES[9],
+        },
+        Theme {
+            name: "Plain",
+            choice: Solid,
+            doodles: false,
+            bubble: BUBBLES[16],
+        },
+    ]
+};
 
 /// Paint the wallpaper over the conversation panel.
 pub fn paint(ui: &egui::Ui, look: &Look) {
+    if look.image.is_none() {
+        forget_image(ui.ctx());
+    }
     paint_rect(ui, ui.max_rect(), look);
 }
 
@@ -48,17 +353,19 @@ pub fn paint(ui: &egui::Ui, look: &Look) {
 /// there is one, otherwise the colour with the SVG's intrinsic 374 x 666
 /// logical-pixel doodle tile repeated in both axes.
 pub fn paint_rect(ui: &egui::Ui, rect: Rect, look: &Look) {
-    let painter = ui.painter().with_clip_rect(rect);
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     painter.rect_filled(rect, 0.0, look.color);
+    if let Some(image) = &look.image {
+        let texture = image_texture(ui.ctx(), image);
+        let uv = cover_uv(texture.resolution_vec2(), rect.size());
+        painter.image(texture.id(), rect, uv, Color32::WHITE);
+        painter.rect_filled(rect, 0.0, image_veil(look.dark));
+        return;
+    }
 
-    match &look.image {
-        Some(image) => {
-            let texture = image_texture(ui.ctx(), image);
-            let uv = cover_uv(texture.resolution_vec2(), rect.size());
-            painter.image(texture.id(), rect, uv, Color32::WHITE);
-            return;
-        }
-        None => forget_image(ui.ctx()),
+    if let Some(id) = look.preset {
+        paint_preset(ui, rect, id, look.dark, PRESET_TILE);
+        return;
     }
 
     if !look.doodles {
@@ -349,10 +656,10 @@ fn bounded(image: image::DynamicImage) -> image::DynamicImage {
     }
 }
 
-/// Copies a chosen image to ZapFast's own `wallpaper.<ext>`, so the original
-/// may move or go. An image larger than [`MAX_SIDE`] is scaled down first and
-/// stored as JPEG, or PNG when it has transparency; a smaller one is copied as
-/// it is. Earlier copies are removed once the new one is in place.
+/// Copies a chosen image to a new file of ZapFast's own, `wallpaper-<n>.<ext>`
+/// in `state`, so the original may move or go and earlier images stay. An
+/// image larger than [`MAX_SIDE`] is scaled down first and stored as JPEG, or
+/// PNG when it has transparency; a smaller one is copied as it is.
 pub fn import(source: &Path, state: &Path) -> Result<PathBuf, String> {
     let bytes = std::fs::read(source).map_err(|error| error.to_string())?;
     let format = image::guess_format(&bytes).map_err(|_| "not an image".to_owned())?;
@@ -370,11 +677,16 @@ pub fn import(source: &Path, state: &Path) -> Result<PathBuf, String> {
         };
         (bytes, extension)
     };
-    let target = state.join(format!("wallpaper.{extension}"));
-    fastframe_file::write(&target, contents).map_err(|error| error.to_string())?;
-    for other in EXTENSIONS.into_iter().filter(|other| *other != extension) {
-        let _ = std::fs::remove_file(state.join(format!("wallpaper.{other}")));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis());
+    let mut target = state.join(format!("wallpaper-{stamp}.{extension}"));
+    let mut number = 0;
+    while target.exists() {
+        number += 1;
+        target = state.join(format!("wallpaper-{stamp}-{number}.{extension}"));
     }
+    fastframe_file::write(&target, contents).map_err(|error| error.to_string())?;
     Ok(target)
 }
 
@@ -397,15 +709,140 @@ fn encode(image: &image::DynamicImage) -> Result<(Vec<u8>, &'static str), String
     Ok((contents, extension))
 }
 
-/// Deletes ZapFast's copy of the wallpaper image, whatever its extension.
-pub fn remove(state: &Path) {
-    for extension in EXTENSIONS {
-        match std::fs::remove_file(state.join(format!("wallpaper.{extension}"))) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => log::debug!("could not delete the wallpaper image: {error}"),
-        }
+/// Deletes one of ZapFast's copies of a wallpaper image. Only a file this
+/// module could have made, directly in `state`, is touched.
+pub fn remove(state: &Path, image: &Path) {
+    let ours = image.parent() == Some(state)
+        && image
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("wallpaper"))
+        && image
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| EXTENSIONS.contains(&extension));
+    if !ours {
+        log::debug!("not deleting {}: not a wallpaper copy", image.display());
+        return;
     }
+    match std::fs::remove_file(image) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => log::debug!("could not delete the wallpaper image: {error}"),
+    }
+}
+
+/// The longest side of a picture on a card of the wallpaper screen.
+const THUMB_SIDE: u32 = 480;
+
+/// Small copies of the images the reader sent in, for their cards. Each is
+/// decoded off the interface thread, once, and kept as a texture while its
+/// file is on the list.
+#[derive(Default)]
+pub struct Thumbs {
+    entries: std::collections::HashMap<PathBuf, Thumb>,
+}
+
+#[derive(Default)]
+struct Thumb {
+    texture: Option<TextureHandle>,
+    pending: Option<mpsc::Receiver<Result<ColorImage, String>>>,
+    ready: Option<ColorImage>,
+    failed: bool,
+}
+
+impl Thumbs {
+    /// Forgets the pictures of files no longer on the list.
+    pub fn retain(&mut self, paths: &[PathBuf]) {
+        self.entries.retain(|path, _| paths.contains(path));
+    }
+
+    /// The texture and pixel size of `path`'s thumbnail, once it is decoded.
+    /// Starts the decode on the first call.
+    pub fn get(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+        waker: &crate::backend::Waker,
+    ) -> Option<(egui::TextureId, Vec2)> {
+        let thumb = self.entries.entry(path.to_path_buf()).or_default();
+        if thumb.texture.is_none() && thumb.ready.is_none() && !thumb.failed {
+            if thumb.pending.is_none() {
+                let (sender, receiver) = mpsc::channel();
+                let (file, waker) = (path.to_path_buf(), waker.clone());
+                let spawned = std::thread::Builder::new()
+                    .name("wallpaper-thumb".into())
+                    .spawn(move || {
+                        let _ = sender.send(decode_thumb(&file));
+                        waker.wake();
+                    });
+                match spawned {
+                    Ok(_) => thumb.pending = Some(receiver),
+                    Err(_) => thumb.failed = true,
+                }
+            }
+            match thumb.pending.as_ref().map(mpsc::Receiver::try_recv) {
+                Some(Ok(result)) => {
+                    thumb.pending = None;
+                    match result {
+                        Ok(image) => thumb.ready = Some(image),
+                        Err(error) => {
+                            log::debug!("wallpaper thumbnail: {error}");
+                            thumb.failed = true;
+                        }
+                    }
+                }
+                Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                    thumb.pending = None;
+                    thumb.failed = true;
+                }
+                _ => {}
+            }
+        }
+        if let Some(image) = thumb.ready.take() {
+            let options = TextureOptions {
+                mipmap_mode: Some(egui::TextureFilter::Linear),
+                ..TextureOptions::LINEAR
+            };
+            thumb.texture = Some(ctx.load_texture("wallpaper-thumb", image, options));
+        }
+        thumb
+            .texture
+            .as_ref()
+            .map(|texture| (texture.id(), texture.resolution_vec2()))
+    }
+
+    /// Shows `image` for `path` at once, for demos and layout tests.
+    #[cfg(any(test, feature = "demo"))]
+    pub fn show_now(&mut self, path: &Path, image: ColorImage) {
+        self.entries.insert(
+            path.to_path_buf(),
+            Thumb {
+                ready: Some(image),
+                ..Thumb::default()
+            },
+        );
+    }
+}
+
+fn decode_thumb(path: &Path) -> Result<ColorImage, String> {
+    let decoded = image::ImageReader::open(path)
+        .and_then(image::ImageReader::with_guessed_format)
+        .map_err(|error| error.to_string())?
+        .decode()
+        .map_err(|error| error.to_string())?;
+    let small = if decoded.width().max(decoded.height()) > THUMB_SIDE {
+        decoded.resize(
+            THUMB_SIDE,
+            THUMB_SIDE,
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        decoded
+    };
+    let rgba = small.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Ok(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
 }
 
 #[cfg(test)]
@@ -538,14 +975,15 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_image_is_copied_scaled_and_removed() {
+    fn every_chosen_image_is_kept_and_removed_on_its_own() {
         let root = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(&root.path().join("app"));
+        dirs.ensure().unwrap();
         let chosen = root.path().join("holiday.png");
         write_image(&chosen, 64, 32);
 
         let small = import(&chosen, &dirs.state).unwrap();
-        assert_eq!(small, dirs.wallpaper_file("png"));
+        assert_eq!(small.parent(), Some(dirs.state.as_path()));
         assert_eq!(
             std::fs::read(&small).unwrap(),
             std::fs::read(&chosen).unwrap()
@@ -553,30 +991,41 @@ mod tests {
         assert_eq!(decode(&small).unwrap().resolution(), [64, 32]);
         assert!(chosen.exists(), "the original stays where it was");
 
-        // A large photo is scaled to the bound, keeps its shape, and
-        // replaces the earlier copy.
+        // The same picture sent again is a second file, not a replacement.
+        let again = import(&chosen, &dirs.state).unwrap();
+        assert_ne!(again, small);
+        assert!(small.exists() && again.exists());
+
+        // A large photo is scaled to the bound and keeps its shape; the
+        // earlier ones stay.
         let large = root.path().join("panorama.jpg");
         write_image(&large, 4000, 1000);
         let copy = import(&large, &dirs.state).unwrap();
-        assert_eq!(copy, dirs.wallpaper_file("jpg"));
-        assert!(!small.exists(), "the earlier copy is gone");
+        assert!(copy.extension().is_some_and(|extension| extension == "jpg"));
+        assert!(small.exists() && again.exists());
         let (width, height) = image::image_dimensions(&copy).unwrap();
         assert_eq!((width, height), (MAX_SIDE, 640));
         assert_eq!(decode(&copy).unwrap().resolution(), [2560, 640]);
 
-        // Something that is not an image is refused and the copy survives.
+        // Something that is not an image is refused and the copies survive.
         let text = root.path().join("notes.png");
         std::fs::write(&text, "not a picture").unwrap();
         assert!(import(&text, &dirs.state).is_err());
         assert!(copy.exists());
 
-        remove(&dirs.state);
-        assert!(!copy.exists());
+        // Removing one leaves the others; a file that is not ours is safe.
+        remove(&dirs.state, &small);
+        assert!(!small.exists());
+        assert!(again.exists() && copy.exists());
+        remove(&dirs.state, &chosen);
+        assert!(chosen.exists(), "only copies in the data folder go");
+        remove(&dirs.state, &again);
+        remove(&dirs.state, &copy);
+        remove(&dirs.state, &copy);
         assert!(
             std::fs::read_dir(&dirs.state).unwrap().next().is_none(),
             "nothing is left behind"
         );
-        remove(&dirs.state);
     }
 
     #[test]
@@ -618,5 +1067,168 @@ mod tests {
         assert!(custom.ready().is_none_or(|(next, _)| next > generation));
         custom.sync(None, &waker);
         assert!(custom.ready().is_none());
+    }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::*;
+    use crate::theme::{Palette, contrast};
+
+    /// `veil` laid over an opaque `under`, as the painter blends it.
+    fn veiled(under: Color32, veil: Color32) -> Color32 {
+        let alpha = f32::from(veil.a()) / 255.0;
+        // The veils are premultiplied black or white; their colour is the
+        // channel value over alpha.
+        let tone = if veil.r() == 0 { 0.0 } else { 255.0 };
+        let mix = |under: u8| (f32::from(under) * (1.0 - alpha) + tone * alpha).round() as u8;
+        Color32::from_rgb(mix(under.r()), mix(under.g()), mix(under.b()))
+    }
+
+    fn palettes() -> [(&'static str, Palette); 2] {
+        [("dark", Palette::dark()), ("light", Palette::light())]
+    }
+
+    #[test]
+    fn sent_bubble_text_reads_at_4_5_to_1_in_both_themes() {
+        for (name, palette) in palettes() {
+            let mut worst = f32::MAX;
+            for base in BUBBLES {
+                let mut themed = palette;
+                themed.bubble_out = sent_fill(base, palette.dark);
+                let themed = themed.on_bubble(true);
+                let ratio = contrast(themed.text, themed.bubble_out);
+                worst = worst.min(ratio);
+                assert!(ratio >= 4.5, "{name} bubble {base:02x?}: {ratio:.2}");
+            }
+            let received = palette.on_bubble(false);
+            let received_ratio = contrast(received.text, received.bubble_in);
+            assert!(
+                received_ratio >= 4.5,
+                "{name} received: {received_ratio:.2}"
+            );
+            println!(
+                "CONTRAST bubble text {name}: worst sent {worst:.2}, received {received_ratio:.2}"
+            );
+        }
+    }
+
+    /// Inside a sent bubble of any grid colour, in both modes: the text and
+    /// the time read at 4.5:1 and the read ticks at 3:1 (WCAG 1.4.3, 1.4.11).
+    #[test]
+    fn everything_inside_a_sent_bubble_reads_for_every_colour_and_mode() {
+        let mut failures = Vec::new();
+        for (name, palette) in palettes() {
+            for base in BUBBLES {
+                let mut themed = palette;
+                themed.bubble_out = sent_fill(base, palette.dark);
+                let themed = themed.on_bubble(true);
+                let fill = themed.bubble_out;
+                for (what, colour, need) in [
+                    ("text", themed.text, 4.5),
+                    ("time", themed.secondary, 4.5),
+                    ("dim", themed.dim, 4.5),
+                    ("ticks", themed.read, 3.0),
+                ] {
+                    let ratio = contrast(crate::theme::shown_on(fill, colour), fill);
+                    if ratio < need {
+                        failures.push(format!("{name} {base:02x?} {what}: {ratio:.2} < {need}"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn the_notification_dot_reads_at_3_to_1_in_every_theme() {
+        let themes = [
+            ("dark", Palette::dark()),
+            ("light", Palette::light()),
+            ("messages dark", Palette::messages()),
+            ("messages light", Palette::messages_light()),
+        ];
+        for (name, palette) in themes {
+            let grounds = palette.dot_backgrounds();
+            let mut worst_dot = f32::MAX;
+            let mut worst_ink = f32::MAX;
+            for base in BUBBLES {
+                let fill = dot_fill(base, &grounds);
+                let mut themed = palette;
+                themed.notify = Some(fill);
+                for ground in grounds {
+                    let ratio = contrast(themed.dot(), ground);
+                    worst_dot = worst_dot.min(ratio);
+                    assert!(
+                        ratio >= 3.0,
+                        "{name} dot {base:02x?} on {ground:?}: {ratio:.2}"
+                    );
+                }
+                let ink = contrast(themed.dot_ink(), themed.dot());
+                worst_ink = worst_ink.min(ink);
+                assert!(ink >= 4.5, "{name} count on {base:02x?}: {ink:.2}");
+            }
+            let default = contrast(palette.dot_ink(), palette.dot());
+            println!(
+                "CONTRAST dot {name}: worst {worst_dot:.2}, worst count ink {worst_ink:.2}, default count {default:.2}"
+            );
+        }
+    }
+
+    #[test]
+    fn text_reads_on_every_veiled_background_in_both_themes() {
+        for (name, palette) in palettes() {
+            let dark = palette.dark;
+            for (id, bytes) in PRESETS.iter().enumerate() {
+                let decoded = image::load_from_memory(bytes).unwrap().to_rgb8();
+                let mut worst = f32::MAX;
+                let mut brightest = Color32::BLACK;
+                for pixel in decoded.pixels() {
+                    let shown = veiled(
+                        preset_pixel([pixel[0], pixel[1], pixel[2]], dark),
+                        preset_veil(dark),
+                    );
+                    let ratio = contrast(palette.text, shown);
+                    if ratio < worst {
+                        worst = ratio;
+                        brightest = shown;
+                    }
+                }
+                println!(
+                    "CONTRAST preset {} {name}: text {worst:.2} at worst pixel {brightest:?}",
+                    id + 1
+                );
+                assert!(worst >= 4.5, "preset {} {name}: {worst:.2}", id + 1);
+            }
+            // The solid ground and the worst picture there can be: pure white
+            // in the dark theme, pure black in the light one.
+            let ground = veiled(preset_ground(dark), preset_veil(dark));
+            println!(
+                "CONTRAST preset ground {name}: text {:.2}",
+                contrast(palette.text, ground)
+            );
+            let worst_picture = if dark { Color32::WHITE } else { Color32::BLACK };
+            let shown = veiled(worst_picture, image_veil(dark));
+            let ratio = contrast(palette.text, shown);
+            println!("CONTRAST upload worst pixel {name}: text {ratio:.2} on {shown:?}");
+            assert!(ratio >= 4.5, "upload {name}: {ratio:.2}");
+        }
+    }
+
+    #[test]
+    fn bubbles_stand_apart_from_the_veiled_background() {
+        // Informative: the bubble edge against the busiest background.
+        for (name, palette) in palettes() {
+            let dark = palette.dark;
+            let ground = veiled(preset_ground(dark), preset_veil(dark));
+            let worst = BUBBLES
+                .iter()
+                .map(|base| contrast(sent_fill(*base, dark), ground))
+                .fold(f32::MAX, f32::min);
+            println!(
+                "CONTRAST sent bubble vs ground {name}: worst {worst:.2}; received {:.2}",
+                contrast(palette.bubble_in, ground)
+            );
+        }
     }
 }
