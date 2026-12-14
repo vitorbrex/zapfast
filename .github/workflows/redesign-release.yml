@@ -1,0 +1,114 @@
+name: Redesign release
+
+# Builds the redesign for Linux and Windows and publishes the files on a
+# release of this fork. Runs only for tags named redesign-v*, so the
+# project's own release workflow (tags v*) never starts here.
+on:
+  push:
+    tags: ["redesign-v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    # Linux builds run in Debian 12, like the project's release builds, so
+    # the binary runs on Debian 12, Ubuntu 22.10, Fedora 37 and newer.
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            container: debian:12
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            container: debian:12
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - name: GUI build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
+            libpipewire-0.3-dev clang libclang-dev cmake perl
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          name="zapfast-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp "target/${{ matrix.target }}/release/zapfast.exe" "dist/$name/"
+            cp "target/${{ matrix.target }}/release/zapfast.exe" "dist/zapfast-${GITHUB_REF_NAME}-windows-x64.exe"
+          else
+            cp "target/${{ matrix.target }}/release/zapfast" "dist/$name/"
+            cp --parents packaging/applications/zapfast.desktop packaging/icons/zapfast.svg "dist/$name/"
+          fi
+          cp README.md LICENSE THIRD-PARTY-NOTICES.md packaging/zapfast-portable.txt "dist/$name/"
+          cd dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a "$name.zip" "$name"
+          else
+            tar czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.exe
+
+  release:
+    name: publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > checksums.txt && cat checksums.txt
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          ZapFast with the new design system (dark and light), built from the `redesign` branch of this fork. Based on ZapFast 0.22.1.
+
+          **Windows:** download `zapfast-...-windows-x64.exe` and run it. The file is not signed, so Windows SmartScreen may ask you to confirm ("More info", then "Run anyway").
+
+          **Linux (x86_64 or arm64):** download the `.tar.gz` for your machine, then:
+
+          ```sh
+          tar xzf zapfast-*-x86_64-unknown-linux-gnu.tar.gz
+          cd zapfast-*-x86_64-unknown-linux-gnu
+          ./zapfast
+          ```
+
+          Runs on Debian 12, Ubuntu 22.10, Fedora 37 and newer. `zapfast.desktop` and the icon are in `packaging/` if you want a menu entry.
+
+          This is an unofficial build. Screenshots and discussion: https://github.com/crmne/zapfast/issues/1455
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "ZapFast ${GITHUB_REF_NAME#redesign-} redesign" \
+            --notes-file notes.md
