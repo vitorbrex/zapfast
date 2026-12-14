@@ -11637,6 +11637,9 @@ impl Worker {
             ATTACHMENT_DOWNLOAD_LIMIT
         };
         let deadline = attachment_deadline(downloadable.file_length());
+        let known_size = downloadable.file_length();
+        let known_sha = downloadable.file_sha256().map(<[u8]>::to_vec);
+        let flat_root = self.download_folder.clone();
         // Keep metadata needed for one media re-upload request and retry.
         let media_key = base
             .image_message
@@ -11750,7 +11753,24 @@ impl Worker {
             let keep_others = named.is_some();
             let path = named
                 .unwrap_or_else(|| media_path(&dir, &chat, &cache_id, &mime, file_name.as_deref()));
+            // A file already saved for this message (#1464) is reused instead
+            // of fetched again: same size, confirmed by the message's hash.
+            let mut search = vec![dir.clone()];
+            search.extend(flat_root);
+            search.push(cache.clone());
+            let existing = match (known_size, known_sha) {
+                (Some(size), Some(sha)) if card.is_none() => {
+                    tokio::task::spawn_blocking(move || find_existing_download(&search, size, &sha))
+                        .await
+                        .ok()
+                        .flatten()
+                }
+                _ => None,
+            };
             let result = with_attachment_deadline(deadline, async {
+                if let Some(found) = existing {
+                    return Ok(found);
+                }
                 match fetch_attachment(
                     &client,
                     &*downloadable,
@@ -14080,6 +14100,50 @@ fn named_media_path(dir: &Path, mime: &str, file_name: &str) -> Option<PathBuf> 
         stem.to_owned()
     };
     Some(dir.join(format!("{stem}.{extension}")))
+}
+
+/// Most files looked at in one folder, so a huge folder cannot stall a download.
+const EXISTING_DOWNLOAD_SCAN: usize = 2000;
+
+/// A file directly inside one of `folders` with this exact size and SHA-256.
+/// Only files of the right size are read, so most folders cost a listing.
+fn find_existing_download(folders: &[PathBuf], size: u64, sha256: &[u8]) -> Option<PathBuf> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    if size == 0 || sha256.is_empty() {
+        return None;
+    }
+    for folder in folders {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries.flatten().take(EXISTING_DOWNLOAD_SCAN) {
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_file() || meta.len() != size {
+                continue;
+            }
+            let Ok(mut file) = std::fs::File::open(entry.path()) else {
+                continue;
+            };
+            let mut hasher = Sha256::new();
+            let mut buffer = vec![0u8; 64 * 1024];
+            let mut readable = true;
+            loop {
+                match file.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => hasher.update(&buffer[..n]),
+                    Err(_) => {
+                        readable = false;
+                        break;
+                    }
+                }
+            }
+            if readable && hasher.finalize().as_slice() == sha256 {
+                return Some(entry.path());
+            }
+        }
+    }
+    None
 }
 
 fn media_path(dir: &Path, chat: &str, id: &str, mime: &str, file_name: Option<&str>) -> PathBuf {
@@ -16620,8 +16684,8 @@ fn resolve_save_start_dir(last: Option<&Path>, downloads: Option<PathBuf>) -> Op
 
 fn save_dialog_start_dir() -> Option<PathBuf> {
     let last = LAST_SAVE_DIR.lock().ok().and_then(|guard| guard.clone());
-    let downloads = directories::UserDirs::new()
-        .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf));
+    let downloads =
+        directories::UserDirs::new().and_then(|dirs| dirs.download_dir().map(Path::to_path_buf));
     resolve_save_start_dir(last.as_deref(), downloads)
 }
 
@@ -17737,6 +17801,31 @@ mod tests {
             b"complete attachment"
         );
         std::fs::remove_dir_all(&directory).expect("removes staging directory");
+    }
+
+    #[test]
+    fn an_attachment_already_saved_is_found_by_size_and_hash() {
+        use sha2::{Digest, Sha256};
+        let chat = tempfile::tempdir().unwrap();
+        let flat = tempfile::tempdir().unwrap();
+        let sha = Sha256::digest(b"the report").to_vec();
+        std::fs::write(chat.path().join("same-size.pdf"), b"THE REPORT").unwrap();
+        std::fs::write(chat.path().join("other.pdf"), b"short").unwrap();
+        let folders = [chat.path().to_owned(), flat.path().to_owned()];
+        // Same size but different bytes, and no file of this size: no reuse.
+        assert_eq!(find_existing_download(&folders, 10, &sha), None);
+        std::fs::write(flat.path().join("old.pdf"), b"the report").unwrap();
+        assert_eq!(
+            find_existing_download(&folders, 10, &sha),
+            Some(flat.path().join("old.pdf"))
+        );
+        std::fs::write(chat.path().join("renamed.pdf"), b"the report").unwrap();
+        assert_eq!(
+            find_existing_download(&folders, 10, &sha),
+            Some(chat.path().join("renamed.pdf"))
+        );
+        assert_eq!(find_existing_download(&folders, 10, &[]), None);
+        assert_eq!(find_existing_download(&folders, 0, &sha), None);
     }
 
     #[test]
