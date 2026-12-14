@@ -3419,6 +3419,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             | "wallpaper-dot" => {
                 use crate::ui::wallpaper::View;
                 app.page = Page::Wallpaper;
+                app.settings_category = Some(crate::ui::settings_list::Category::Appearance);
                 app.wallpaper_view = match part {
                     "wallpaper-all" => View::AllThemes,
                     "wallpaper-picker" => View::Wallpaper,
@@ -4766,9 +4767,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The strips above the composer: a reply, an edit, and a voice
             // message WhatsApp refused.
-            "reply" => {
+            "reply" | "reply-own" => {
                 app.open_chat = Some(SAMPLES[0].id.to_owned());
-                app.reply_to = Some("ada-photo".into());
+                app.reply_to = Some(
+                    if part == "reply-own" {
+                        "ada-link"
+                    } else {
+                        "ada-photo"
+                    }
+                    .into(),
+                );
                 app.focus_composer = true;
             }
             "private-reply" | "private-reply-menu" | "private-reply-locked-source" => {
@@ -5242,6 +5250,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // Frames a new profile photo, whole or zoomed in and moved.
             "avatar-crop" | "avatar-crop-zoom" => {
+                // Opened from Settings > Account, as in the app.
+                app.page = Page::Settings;
+                app.settings_category = Some(crate::ui::settings_list::Category::Account);
                 let (photo, _) = sample_files(app);
                 let (width, height) = image::image_dimensions(&photo).unwrap_or((4, 3));
                 let mut crop = crate::model::AvatarCrop::new(
@@ -11642,6 +11653,8 @@ mod tests {
             "mention-everyone",
             "emoji-complete",
             "reply",
+            "reply-own",
+            "reply-own,light",
             "private-reply",
             "private-reply,light",
             "private-reply-menu",

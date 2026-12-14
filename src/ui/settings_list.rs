@@ -5,7 +5,7 @@
 use egui::{Align, Frame, Layout, Margin, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::app::App;
-use crate::model::{Action, Dialog};
+use crate::model::{Action, Dialog, Page};
 use crate::theme::{self, Icon};
 
 use super::widgets;
@@ -286,6 +286,7 @@ fn profile(app: &mut App, ui: &mut egui::Ui) {
         );
     }
     if response.clicked() && !copied {
+        app.page = Page::Settings;
         app.settings_category = Some(Category::Account);
     }
 }
@@ -327,6 +328,7 @@ fn category_row(app: &mut App, ui: &mut egui::Ui, category: Category) {
         if category == Category::Shortcuts {
             app.actions.push(Action::ShowDialog(Dialog::Shortcuts));
         } else {
+            app.page = Page::Settings;
             app.settings_category = Some(category);
             if !app.app_lock.checking() {
                 app.app_lock.page = false;

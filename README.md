@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/images/logo.svg" alt="ZapFast logo" width="88" height="88">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-simbolo-escuro.svg">
+    <img src="assets/brand/logo-simbolo-claro.svg" alt="ZapFast logo" width="88" height="88">
+  </picture>
 </p>
 
 <h1 align="center">ZapFast</h1>
