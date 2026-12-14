@@ -3297,7 +3297,17 @@ fn group_photo(
     picture: Option<&std::path::Path>,
 ) -> Option<Action> {
     let palette = app.palette;
-    let label = crate::i18n::gettext(app.locale, "Change group photo");
+    // A photo that is there opens full size, as anyone's does; changing or
+    // removing it moves to the right-click menu. With no photo yet, a click
+    // offers to add one.
+    let label = crate::i18n::gettext(
+        app.locale,
+        if picture.is_some() {
+            "View photo"
+        } else {
+            "Change group photo"
+        },
+    );
     let response = widgets::clickable_avatar(ui, &palette, name, id, size, picture, &label)
         .tab_stop(Stop::InfoControl(PHOTO_STOP))
         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -3307,15 +3317,23 @@ fn group_photo(
     let change = crate::i18n::gettext(app.locale, "Change photo");
     let remove = crate::i18n::gettext(app.locale, "Remove photo");
     let mut chosen = None;
-    fastframe_ui::Menu::new().show(&response, |ui| {
+    let items = |ui: &mut fastframe_ui::MenuUi<'_>, chosen: &mut Option<Action>| {
         if super::menu::item(ui, Some(Icon::Image), &change) {
-            chosen = Some(Action::PickGroupPicture(id.to_owned()));
+            *chosen = Some(Action::PickGroupPicture(id.to_owned()));
         }
         // Only a photo that is there can be removed.
         if picture.is_some() && super::menu::item(ui, Some(Icon::Trash), &remove) {
-            chosen = Some(Action::RemoveGroupPicture(id.to_owned()));
+            *chosen = Some(Action::RemoveGroupPicture(id.to_owned()));
         }
-    });
+    };
+    if let Some(picture) = picture {
+        if response.clicked() {
+            chosen = Some(view_photo(picture));
+        }
+        fastframe_ui::Menu::new().show_context(&response, |ui| items(ui, &mut chosen));
+    } else {
+        fastframe_ui::Menu::new().show(&response, |ui| items(ui, &mut chosen));
+    }
     chosen
 }
 

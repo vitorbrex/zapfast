@@ -14874,7 +14874,8 @@ mod tests {
 
     /// The pencil opens the name editor; Enter renames the group on WhatsApp,
     /// an unchanged name sends nothing, and Escape cancels without closing the
-    /// dialog. The photo opens its menu.
+    /// dialog. A click on the photo opens it full size; changing or
+    /// removing it is on the right-click menu.
     #[test]
     fn a_group_is_renamed_from_its_info_dialog() {
         use crate::backend::Command;
@@ -14886,14 +14887,14 @@ mod tests {
         apply_flags(&mut app, Some("group-info"));
         render(&mut app, &ctx);
         let group = SAMPLES[1].id;
-        let click = |app: &mut App, id: egui::Id| {
+        let click_with = |app: &mut App, id: egui::Id, button: egui::PointerButton| {
             let pos = ctx
                 .data(|data| data.get_temp::<egui::Rect>(id))
                 .expect("the control is on screen")
                 .center();
             let press = |pressed| egui::Event::PointerButton {
                 pos,
-                button: egui::PointerButton::Primary,
+                button,
                 pressed,
                 modifiers: egui::Modifiers::NONE,
             };
@@ -14901,6 +14902,7 @@ mod tests {
             frame_with(app, &ctx, vec![press(false)]);
             render(app, &ctx);
         };
+        let click = |app: &mut App, id: egui::Id| click_with(app, id, egui::PointerButton::Primary);
         let enter = |app: &mut App| {
             frame_with(
                 app,
@@ -14951,7 +14953,20 @@ mod tests {
         assert!(app.group_name_edit.is_none(), "Escape cancels the rename");
         assert!(app.info.is_some(), "and keeps the panel");
 
-        click(&mut app, group_photo_id());
+        let picture = app.avatar_full(group).or_else(|| app.avatar(group));
+        if picture.as_deref().is_some_and(|path| path.is_file()) {
+            click(&mut app, group_photo_id());
+            assert!(
+                app.image_preview.is_some(),
+                "a click shows the photo full size"
+            );
+            assert!(!egui::Popup::is_any_open(&ctx), "and opens no menu");
+            app.image_preview = None;
+            render(&mut app, &ctx);
+            click_with(&mut app, group_photo_id(), egui::PointerButton::Secondary);
+        } else {
+            click(&mut app, group_photo_id());
+        }
         assert!(egui::Popup::is_any_open(&ctx), "the photo opens its menu");
         app.actions
             .push(crate::model::Action::RemoveGroupPicture(group.into()));
