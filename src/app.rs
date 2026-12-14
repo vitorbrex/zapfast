@@ -14,8 +14,8 @@ use crate::i18n::Locale;
 use crate::image_preview::PreviewState;
 use crate::model::{
     AccountId, Action, Chat, ChatFilter, ChatId, ChatMedia, Contact, Content, Delivery, Dialog,
-    Gif, GifError, InfoPanel, InfoView, Label, Media, MediaState, Message, Page, PickerTab, Scroll,
-    SidebarDisplayMode, StickerPack, StickerShelf, Toast, ToastKind,
+    Gif, GifError, InfoPanel, InfoView, Label, ListDraft, ListsView, Media, MediaState, Message,
+    Page, PickerTab, Scroll, SidebarDisplayMode, StickerPack, StickerShelf, Toast, ToastKind,
 };
 use crate::nav::{History, Location};
 use crate::paths::AppDirs;
@@ -168,6 +168,8 @@ impl ScrollRoute {
 const COMPOSING_TIMEOUT: Duration = Duration::from_secs(4);
 /// How long an info toast stays, including its fade.
 pub const INFO_TOAST_LIFETIME: Duration = Duration::from_millis(3200);
+/// A toast with a button stays long enough to be clicked.
+pub const ACTION_TOAST_LIFETIME: Duration = Duration::from_millis(7000);
 /// Error toasts kept on screen at once; older ones give way to newer ones.
 const MAX_ERROR_TOASTS: usize = 3;
 /// Typing-state timeout when no stop event arrives.
@@ -536,6 +538,10 @@ pub struct App {
     zoom_applied: bool,
     /// The wallpaper image named in the settings, decoded off this thread.
     pub wallpaper_image: crate::wallpaper::CustomImage,
+    /// Small pictures of the images sent in, for the wallpaper screen's cards.
+    pub wallpaper_thumbs: crate::wallpaper::Thumbs,
+    /// Which screen of the chat theme page is open.
+    pub wallpaper_view: crate::ui::wallpaper::View,
 
     /// A sent message moves its chat up, so the chat list goes to the top,
     /// if it is near the top already (the list decides, from its offset).
@@ -609,6 +615,8 @@ pub struct App {
     pub(crate) info_textures: HashSet<String>,
     /// The texture name of each listed picture, in the listing's order.
     pub(crate) info_uris: Vec<String>,
+    /// What the Media window shows while it is open.
+    pub(crate) media_gallery: crate::ui::media_gallery::State,
     /// Texture names a new listing or another chat's left out, freed on
     /// the panel's next frame though the panel stays open.
     pub(crate) info_released: Vec<String>,
@@ -620,6 +628,8 @@ pub struct App {
     /// The shown group's members in display order, sorted once per change
     /// rather than every frame.
     pub(crate) info_members: Option<(ChatId, Vec<(String, String)>)>,
+    /// The poll whose votes the panel shows, in the WDS showcase.
+    pub info_poll: Option<String>,
     /// What the Members page's search holds. It starts empty each time the
     /// page opens.
     pub(crate) info_member_search: String,
@@ -693,6 +703,9 @@ pub struct App {
     /// Demo/test: keep the open chat's header menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_header_menu: Option<ChatId>,
+    /// Demo/test: open the showcase chat list's menu.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_list_header_menu: bool,
     /// Demo/test: keep this group member's menu open in the info panel.
     #[cfg(any(test, feature = "demo"))]
     pub open_member_menu: Option<ChatId>,
@@ -793,6 +806,9 @@ pub struct App {
     pub camera_texture: Option<CallTexture>,
     /// The staged picture being cropped, while the cropper is open.
     pub picture_edit: Option<crate::model::PictureEdit>,
+    /// The picked profile or group photo being framed, while the framer is
+    /// open.
+    pub avatar_crop: Option<crate::model::AvatarCrop>,
     /// The staged picture whose size was asked for, and whose cropper that
     /// answer may still open. A size that arrives for anything else has been
     /// overtaken by a cancellation or by another picture, and opening the
@@ -846,16 +862,36 @@ pub struct App {
     pub group_description_edit: Option<String>,
     /// The new-contact dialog's "Save to phone" box.
     pub new_contact_to_phone: bool,
+    /// ISO code of the country picked for the new contact's number.
+    pub new_contact_country: &'static str,
+    /// What is typed in the country list's search.
+    pub new_contact_country_search: String,
+    /// Demo/test: open the new contact's country list.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_country_menu: bool,
+    /// The number field was left or a save was tried, so a number that is
+    /// not valid yet may say so.
+    pub new_contact_phone_touched: bool,
+    /// The new-contact form was opened from the new-chat panel, so it
+    /// draws inside that panel and Back returns to it.
+    pub new_contact_from_list: bool,
     pub sidebar_visible: bool,
     /// Demo/test: keep this starred row's context menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_list_menu: Option<(ChatId, String)>,
-    /// Name typed in the label manager.
-    pub label_name: String,
-    /// Colour the manager will use for the next label.
-    pub label_color: String,
-    /// Label being renamed, with the name being typed.
-    pub label_editing: Option<(String, String)>,
+    /// The Lists panel's step, while the panel replaces the chat list.
+    pub lists: Option<ListsView>,
+    /// What is typed in the chat picker of the Lists panel.
+    pub lists_search: String,
+    /// Demo/test: the list whose row menu the panel keeps open.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_lists_menu: Option<String>,
+    /// Demo/test: keep the colour popup of the list form open.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_lists_colours: bool,
+    /// Demo/test: keep the chat header's list menu open.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_list_pill: bool,
     /// Label the chat list shows; `None` shows every chat.
     pub label_filter: Option<String>,
     /// Chats opened from the Unread list, kept there until the filter changes.
@@ -887,6 +923,9 @@ pub struct App {
     events_hidden: bool,
     /// A newer release than this build, once GitHub has said so.
     pub update: Option<crate::updates::Release>,
+    /// The user closed the update banner. Memory only, never saved, so the
+    /// banner returns on the next start.
+    pub update_banner_dismissed: bool,
     last_update_check: Option<Instant>,
     pub show_update: bool,
     pub update_download: crate::updates::DownloadState,
@@ -936,6 +975,11 @@ pub struct App {
     pub focus_search: bool,
     /// What the Settings page is filtered by.
     pub settings_search: String,
+    /// The showcase's Settings category open beside its list.
+    pub settings_category: Option<crate::ui::settings_list::Category>,
+    /// The name and About being edited in Settings > Account; `None` while
+    /// the profile is only shown.
+    pub profile_draft: Option<(String, String)>,
     pub focus_settings_search: bool,
     pub quit_requested: bool,
     pub window_focused: bool,
@@ -950,9 +994,31 @@ pub struct App {
     pub call_devices: crate::calls::DeviceList,
     /// Whether the call screen shows its device pickers.
     pub call_devices_open: bool,
+    /// Demo and tests: the device picker whose menu is held open.
+    pub call_picker_open: Option<String>,
+    /// Whether the call screen shows the side panel that chats with the other
+    /// side while the call runs.
+    pub call_chat_open: bool,
+    /// What the reader has typed in that panel and not sent yet.
+    pub call_chat_draft: String,
+    /// Whether the call screen shows its menu of more options.
+    pub call_more_open: bool,
     /// Whether the full call screen is put aside so a chat can be read while
     /// the call runs. The call itself is untouched; a bar offers the way back.
     pub call_surface_hidden: bool,
+    /// Whether the main window was put away on a live call, which the small floating
+    /// window keeps in view. See `ui::call_float`.
+    pub call_float_open: bool,
+    /// The floating window was closed on purpose: it stays closed until the
+    /// main window comes back or the call ends.
+    pub call_float_dismissed: bool,
+    /// Frames left before the main window is minimized behind its floating
+    /// window: the small window must exist first, because a minimized window
+    /// paints no frame of its own and so could not open it.
+    pub call_float_minimize_in: u8,
+    /// The main window has been seen minimized since the floating window
+    /// opened, so seeing it back means the call should return to it.
+    pub call_float_seen_minimized: bool,
     /// Whether the call surface has taken the whole screen. A window state:
     /// leaving it never touches the call, and a call that ends puts the
     /// window back itself.
@@ -996,7 +1062,7 @@ pub struct App {
     /// The read or change of the login item running on its thread.
     login_item: crate::autostart::LoginItem,
     /// Cross-thread window repaint handle.
-    waker: Waker,
+    pub(crate) waker: Waker,
     tray: Option<fastframe_tray::Tray>,
     /// Whether this run may have a tray item at all (`AppOptions::tray`).
     tray_allowed: bool,
@@ -1472,10 +1538,13 @@ const TRAY_COLOUR_EVERY: Duration = Duration::from_secs(3);
 
 /// The tray icon's colour on a panel that is dark or light. An unknown panel
 /// keeps the app's own full-colour icon, which reads on either; so does the
-/// macOS menu bar, where it is the template the bar recolours.
-fn tray_colour(panel_dark: Option<bool>) -> fastframe_tray::IconColour {
+/// macOS menu bar, where it is the template the bar recolours. Windows keeps
+/// the full-colour icon on every taskbar: its green mark on the dark tile
+/// stands out where a grey shape got lost among the other icons.
+fn tray_colour(panel_dark: Option<bool>, full_colour: bool) -> fastframe_tray::IconColour {
     use fastframe_tray::IconColour;
     match panel_dark {
+        _ if full_colour => IconColour::Original,
         Some(true) => IconColour::White,
         Some(false) => IconColour::Black,
         None => IconColour::Original,
@@ -1693,6 +1762,8 @@ impl App {
             reveal_theme_changes: !cfg!(test),
             zoom_applied: false,
             wallpaper_image: crate::wallpaper::CustomImage::default(),
+            wallpaper_thumbs: crate::wallpaper::Thumbs::default(),
+            wallpaper_view: crate::ui::wallpaper::View::default(),
             scroll_chats_to_top: false,
             stale_images: Vec::new(),
             pictures_checked: Instant::now(),
@@ -1722,6 +1793,7 @@ impl App {
             info_media_request: 0,
             info_media_failed: false,
             info_members: None,
+            info_poll: None,
             info_member_search: String::new(),
             info_expanded: InfoExpanded::default(),
             info_invite: None,
@@ -1767,7 +1839,10 @@ impl App {
             #[cfg(any(test, feature = "demo"))]
             open_header_menu: None,
             #[cfg(any(test, feature = "demo"))]
+            open_list_header_menu: false,
+            #[cfg(any(test, feature = "demo"))]
             open_member_menu: None,
+            #[cfg(any(test, feature = "demo"))]
             #[cfg(any(test, feature = "demo"))]
             open_timer_menu: None,
             #[cfg(any(test, feature = "demo"))]
@@ -1816,6 +1891,7 @@ impl App {
             camera_chat: None,
             camera_texture: None,
             picture_edit: None,
+            avatar_crop: None,
             picture_inspecting: None,
             picture_edit_followed: None,
             picture_applying: Default::default(),
@@ -1825,6 +1901,7 @@ impl App {
             scroll_route: ScrollRoute::default(),
             page: Page::Chats,
             dialog: None,
+            media_gallery: Default::default(),
             nav_history: History::default(),
             forward_search: String::new(),
             forward_recipients: Vec::new(),
@@ -1833,12 +1910,23 @@ impl App {
             group_name_edit: None,
             group_description_edit: None,
             new_contact_to_phone: true,
+            new_contact_country: crate::countries::DEFAULT_ISO,
+            new_contact_country_search: String::new(),
+            #[cfg(any(test, feature = "demo"))]
+            open_country_menu: false,
+            new_contact_phone_touched: false,
+            new_contact_from_list: false,
             sidebar_visible: true,
             #[cfg(any(test, feature = "demo"))]
             open_list_menu: None,
-            label_name: String::new(),
-            label_color: crate::archive::DEFAULT_COLOR.to_owned(),
-            label_editing: None,
+            lists: None,
+            lists_search: String::new(),
+            #[cfg(any(test, feature = "demo"))]
+            open_lists_menu: None,
+            #[cfg(any(test, feature = "demo"))]
+            open_lists_colours: false,
+            #[cfg(any(test, feature = "demo"))]
+            open_list_pill: false,
             label_filter: None,
             unread_kept: HashSet::new(),
             show_all_unread: false,
@@ -1852,6 +1940,7 @@ impl App {
             deferred_account_actions: Vec::new(),
             events_hidden: false,
             update: None,
+            update_banner_dismissed: false,
             last_update_check: None,
             show_update: false,
             update_download: Default::default(),
@@ -1873,6 +1962,8 @@ impl App {
             focus_composer: false,
             focus_search: false,
             settings_search: String::new(),
+            settings_category: None,
+            profile_draft: None,
             focus_settings_search: false,
             quit_requested: false,
             window_focused: false,
@@ -1881,7 +1972,15 @@ impl App {
             call_surface_until: None,
             call_devices: crate::calls::DeviceList::default(),
             call_devices_open: false,
+            call_picker_open: None,
+            call_chat_open: false,
+            call_chat_draft: String::new(),
+            call_more_open: false,
             call_surface_hidden: false,
+            call_float_open: false,
+            call_float_dismissed: false,
+            call_float_minimize_in: 0,
+            call_float_seen_minimized: false,
             call_fullscreen: false,
             call_notified: None,
             call_rings: None,
@@ -1957,6 +2056,14 @@ impl App {
             .as_deref()
             .and_then(crate::model::phone_of)
             .and_then(crate::util::home_region)
+    }
+
+    /// The country a new contact's number starts in: the account's own,
+    /// else Brazil.
+    pub fn new_contact_default_country(&self) -> &'static str {
+        self.home_region()
+            .and_then(|region| crate::countries::by_iso(region.as_ref()))
+            .map_or(crate::countries::DEFAULT_ISO, |country| country.iso)
     }
 
     pub fn account_mut(&mut self) -> &mut Account {
@@ -2220,7 +2327,7 @@ impl App {
         self.pending_follow = None;
     }
 
-    fn add_account(&mut self) {
+    pub(crate) fn add_account(&mut self) {
         let id = self.roster.allocate();
         let account = if self
             .accounts
@@ -2376,18 +2483,25 @@ impl App {
         if self.palette.vibrant() {
             color = self.palette.vibrant_chat(color);
         }
+        use crate::settings::WallpaperChoice;
+        let uploaded = self.account().settings.wallpaper_image.is_some();
+        let choice = self
+            .settings
+            .wallpaper_choice_for(uploaded, self.palette.dark);
+        // Messages draws its conversations on a plain background.
+        let doodles = self.settings.show_wallpaper
+            && self.palette.bubbles != crate::theme::BubbleStyle::Messages;
         crate::wallpaper::Look {
             color,
-            // Messages draws its conversations on a plain background.
-            doodles: self.settings.show_wallpaper
-                && self.palette.bubbles != crate::theme::BubbleStyle::Messages,
-            image: self
-                .account()
-                .settings
-                .wallpaper_image
-                .is_some()
+            doodles,
+            image: (choice == WallpaperChoice::Upload && uploaded)
                 .then(|| self.wallpaper_image.ready())
                 .flatten(),
+            preset: match choice {
+                WallpaperChoice::Preset(id) if doodles => Some(id),
+                _ => None,
+            },
+            dark: self.palette.dark,
         }
     }
 
@@ -2605,9 +2719,9 @@ impl App {
         }
     }
 
-    /// Keeps the tray icon monochrome against the panel, as the macOS menu
-    /// bar does by itself (#518). Windows has no signal without a window, so
-    /// this asks every few seconds.
+    /// Keeps the tray icon monochrome against a Linux panel, as the macOS
+    /// menu bar does by itself (#518); Windows keeps the full-colour icon.
+    /// A panel has no signal without a window, so this asks every few seconds.
     fn sync_tray_colour(&mut self, now: Instant) {
         if self
             .tray_colour_checked
@@ -2616,7 +2730,14 @@ impl App {
             return;
         }
         self.tray_colour_checked = Some(now);
-        let colour = tray_colour(self.panel_is_dark());
+        // Windows draws the full-colour icon, so its taskbar need not be read.
+        let full_colour = cfg!(windows);
+        let panel = if full_colour {
+            None
+        } else {
+            self.panel_is_dark()
+        };
+        let colour = tray_colour(panel, full_colour);
         if let Some(tray) = &mut self.tray {
             tray.set_icon_colour(colour);
         }
@@ -3273,12 +3394,15 @@ impl App {
             // A deleted label is not shown at the next start either.
             self.remember_list_filter();
         }
-        if self
-            .label_editing
-            .as_ref()
-            .is_some_and(|(id, _)| !known.contains(id))
-        {
-            self.label_editing = None;
+        // A form of a list that is gone has nothing left to save.
+        let gone = match &self.lists {
+            Some(ListsView::Form(draft) | ListsView::Pick(draft)) => {
+                draft.id.as_ref().is_some_and(|id| !known.contains(id))
+            }
+            _ => false,
+        };
+        if gone {
+            self.lists = Some(ListsView::Index);
         }
     }
 
@@ -3322,9 +3446,87 @@ impl App {
         }
     }
 
+    /// Saves the list the Lists panel's form shows: makes it with its chats,
+    /// or applies the name, the colour and the chats that changed. A name
+    /// that is taken, or a full set of lists, stays in the form with a toast.
+    fn save_list(&mut self) {
+        let Some(ListsView::Form(draft)) = self.lists.clone() else {
+            return;
+        };
+        let name: String = draft
+            .name
+            .trim()
+            .chars()
+            .take(crate::archive::NAME_LIMIT)
+            .collect();
+        if name.is_empty() || !draft.can_save() {
+            return;
+        }
+        if draft.id.is_none() && self.labels.len() >= crate::archive::LABEL_LIMIT {
+            self.toast_error(
+                crate::i18n::gettext(
+                    self.locale,
+                    "You have {limit} lists, the most ZapFast keeps.",
+                )
+                .replace("{limit}", &crate::archive::LABEL_LIMIT.to_string()),
+            );
+            return;
+        }
+        if let Some(refusal) = self.label_name_refusal(&name, draft.id.as_deref()) {
+            self.toast_error(refusal);
+            return;
+        }
+        match draft.id.clone() {
+            None => self.backend.send(Command::CreateLabel {
+                name,
+                color_hex: draft.color_hex.clone(),
+                chats: draft.chats.clone(),
+            }),
+            Some(id) => {
+                let before = self.labels.iter().find(|label| label.id == id);
+                if before.is_none_or(|label| {
+                    label.name != name || !label.color_hex.eq_ignore_ascii_case(&draft.color_hex)
+                }) {
+                    self.backend.send(Command::UpdateLabel {
+                        id: id.clone(),
+                        name,
+                        color_hex: draft.color_hex.clone(),
+                    });
+                }
+                let added = draft
+                    .chats
+                    .iter()
+                    .filter(|chat| !draft.saved_chats().contains(chat))
+                    .map(|chat| (chat, true));
+                let removed = draft
+                    .saved_chats()
+                    .iter()
+                    .filter(|chat| !draft.chats.contains(chat))
+                    .map(|chat| (chat, false));
+                for (chat, wear) in added.chain(removed) {
+                    let mut labels = self
+                        .chats
+                        .iter()
+                        .find(|known| &known.id == chat)
+                        .map(|known| known.labels.clone())
+                        .unwrap_or_default();
+                    labels.retain(|worn| worn != &id);
+                    if wear {
+                        labels.push(id.clone());
+                    }
+                    self.backend.send(Command::SetChatLabels {
+                        chat: chat.clone(),
+                        labels,
+                    });
+                }
+            }
+        }
+        self.lists = Some(ListsView::Index);
+    }
+
     /// Why a label name cannot be used, if it cannot. `except` is the label
     /// being renamed, which may keep its own name.
-    fn label_name_refusal(&self, name: &str, except: Option<&str>) -> Option<String> {
+    pub fn label_name_refusal(&self, name: &str, except: Option<&str>) -> Option<String> {
         let taken = self.labels.iter().any(|label| {
             Some(label.id.as_str()) != except && label.name.to_lowercase() == name.to_lowercase()
         });
@@ -5308,9 +5510,16 @@ impl App {
                 }
             }
             Event::WallpaperImagePicked(Ok(path)) => {
-                // The copy may keep the earlier one's name: decode it anew.
-                self.account_mut().settings.wallpaper_image = Some(path);
-                self.account_mut().mark_settings_dirty();
+                // Each picture is its own file: it joins the list and is the
+                // one to show.
+                let account = self.account_mut();
+                if !account.settings.wallpaper_images.contains(&path) {
+                    account.settings.wallpaper_images.push(path.clone());
+                }
+                account.settings.wallpaper_image = Some(path);
+                account.mark_settings_dirty();
+                self.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Upload);
+                self.mark_settings_dirty();
                 if live {
                     self.wallpaper_image.reload();
                 }
@@ -5366,6 +5575,21 @@ impl App {
                             }
                         }
                     }
+                }
+            }
+            Event::AvatarPicked {
+                target,
+                path,
+                width,
+                height,
+            } => {
+                let open = match &target {
+                    crate::model::AvatarTarget::NewGroup => self.new_group.is_some(),
+                    _ => true,
+                };
+                if live && open {
+                    self.avatar_crop =
+                        Some(crate::model::AvatarCrop::new(target, path, width, height));
                 }
             }
             Event::NewGroupPicture(result) => match result {
@@ -6801,8 +7025,15 @@ impl App {
                 }
             }
         };
+        let manual = card.is_none()
+            && self
+                .manual_downloads
+                .remove(&(chat.to_owned(), id.to_owned()));
         match applied {
             Ok(path) => {
+                if manual && !want_video && !want_voice {
+                    self.toast_downloaded(chat, id, path.clone());
+                }
                 if want_video {
                     self.video_wanted = None;
                     self.actions.push(Action::PlayVideo {
@@ -6824,6 +7055,28 @@ impl App {
                     self.voice_wanted = None;
                 }
             }
+        }
+    }
+
+    /// Tells the reader a file they asked for is on disk, in which folder, and
+    /// offers to reveal it.
+    fn toast_downloaded(&mut self, chat: &str, id: &str, path: PathBuf) {
+        // Only the folder's own name: the full path is long and shows the
+        // account's user name.
+        let folder = path
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let message = crate::i18n::gettext(self.locale, "Downloaded to {folder}")
+            .replace("{folder}", &folder);
+        self.toast(message);
+        if let Some(toast) = self.toasts.last_mut() {
+            toast.action = Some(crate::model::ToastAction::ShowInFolder {
+                chat: chat.to_owned(),
+                message: id.to_owned(),
+                path,
+            });
         }
     }
 
@@ -7793,7 +8046,7 @@ impl App {
         }
         self.typing.retain(|_, typers| !typers.is_empty());
         self.toasts.retain(|toast| {
-            toast.kind == ToastKind::Error || toast.created.elapsed() < INFO_TOAST_LIFETIME
+            toast.kind == ToastKind::Error || toast.created.elapsed() < toast.lifetime()
         });
         if self.settings.check_for_updates
             && !self.backend.is_offline()
@@ -7972,12 +8225,61 @@ impl App {
         // Close the window and continue headless when background mode is
         // enabled. Decided here rather than in `frame_ui`, which eframe skips
         // for a minimized window: closing one from the taskbar quit instead.
-        if ctx.input(|input| input.viewport().close_requested())
-            && !self.quit_requested
-            && self.keeps_running_on_close()
-        {
-            self.hide_intent = true;
+        let call_live = self.call.as_ref().is_some_and(|call| call.phase.is_live());
+        let minimized = ctx.input(|input| input.viewport().minimized) == Some(true);
+        if ctx.input(|input| input.viewport().close_requested()) && !self.quit_requested {
+            if call_live {
+                // Closing the window must not end the call, with or without a
+                // tray: the window is minimized instead, behind the call's
+                // small window (`ui::call_float`).
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.minimize_behind_call_float(ctx);
+            } else if self.keeps_running_on_close() {
+                self.hide_intent = true;
+            }
+        } else if call_live && minimized && !self.call_float_open && !self.call_float_dismissed {
+            // Minimized by the system (title bar, taskbar): bring the window
+            // back for a moment so the small one can open, then minimize it.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            self.minimize_behind_call_float(ctx);
         }
+        if self.call_float_minimize_in > 0 {
+            self.call_float_minimize_in -= 1;
+            if self.call_float_minimize_in == 0 && self.call_float_open {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            } else {
+                ctx.request_repaint();
+            }
+        } else if self.call_float_open {
+            if minimized {
+                self.call_float_seen_minimized = true;
+            } else if self.call_float_seen_minimized {
+                // The window is back: the call goes on in it.
+                self.call_float_open = false;
+                self.call_float_seen_minimized = false;
+            }
+        }
+        // Only a window that reports itself restored brings the small window
+        // back into play: a pass without that report must not reopen one
+        // that was just closed.
+        let restored = ctx.input(|input| input.viewport().minimized) == Some(false);
+        if restored || !call_live {
+            self.call_float_dismissed = false;
+        }
+        if !call_live {
+            self.call_float_open = false;
+            self.call_float_minimize_in = 0;
+            self.call_float_seen_minimized = false;
+        }
+    }
+
+    /// Opens the call's small window now and minimizes the main one two
+    /// frames later, once the small window exists.
+    fn minimize_behind_call_float(&mut self, ctx: &egui::Context) {
+        self.call_float_open = true;
+        self.call_float_seen_minimized = false;
+        self.call_float_minimize_in = 3;
+        ctx.request_repaint();
     }
 
     pub fn load_custom_themes(&mut self) {
@@ -8086,6 +8388,20 @@ impl App {
                 Palette::light()
             }
         });
+        // The design-system layout is fixed by the base colours, before the
+        // chat theme recolours the sent bubble.
+        let mut palette = palette.classified();
+        // The sent-bubble colour of the wallpaper screen. Messages keeps its
+        // own blue.
+        if let Some(base) = self.settings.sent_bubble
+            && palette.bubbles != crate::theme::BubbleStyle::Messages
+        {
+            palette.bubble_out = crate::wallpaper::sent_fill(base, palette.dark);
+        }
+        palette.notify = self
+            .settings
+            .unread_dot
+            .map(|base| crate::wallpaper::dot_fill(base, &palette.dot_backgrounds()));
         if crate::theme::apply_text_rendering_change(ctx) {
             self.applied_dark = None;
         }
@@ -8139,7 +8455,7 @@ impl App {
     }
 
     /// Applies one model action after drawing the views, respecting the app lock and account state.
-    fn apply(&mut self, action: Action, ctx: &egui::Context) {
+    pub(crate) fn apply(&mut self, action: Action, ctx: &egui::Context) {
         self.all_unread_stale = true;
         if self.app_lock.is_locked() && !allowed_while_locked(&action) {
             // A clicked notification opens its message once unlocked, and a
@@ -8294,6 +8610,7 @@ impl App {
                 // Typed passwords do not wait in a form nobody sees.
                 if page != Page::Settings && !self.app_lock.checking() {
                     self.app_lock.form = None;
+                    self.app_lock.page = false;
                 }
                 if matches!(self.dialog, Some(Dialog::NewContact)) {
                     self.cancel_contact_dialog_request();
@@ -8740,6 +9057,10 @@ impl App {
                 }
                 self.viewer_media_state
                     .insert(message.clone(), MediaState::Downloading);
+                if manual {
+                    self.manual_downloads
+                        .insert((chat.clone(), message.clone()));
+                }
                 self.backend.send(Command::Download {
                     manual,
                     card,
@@ -9058,6 +9379,10 @@ impl App {
             Action::CopyText(text) => {
                 ctx.copy_text(text);
                 self.toast(crate::i18n::gettext(self.locale, "Copied"));
+            }
+            Action::CopyNumber(text) => {
+                ctx.copy_text(text);
+                self.toast(crate::i18n::gettext(self.locale, "Number copied"));
             }
             Action::CopyImage(path) => {
                 self.backend.send(Command::PrepareClipboardImage(path));
@@ -9602,6 +9927,7 @@ impl App {
             }
             Action::SeekVideo { message, fraction } => self.video.seek(&message, fraction),
             Action::ToggleVideoSound => self.video.toggle_mute(),
+            Action::SetVideoVolume(volume) => self.video.set_volume(volume),
             Action::CycleVideoSpeed => self.video.cycle_speed(),
             Action::ExpandVideo { message, path } => self.expand_video(message, path, ctx),
             Action::SeekVoice {
@@ -9651,6 +9977,11 @@ impl App {
                     #[cfg(not(any(test, feature = "demo")))]
                     let recorder = Recorder::start(self.waker.clone());
                     self.recording = Some(recorder);
+                }
+            }
+            Action::TogglePauseRecording => {
+                if let Some(recorder) = &self.recording {
+                    recorder.toggle_pause();
                 }
             }
             Action::CancelRecording => {
@@ -9770,9 +10101,15 @@ impl App {
                 self.emoji_jump = None;
             }
             Action::InsertEmoji(emoji) => {
-                self.insert_in_composer(ctx, &emoji);
+                // With the call's chat beside the call, the emoji goes into
+                // that field and not into the chat behind the call.
+                if self.call.is_some() && self.call_chat_open && !self.call_surface_hidden {
+                    self.call_chat_draft.push_str(&emoji);
+                } else {
+                    self.insert_in_composer(ctx, &emoji);
+                    self.focus_composer = true;
+                }
                 self.remember_emoji(&emoji);
-                self.focus_composer = true;
             }
             Action::InsertEmojiCompletion { emoji, start, end } => {
                 let starts_with_colon = start
@@ -10118,7 +10455,21 @@ impl App {
                 }
                 self.backend.send(Command::SetFavorite(chat, favorite));
             }
+            // WDS: a poll's votes open in the side panel, in the contact
+            // info's place, not over the conversation (`enquete-wds.md` §3).
+            Action::ShowDialog(Dialog::PollResults { chat, message }) => {
+                self.dialog = None;
+                self.open_info(chat);
+                if let Some(info) = self.info.as_mut() {
+                    info.view = InfoView::PollResults;
+                    self.info_poll = Some(message);
+                    self.info_focus = Some(InfoFocus::Back);
+                }
+            }
             Action::ShowDialog(dialog) => {
+                if dialog != Dialog::NewContact {
+                    self.new_contact_from_list = false;
+                }
                 self.cancel_contact_dialog_request();
                 self.clear_chat_lock_entry();
                 if dialog == Dialog::BlockedContacts {
@@ -10165,6 +10516,9 @@ impl App {
                 if dialog == Dialog::NewContact {
                     self.new_contact_to_phone = self.account().settings.save_contacts_to_phone;
                     self.new_contact_phone.clear();
+                    self.new_contact_country = self.new_contact_default_country();
+                    self.new_contact_country_search.clear();
+                    self.new_contact_phone_touched = false;
                     self.new_contact_name.clear();
                     self.new_contact_last.clear();
                     self.new_contact_pending = false;
@@ -10175,6 +10529,7 @@ impl App {
                 self.dialog = Some(dialog);
             }
             Action::CloseDialog => {
+                self.new_contact_from_list = false;
                 if matches!(self.dialog, Some(Dialog::ExportChat { .. }))
                     && self.chat_export.is_some()
                 {
@@ -10406,29 +10761,45 @@ impl App {
             Action::SetChatLabels { chat, labels } => {
                 self.backend.send(Command::SetChatLabels { chat, labels });
             }
-            Action::CreateLabel { name, color_hex } => {
-                let name = name.trim().to_owned();
-                if name.is_empty() {
-                    return;
-                }
-                if self.labels.len() >= crate::archive::LABEL_LIMIT {
-                    self.toast_error(
-                        crate::i18n::gettext(
-                            self.locale,
-                            "You have {limit} labels, the most ZapFast keeps.",
-                        )
-                        .replace("{limit}", &crate::archive::LABEL_LIMIT.to_string()),
-                    );
-                    return;
-                }
-                if let Some(refusal) = self.label_name_refusal(&name, None) {
-                    self.toast_error(refusal);
-                    return;
-                }
-                self.backend.send(Command::CreateLabel { name, color_hex });
-                self.label_name.clear();
-                self.label_color = crate::archive::DEFAULT_COLOR.to_owned();
+            Action::OpenLists => {
+                self.page = Page::Chats;
+                self.lists = Some(ListsView::Index);
+                self.lists_search.clear();
             }
+            Action::CloseLists => {
+                self.lists = None;
+                self.lists_search.clear();
+            }
+            Action::ListsBack => {
+                self.lists = match self.lists.take() {
+                    Some(ListsView::Pick(draft)) => {
+                        self.lists_search.clear();
+                        Some(ListsView::Form(draft))
+                    }
+                    Some(ListsView::Form(_)) => Some(ListsView::Index),
+                    _ => None,
+                };
+            }
+            Action::NewList => {
+                self.page = Page::Chats;
+                self.lists = Some(ListsView::Form(ListDraft::new(
+                    crate::archive::DEFAULT_COLOR,
+                )));
+            }
+            Action::EditList(id) => {
+                if let Some(label) = self.labels.iter().find(|label| label.id == id) {
+                    let chats = self
+                        .chats
+                        .iter()
+                        .filter(|chat| self.chat_wears(chat, &id))
+                        .map(|chat| chat.id.clone())
+                        .collect();
+                    let draft = ListDraft::of(Some(id), &label.name, &label.color_hex, chats);
+                    self.page = Page::Chats;
+                    self.lists = Some(ListsView::Form(draft));
+                }
+            }
+            Action::SaveList => self.save_list(),
             Action::UpdateLabel {
                 id,
                 name,
@@ -10450,7 +10821,6 @@ impl App {
             }
             Action::DeleteLabel(id) => {
                 self.backend.send(Command::DeleteLabel(id));
-                self.label_editing = None;
             }
             // Reading a chat must not pull its row out from under the pointer.
             // Only the filtered list sends this: search results and
@@ -10773,13 +11143,53 @@ impl App {
                 self.settings.show_wallpaper = show;
                 self.mark_settings_dirty();
             }
+            Action::SetWallpaperChoice(choice) => {
+                self.settings.wallpaper_choice = Some(choice);
+                self.mark_settings_dirty();
+            }
+            Action::SetWallpaperView(view) => self.wallpaper_view = view,
+            Action::SetSentBubble(color) => {
+                self.settings.sent_bubble = color;
+                self.mark_settings_dirty();
+                self.apply_theme(ctx);
+            }
+            Action::SetUnreadDot(color) => {
+                self.settings.unread_dot = color;
+                self.mark_settings_dirty();
+                self.apply_theme(ctx);
+            }
             Action::PickWallpaperImage => self.backend.send(Command::PickWallpaperImage),
-            Action::RemoveWallpaperImage => {
-                if self.account_mut().settings.wallpaper_image.take().is_some() {
+            Action::SelectWallpaperImage(path) => {
+                if self.account().settings.wallpaper_images.contains(&path) {
+                    self.account_mut().settings.wallpaper_image = Some(path);
                     self.account_mut().mark_settings_dirty();
+                    self.settings.wallpaper_choice = Some(crate::settings::WallpaperChoice::Upload);
+                    self.mark_settings_dirty();
                 }
-                crate::wallpaper::forget_image(ctx);
-                self.backend.send(Command::RemoveWallpaperImage);
+            }
+            Action::RemoveWallpaperImage(path) => {
+                let shown = self.account().settings.wallpaper_image.as_ref() == Some(&path);
+                let was_shown = shown
+                    && self.settings.wallpaper_choice_for(true, self.palette.dark)
+                        == crate::settings::WallpaperChoice::Upload;
+                let account = self.account_mut();
+                account
+                    .settings
+                    .wallpaper_images
+                    .retain(|other| *other != path);
+                if shown {
+                    account.settings.wallpaper_image = None;
+                }
+                account.mark_settings_dirty();
+                if was_shown {
+                    // The picture on show is gone: the default background.
+                    self.settings.wallpaper_choice =
+                        Some(crate::settings::WallpaperChoice::Preset(0));
+                    self.settings.show_wallpaper = true;
+                    self.mark_settings_dirty();
+                    crate::wallpaper::forget_image(ctx);
+                }
+                self.backend.send(Command::RemoveWallpaperImage(path));
             }
             Action::ReloadThemes => self.load_custom_themes(),
             Action::OpenThemesFolder => {
@@ -10863,6 +11273,26 @@ impl App {
                 self.backend.send(Command::SetProfile { name, about });
             }
             Action::PickProfilePicture => self.backend.send(Command::PickProfilePicture),
+            Action::ApplyAvatarCrop => {
+                if let Some(crop) = self.avatar_crop.take() {
+                    let square = crop.square();
+                    self.backend.send(Command::CropAvatar {
+                        target: crop.target,
+                        path: crop.path,
+                        square,
+                    });
+                }
+            }
+            Action::CancelAvatarCrop => self.avatar_crop = None,
+            Action::ReplaceAvatarCrop => {
+                if let Some(crop) = self.avatar_crop.take() {
+                    self.backend.send(match crop.target {
+                        crate::model::AvatarTarget::Profile => Command::PickProfilePicture,
+                        crate::model::AvatarTarget::Group(chat) => Command::PickGroupPicture(chat),
+                        crate::model::AvatarTarget::NewGroup => Command::PickNewGroupPicture,
+                    });
+                }
+            }
             Action::EditGroupName(name) => self.group_name_edit = Some(name),
             Action::CloseGroupName => self.group_name_edit = None,
             Action::EditGroupDescription(text) => self.group_description_edit = Some(text),
@@ -11104,6 +11534,14 @@ impl App {
                     for account in &self.accounts {
                         account.backend.send(Command::Unlink);
                     }
+                }
+            }
+            Action::AppLockPage(open) => {
+                use crate::app_lock::{Form, FormMode};
+                if !self.app_lock.checking() {
+                    self.app_lock.page = open;
+                    self.app_lock.form = (open && self.settings.app_lock_hash.is_none())
+                        .then(|| Form::new(FormMode::Set));
                 }
             }
             Action::AppLockForm(mode) => {
@@ -11418,6 +11856,7 @@ impl App {
             message,
             kind: ToastKind::Info,
             created: Instant::now(),
+            action: None,
         });
         while self
             .toasts
@@ -11519,6 +11958,7 @@ impl App {
             message,
             kind: ToastKind::Error,
             created: Instant::now(),
+            action: None,
         });
     }
 
@@ -14068,6 +14508,34 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Copying a number answers with a toast, and puts the number on the
+    /// clipboard (the demo's own fictional one).
+    #[test]
+    fn copying_a_number_says_so() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.apply(Action::CopyNumber("+15550001111".into()), &ctx);
+        let toast = app.toasts.last().expect("a toast confirms the copy");
+        assert_eq!(toast.message, "Number copied");
+        assert!(toast.action.is_none());
+    }
+
+    /// A finished manual download names its folder and offers to show it; the
+    /// toast with a button stays longer than a plain one.
+    #[test]
+    fn a_finished_download_offers_to_show_the_folder() {
+        let mut app = app();
+        let path = PathBuf::from("Downloads").join("notes.pdf");
+        app.toast_downloaded("chat@s.whatsapp.net", "m1", path.clone());
+        let toast = app.toasts.last().expect("a toast reports the download");
+        assert_eq!(toast.message, "Downloaded to Downloads");
+        assert!(matches!(
+            &toast.action,
+            Some(crate::model::ToastAction::ShowInFolder { path: shown, .. }) if *shown == path
+        ));
+        assert!(toast.lifetime() > INFO_TOAST_LIFETIME);
     }
 
     /// Editing owns a distinct history from another message and the draft.
@@ -17699,9 +18167,13 @@ mod tests {
     #[test]
     fn the_tray_icon_is_monochrome_against_a_known_panel() {
         use fastframe_tray::IconColour;
-        assert_eq!(super::tray_colour(Some(true)), IconColour::White);
-        assert_eq!(super::tray_colour(Some(false)), IconColour::Black);
-        assert_eq!(super::tray_colour(None), IconColour::Original);
+        assert_eq!(super::tray_colour(Some(true), false), IconColour::White);
+        assert_eq!(super::tray_colour(Some(false), false), IconColour::Black);
+        assert_eq!(super::tray_colour(None, false), IconColour::Original);
+        // Windows keeps the green mark on any taskbar, dark or light.
+        for panel in [Some(true), Some(false), None] {
+            assert_eq!(super::tray_colour(panel, true), IconColour::Original);
+        }
     }
 
     #[test]
@@ -20264,6 +20736,65 @@ mod tests {
         assert!(Resident::start_hidden(&mut app));
     }
 
+    /// Closes the window in one pass of `window_logic`, as the system's close button does.
+    fn close_window(app: &mut App, ctx: &egui::Context) -> egui::FullOutput {
+        let mut input = egui::RawInput::default();
+        let info = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        info.events.push(egui::ViewportEvent::Close);
+        let mut output = ctx.run_ui(input, |ui| app.window_logic(ui.ctx()));
+        output.textures_delta.clear();
+        output
+    }
+
+    /// Closing the window during a live call must not end the call or leave the app, with a tray
+    /// or without one: the window is minimized, and the call's floating window (which opens
+    /// while the window is minimized) holds the call.
+    #[test]
+    fn closing_the_window_on_a_live_call_minimizes_it_with_or_without_a_tray() {
+        for tray in [true, false] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            app.test_tray_shown = Some(tray);
+            app.settings.keep_running_in_background = tray;
+            crate::demo::call_sample(&mut app, false, false);
+            assert!(app.call.as_ref().is_some_and(|call| call.phase.is_live()));
+            let output = close_window(&mut app, &ctx);
+            assert!(
+                !app.hide_intent,
+                "the app does not leave its loop: the call would die"
+            );
+            let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+            assert!(commands.contains(&egui::ViewportCommand::CancelClose));
+            assert!(!commands.contains(&egui::ViewportCommand::Visible(false)));
+            assert!(app.call_float_open, "the small window opens first");
+            assert!(!commands.contains(&egui::ViewportCommand::Minimized(true)));
+            // Then the main window is minimized, a few frames later.
+            let mut minimized = false;
+            for _ in 0..5 {
+                let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    app.window_logic(ui.ctx());
+                });
+                minimized |= output.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .contains(&egui::ViewportCommand::Minimized(true));
+            }
+            assert!(minimized, "the main window ends up minimized");
+            assert!(app.call.is_some(), "the call itself is untouched");
+        }
+    }
+
+    /// With no call, closing hides the app as before: the floating window changes nothing there.
+    #[test]
+    fn closing_the_window_without_a_call_hides_it_as_before() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        app.test_tray_shown = Some(true);
+        let output = close_window(&mut app, &ctx);
+        assert!(app.hide_intent);
+        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(!commands.contains(&egui::ViewportCommand::Minimized(true)));
+    }
+
     /// At login on GNOME the tray watcher comes up after ZapFast (#429): a
     /// hidden start keeps the window hidden while it waits for a panel, stays
     /// hidden once one shows the item, and shows the window if none has
@@ -21108,15 +21639,14 @@ mod tests {
         let ctx = egui::Context::default();
         let mut app = app();
         app.labels = vec![label("label-1", "Work")];
-        app.label_name = "work".into();
-        app.apply(
-            Action::CreateLabel {
-                name: " work ".into(),
-                color_hex: "#3b82f6".into(),
-            },
-            &ctx,
+        let mut draft = ListDraft::new("#3b82f6");
+        draft.name = " work ".into();
+        app.lists = Some(ListsView::Form(draft));
+        app.apply(Action::SaveList, &ctx);
+        assert!(
+            matches!(&app.lists, Some(ListsView::Form(draft)) if draft.name == " work "),
+            "the typed name stays to be fixed"
         );
-        assert_eq!(app.label_name, "work", "the typed name stays to be fixed");
         assert!(
             app.toasts
                 .iter()
@@ -21194,7 +21724,12 @@ mod tests {
         let ctx = egui::Context::default();
         app.labels = vec![label("label-1", "Work"), label("label-2", "Home")];
         app.label_filter = Some("label-2".into());
-        app.label_editing = Some(("label-2".into(), "Hous".into()));
+        app.lists = Some(ListsView::Form(ListDraft::of(
+            Some("label-2".into()),
+            "Hous",
+            "#3b82f6",
+            Vec::new(),
+        )));
         events
             .send(Event::Labels(vec![label("label-1", "Work")]))
             .unwrap();
@@ -21203,9 +21738,10 @@ mod tests {
             app.label_filter.is_none(),
             "the list falls back to showing every chat"
         );
-        assert!(
-            app.label_editing.is_none(),
-            "the editor let go of the label"
+        assert_eq!(
+            app.lists,
+            Some(ListsView::Index),
+            "the form let go of the label"
         );
     }
 
@@ -30222,6 +30758,33 @@ mod app_lock_tests {
         app.apply(Action::SubmitAppLockForm, &ctx);
         finish(&mut app, &ctx);
         assert_eq!(app.settings.app_lock_hash, None);
+        assert_eq!(app.app_lock.form, None);
+    }
+
+    #[test]
+    fn the_app_lock_page_opens_with_the_form_only_without_a_password() {
+        let ctx = egui::Context::default();
+        let mut app = app_with(settings(None));
+        app.page = Page::Settings;
+        app.apply(Action::AppLockPage(true), &ctx);
+        assert!(app.app_lock.page);
+        assert_eq!(
+            app.app_lock.form.as_ref().map(|form| form.mode),
+            Some(FormMode::Set)
+        );
+        app.apply(Action::AppLockPage(false), &ctx);
+        assert!(!app.app_lock.page);
+        assert_eq!(app.app_lock.form, None);
+        // Leaving Settings closes the page.
+        app.apply(Action::AppLockPage(true), &ctx);
+        app.apply(Action::Open(Page::Chats), &ctx);
+        assert!(!app.app_lock.page);
+        assert_eq!(app.app_lock.form, None);
+
+        let mut app = unlocked_app();
+        app.page = Page::Settings;
+        app.apply(Action::AppLockPage(true), &ctx);
+        assert!(app.app_lock.page);
         assert_eq!(app.app_lock.form, None);
     }
 

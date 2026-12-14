@@ -1,4 +1,5 @@
 //! Export confirmation and account-local progress, using the normal dialog controls.
+use super::widgets;
 use crate::app::App;
 use crate::i18n::gettext;
 use crate::model::{Action, Dialog};
@@ -11,7 +12,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, chat: &str, mut include_med
     theme::text(
         ui,
         gettext(locale, "Export chat").as_ref(),
-        theme::medium(20.0),
+        theme::TextStyle::TitleDialog.font(),
         palette.text,
     );
     if let Some(chat) = app.chat(chat) {
@@ -55,21 +56,20 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, chat: &str, mut include_med
         );
     }
     ui.add_space(12.0);
-    ui.horizontal(|ui| {
-        if theme::pill_button(ui, &palette, &gettext(locale, "Cancel"), false).clicked() {
-            app.actions.push(Action::CloseDialog);
-        }
-        if ui
-            .add_enabled_ui(!busy, |ui| {
-                theme::pill_button(ui, &palette, &gettext(locale, "Export…"), true)
-            })
-            .inner
-            .clicked()
-        {
-            app.actions.push(Action::ExportChat {
-                chat: chat.into(),
-                include_media,
-            });
-        }
-    });
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(&gettext(locale, "Cancel")),
+        Some((&gettext(locale, "Export…"), widgets::FooterAction::Primary)),
+        !busy,
+    );
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
+    if press.confirm {
+        app.actions.push(Action::ExportChat {
+            chat: chat.into(),
+            include_media,
+        });
+    }
 }

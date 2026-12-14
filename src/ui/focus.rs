@@ -43,11 +43,14 @@ pub enum Stop {
     Starred,
     Archived,
     Locked,
+    Media,
     Settings,
     Profile,
     Back,
     NewChat,
     Sidebar,
+    /// The list header's menu, beside its Hide the chat list.
+    ListMenu,
     Search,
     /// The first chip, All, on the chat list and on the Calls page.
     All,

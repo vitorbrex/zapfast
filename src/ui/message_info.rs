@@ -16,7 +16,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
         theme::text(
             ui,
             gettext(locale, "Message info"),
-            theme::semibold(18.0),
+            theme::TextStyle::TitleHeader.font(),
             palette.text,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -43,7 +43,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str) {
         widgets::rich_text(
             ui,
             &gettext(locale, "This message is no longer available."),
-            theme::regular(14.0),
+            theme::TextStyle::Body.font(),
             palette.secondary,
         );
         return;
@@ -92,7 +92,7 @@ fn receipts(app: &mut App, ui: &mut egui::Ui, chat: &str, id: &str, message: &Me
         widgets::rich_text(
             ui,
             &gettext(app.locale, "Loading…"),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
         return;
@@ -111,7 +111,7 @@ fn preview(
     let text = widgets::line(
         ui,
         &message.content.summary_in(locale),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         (ui.available_width() * 0.85 - 24.0).max(1.0),
         4,
@@ -144,7 +144,7 @@ fn bubble(
         .show(ui, |ui| {
             let clock = ui.painter().layout_no_wrap(
                 crate::util::clock(message.timestamp),
-                theme::regular(11.5),
+                theme::TextStyle::Micro.font(),
                 palette.secondary,
             );
             let (rect, _) =
@@ -224,13 +224,18 @@ fn direct(app: &App, ui: &mut egui::Ui, message: &Message) {
             );
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                theme::text(ui, label, theme::medium(14.0), palette.text);
+                theme::text(
+                    ui,
+                    label,
+                    theme::TextStyle::LabelButton.font(),
+                    palette.text,
+                );
                 let when = match (reached, known_time(at)) {
                     (true, Some(at)) => crate::util::moment_stamp(locale, at),
                     (true, None) => gettext(locale, "Time not recorded").into_owned(),
                     (false, _) => "—".to_owned(),
                 };
-                theme::text(ui, when, theme::regular(12.0), palette.secondary);
+                theme::text(ui, when, theme::TextStyle::Meta.font(), palette.secondary);
             });
         });
     }
@@ -300,7 +305,7 @@ fn group(app: &mut App, ui: &mut egui::Ui, receipts: &MessageReceipts) {
             ui,
             ngettext(locale, "{} remaining", "{} remaining", remaining as u32)
                 .replace("{}", &remaining.to_string()),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
     }
@@ -319,32 +324,32 @@ fn section(
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
         fastframe_ui::paint::message_status(ui.painter(), rect, MessageStatus::Delivered, color);
-        theme::text(ui, title, theme::semibold(14.0), palette.text);
+        theme::text(ui, title, theme::TextStyle::BodyStrong.font(), palette.text);
     });
     if recipients.is_empty() {
         ui.add_space(2.0);
         theme::text(
             ui,
             gettext(app.locale, "No one yet"),
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.secondary,
         );
         return;
     }
     for recipient in recipients {
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let name = app.display_name(&recipient.id);
         let picture = app.avatar(&recipient.id);
         ui.horizontal(|ui| {
             widgets::avatar(ui, &palette, &name, &recipient.id, 34.0, picture.as_deref());
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                widgets::rich_text(ui, &name, theme::regular(14.0), palette.text);
+                widgets::rich_text(ui, &name, theme::TextStyle::Body.font(), palette.text);
                 if let Some(at) = known_time(at(recipient)) {
                     theme::text(
                         ui,
                         crate::util::moment_stamp(app.locale, at),
-                        theme::regular(12.0),
+                        theme::TextStyle::Meta.font(),
                         palette.secondary,
                     );
                 }
@@ -365,7 +370,7 @@ fn note(ui: &mut egui::Ui, text: &str, palette: &Palette) {
     let line = widgets::line(
         ui,
         text,
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
         width,
         usize::MAX,

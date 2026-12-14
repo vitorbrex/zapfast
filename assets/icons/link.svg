@@ -1,14 +1,5 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="#ffffff"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0 -0.5)">
+    <path d="M9.99998 7.2582L12.5115 4.64208C14.4533 2.6193 17.6017 2.61931 19.5436 4.64209C21.4854 6.66486 21.4854 9.94444 19.5436 11.9672L17.0321 14.5833M13.9497 17.7607L11.4497 20.3648C9.51675 22.3784 6.38274 22.3784 4.44975 20.3648C2.51675 18.3513 2.51675 15.0867 4.44975 13.0732L6.94975 10.469M15 9.375L8.99998 15.625" />
+  </g>
 </svg>

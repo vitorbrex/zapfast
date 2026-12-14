@@ -60,6 +60,12 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         editor_keys(app, ctx);
         return;
     }
+    if app.avatar_crop.is_some() {
+        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            app.actions.push(Action::CancelAvatarCrop);
+        }
+        return;
+    }
     if app.image_preview.is_some() {
         video_keys(app, ctx);
         preview_keys(app, ctx);
@@ -296,7 +302,13 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         if app.show_update {
             actions.push(Action::CloseUpdate);
         } else if app.dialog.is_some() {
-            actions.push(Action::CloseDialog);
+            actions.push(if super::new_chat_panel::drawn_lately(ctx) {
+                super::new_chat_panel::back(app)
+            } else {
+                Action::CloseDialog
+            });
+        } else if app.lists.is_some() {
+            actions.push(Action::ListsBack);
         } else if app.recording.is_some() {
             actions.push(Action::CancelRecording);
         } else if app.picker.is_some() || app.reaction_target.is_some() {
@@ -353,9 +365,14 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
                 Action::CloseInfo
             });
         } else if app.page == Page::Wallpaper {
-            actions.push(Action::Open(Page::Settings));
+            actions.push(match app.wallpaper_view.parent() {
+                Some(view) => Action::SetWallpaperView(view),
+                None => Action::Open(Page::Settings),
+            });
         } else if app.page == Page::Settings && !app.settings_search.is_empty() {
             actions.push(Action::SearchSettings(String::new()));
+        } else if app.page == Page::Settings && app.app_lock.page {
+            actions.push(Action::AppLockPage(false));
         } else if app.page == Page::Calls && app.new_call {
             actions.push(Action::ShowNewCall(false));
         } else if app.page == Page::Updates && app.status_composing {
