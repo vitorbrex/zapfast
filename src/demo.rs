@@ -12271,6 +12271,42 @@ mod tests {
         }
     }
 
+    /// Text selected inside a message is what Ctrl+C copies, even when a
+    /// whole message is selected too; with no text selected, Copy still
+    /// exports the selected messages (#1462).
+    #[test]
+    fn copy_takes_selected_text_before_selected_messages() {
+        let (mut app, ctx, chat) = sweep_chat(8);
+        let text = drawn_rect(&ctx, &chat, "m002", "body");
+        let (start, end) = (
+            egui::pos2(text.left() + 2.0, text.center().y),
+            text.center(),
+        );
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), primary(start, true)],
+        );
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        frame_with(&mut app, &ctx, vec![primary(end, false)]);
+        assert!(text_selected(&ctx), "the drag over the text selects text");
+        app.selection = Some((chat.clone(), vec!["m001".into()]));
+        let copied = copied_text(&mut app, &ctx, egui::Event::Copy);
+        assert_eq!(copied.len(), 1, "one clipboard write: {copied:?}");
+        assert!(
+            !copied[0].contains("number 1") && "message number 2".contains(copied[0].as_str()),
+            "only the selected part of the text is copied: {copied:?}"
+        );
+        // Without a text selection the selected messages are copied.
+        ctx.plugin::<egui::text_selection::LabelSelectionState>()
+            .lock()
+            .clear_selection();
+        let copied = copied_text(&mut app, &ctx, egui::Event::Copy);
+        assert_eq!(copied.len(), 1, "{copied:?}");
+        assert!(copied[0].ends_with("message number 1"), "{copied:?}");
+    }
+
     /// Whole-message exports resolve mentions and retain captions and media labels.
     #[test]
     fn selected_messages_copy_mentions_captions_and_media_labels() {
