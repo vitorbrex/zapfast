@@ -21,6 +21,14 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 | Media album in a bubble | Media album in a bubble |
 | ![Message info: read by and delivered to](51-info-mensagem-escuro.png) | ![Message info: read by and delivered to](52-info-mensagem-claro.png) |
 | Message info: read by and delivered to | Message info: read by and delivered to |
+| ![Replying to your own message](88-responder-escuro.png) | ![Replying to your own message](88-responder-claro.png) |
+| Replying to your own message | Replying to your own message |
+| ![Unread from every number in one list](90-todas-as-contas-escuro.png) | ![Unread from every number in one list](90-todas-as-contas-claro.png) |
+| Unread from every number in one list | Unread from every number in one list |
+| ![Location with a map](81-localizacao-escuro.png) | ![Location with a map](81-localizacao-claro.png) |
+| Location with a map | Location with a map |
+| ![Recording a voice message](83-gravando-audio-escuro.png) | ![Recording a voice message](83-gravando-audio-claro.png) |
+| Recording a voice message | Recording a voice message |
 
 ## Stickers, themes and wallpaper
 
@@ -28,6 +36,10 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 |---|---|
 | ![Sticker panel](21-figurinhas-escuro.png) | ![Sticker panel](22-figurinhas-claro.png) |
 | Sticker panel | Sticker panel |
+| ![Sticker panel with the + tab](82-figurinhas-mais-escuro.png) | ![Sticker panel with the + tab](82-figurinhas-mais-claro.png) |
+| Sticker panel with the + tab | Sticker panel with the + tab |
+| ![Your own image as the chat theme](89-tema-personalizado-escuro.png) | ![Your own image as the chat theme](89-tema-personalizado-claro.png) |
+| Your own image as the chat theme | Your own image as the chat theme |
 | ![Wallpaper picker](25-papel-de-parede-escuro.png) | ![Wallpaper picker](26-papel-de-parede-claro.png) |
 | Wallpaper picker | Wallpaper picker |
 | ![Theme picker](67-tema-do-app-escuro.png) | ![Theme picker](68-tema-do-app-claro.png) |
@@ -36,6 +48,17 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 | Wallpaper list with solid colours | Wallpaper list with solid colours |
 | ![Bubble colour picker](71-cor-do-balao-escuro.png) | ![Bubble colour picker](72-cor-do-balao-claro.png) |
 | Bubble colour picker | Bubble colour picker |
+| ![Unread dot colour](91-cor-do-ponto-escuro.png) | ![Unread dot colour](91-cor-do-ponto-claro.png) |
+| Unread dot colour | Unread dot colour |
+
+## Media viewer
+
+| Dark | Light |
+|---|---|
+| ![Video player](77-visor-video-escuro.png) | ![Video player](77-visor-video-claro.png) |
+| Video player | Video player |
+| ![Image viewer toolbar](78-visor-imagem-barra-escuro.png) | ![Image viewer toolbar](78-visor-imagem-barra-claro.png) |
+| Image viewer toolbar | Image viewer toolbar |
 
 ## Lists, contacts and groups
 
@@ -45,6 +68,12 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 | Contact info | Contact info |
 | ![Group info](31-grupo-escuro.png) | ![Group info](32-grupo-claro.png) |
 | Group info | Group info |
+| ![Group info with the member list](86-grupo-info-escuro.png) | ![Group info with the member list](86-grupo-info-claro.png) |
+| Group info with the member list | Group info with the member list |
+| ![Cropping a profile photo](79-recorte-foto-perfil-escuro.png) | ![Cropping a profile photo](79-recorte-foto-perfil-claro.png) |
+| Cropping a profile photo | Cropping a profile photo |
+| ![New contact with the country picker](80-novo-contato-pais-escuro.png) | ![New contact with the country picker](80-novo-contato-pais-claro.png) |
+| New contact with the country picker | New contact with the country picker |
 | ![Media, links and docs gallery](33-galeria-midia-escuro.png) | ![Media, links and docs gallery](34-galeria-midia-claro.png) |
 | Media, links and docs gallery | Media, links and docs gallery |
 | ![Lists](35-listas-escuro.png) | ![Lists](36-listas-claro.png) |
@@ -71,10 +100,16 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 | Incoming call | Incoming call |
 | ![Active call](45-chamada-ativa-escuro.png) | ![Active call](46-chamada-ativa-claro.png) |
 | Active call | Active call |
+| ![Microphone, speaker and camera pickers](84-chamada-seletores-escuro.png) | ![Microphone, speaker and camera pickers](84-chamada-seletores-claro.png) |
+| Microphone, speaker and camera pickers | Microphone, speaker and camera pickers |
 | ![Chat panel inside a call](47-chamada-com-chat-escuro.png) | ![Chat panel inside a call](48-chamada-com-chat-claro.png) |
 | Chat panel inside a call | Chat panel inside a call |
-| ![Floating call window and call card in the chat list](49-chamada-flutuante-escuro.png) | ![Floating call window and call card in the chat list](50-chamada-flutuante-claro.png) |
-| Floating call window and call card in the chat list | Floating call window and call card in the chat list |
+| ![Call bar while you keep using the app](85-chamada-mini-barra-escuro.png) | ![Call bar while you keep using the app](85-chamada-mini-barra-claro.png) |
+| Call bar while you keep using the app | Call bar while you keep using the app |
+| ![Floating call window](49-chamada-flutuante-escuro.png) | ![Floating call window](50-chamada-flutuante-claro.png) |
+| Floating call window | Floating call window |
+
+Inside the app the call stays in the bar at the bottom of the chat list. The floating window only shows up when you close or minimize the main window during a call, so you can still mute or hang up from anywhere. You never see both at the same time.
 
 ## Login and loading
 
@@ -91,8 +126,8 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 
 | Dark | Light |
 |---|---|
-| ![Update notice](53-atualizacao-escuro.png) | ![Update notice](54-atualizacao-claro.png) |
-| Update notice | Update notice |
+| ![Update available, with the new version](53-atualizacao-escuro.png) | ![Update available, with the new version](54-atualizacao-claro.png) |
+| Update available, with the new version | Update available, with the new version |
 | ![Keyboard shortcuts](55-atalhos-escuro.png) | ![Keyboard shortcuts](56-atalhos-claro.png) |
 | Keyboard shortcuts | Keyboard shortcuts |
 | ![About](57-sobre-escuro.png) | ![About](58-sobre-claro.png) |
