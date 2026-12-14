@@ -9041,16 +9041,38 @@ fn context_menu(
         ui.close();
     }
     let pinned = view.pins.is_some_and(|ids| ids.contains(&message.id));
-    let pin_label = if pinned {
-        crate::i18n::gettext(view.locale, "Unpin message")
+    if matches!(message.content, Content::Revoked) {
+    } else if pinned {
+        let label = crate::i18n::gettext(view.locale, "Unpin message");
+        if item(ui, Icon::Pin, &label) {
+            actions.push(Action::SetMessagePinned {
+                chat: chat.clone(),
+                message: message.id.clone(),
+                pinned: false,
+                secs: 0,
+            });
+        }
     } else {
-        crate::i18n::gettext(view.locale, "Pin message")
-    };
-    if !matches!(message.content, Content::Revoked) && item(ui, Icon::Pin, &pin_label) {
-        actions.push(Action::SetMessagePinned {
-            chat: chat.clone(),
-            message: message.id.clone(),
-            pinned: !pinned,
+        // Like Mute in a chat's menu: the three lengths WhatsApp offers.
+        let options = [
+            (crate::i18n::gettext(view.locale, "24 hours"), 86_400),
+            (crate::i18n::gettext(view.locale, "7 days"), 7 * 86_400),
+            (crate::i18n::gettext(view.locale, "30 days"), 30 * 86_400),
+        ];
+        let labels: Vec<&str> = options.iter().map(|(label, _)| label.as_ref()).collect();
+        let label = crate::i18n::gettext(view.locale, "Pin message");
+        widgets::submenu(ui, &palette, Icon::Pin, &label, &labels, |ui| {
+            for (label, secs) in &options {
+                if widgets::menu_item(ui, &palette, None, label) {
+                    actions.push(Action::SetMessagePinned {
+                        chat: chat.clone(),
+                        message: message.id.clone(),
+                        pinned: true,
+                        secs: *secs,
+                    });
+                    ui.close();
+                }
+            }
         });
     }
     if crate::app::can_select(&message.content)

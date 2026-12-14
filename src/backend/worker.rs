@@ -9782,7 +9782,8 @@ impl Worker {
                 chat,
                 message,
                 pinned,
-            } => self.set_pin(chat, message, pinned),
+                secs,
+            } => self.set_pin(chat, message, pinned, secs),
             Command::MessagePinned {
                 chat,
                 message,
@@ -13565,7 +13566,18 @@ impl Worker {
         *slot
     }
 
-    fn set_pin(&mut self, chat: ChatId, id: String, pinned: bool) {
+    fn set_pin(&mut self, chat: ChatId, id: String, pinned: bool, secs: i64) {
+        // WhatsApp offers three pin lengths; anything else pins for 7 days.
+        let duration = match secs {
+            86_400 => PinDuration::Hours24,
+            2_592_000 => PinDuration::Days30,
+            _ => PinDuration::Days7,
+        };
+        let secs = match duration {
+            PinDuration::Hours24 => 86_400,
+            PinDuration::Days30 => 2_592_000,
+            _ => PIN_SECS,
+        };
         let generation = self.next_pin_generation(&chat, &id);
         let session = self.star_session;
         let commands = self.commands.clone();
@@ -13584,7 +13596,7 @@ impl Worker {
                 at: now,
                 generation,
                 session,
-                expires_at: now + PIN_SECS,
+                expires_at: now + secs,
                 result: Err(
                     crate::i18n::gettext(self.locale, "Not connected to WhatsApp").into_owned(),
                 ),
@@ -13599,7 +13611,7 @@ impl Worker {
                 at: now,
                 generation,
                 session,
-                expires_at: now + PIN_SECS,
+                expires_at: now + secs,
                 result: Err(crate::i18n::gettext(
                     self.locale,
                     "This message is not stored on this computer",
@@ -13612,14 +13624,14 @@ impl Worker {
         let participant = (jid.is_group() && !from_me)
             .then(|| target.sender.clone())
             .and_then(|sender| Self::jid_of(&sender));
-        let expires_at = now + PIN_SECS;
+        let expires_at = now + secs;
         tokio::spawn(async move {
             let target = whatsapp_rust::MessageId::new(&id).and_then(|message_id| {
                 whatsapp_rust::MessageRef::new(&jid, message_id, participant.as_ref(), from_me)
             });
             let result = match target {
                 Ok(target) if pinned => client
-                    .pin_message(&target, PinDuration::Days7)
+                    .pin_message(&target, duration)
                     .await
                     .map(|_| ())
                     .map_err(|error| error.to_string()),

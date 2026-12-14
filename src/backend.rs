@@ -1076,6 +1076,9 @@ pub enum Command {
         chat: ChatId,
         message: String,
         pinned: bool,
+        /// How long a pin lasts, in seconds: 24 hours, 7 days or 30 days.
+        /// Ignored by an unpin.
+        secs: i64,
     },
     /// Result of a pin or unpin request.
     MessagePinned {

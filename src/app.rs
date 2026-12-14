@@ -10424,6 +10424,7 @@ impl App {
                 chat,
                 message,
                 pinned,
+                secs,
             } => {
                 // WhatsApp keeps three active pins per chat, and the phone
                 // replaces an existing one when a fourth arrives. Refuse the
@@ -10444,6 +10445,7 @@ impl App {
                         chat,
                         message,
                         pinned,
+                        secs,
                     });
                 }
             }
@@ -22742,6 +22744,7 @@ mod tests {
                 chat: chat.clone(),
                 message: "d".into(),
                 pinned: true,
+                secs: 7 * 86_400,
             },
             &ctx,
         );
@@ -22760,6 +22763,7 @@ mod tests {
                 chat,
                 message: "a".into(),
                 pinned: false,
+                secs: 7 * 86_400,
             },
             &ctx,
         );
@@ -22866,15 +22870,20 @@ mod tests {
                 chat,
                 message: "d".into(),
                 pinned: true,
+                secs: 86_400,
             },
             &egui::Context::default(),
         );
         assert!(
             matches!(
                 commands.try_recv(),
-                Ok(Command::SetMessagePinned { pinned: true, .. })
+                Ok(Command::SetMessagePinned {
+                    pinned: true,
+                    secs: 86_400,
+                    ..
+                })
             ),
-            "expired rows leave a free slot"
+            "expired rows leave a free slot, and the chosen length goes with the pin"
         );
     }
 

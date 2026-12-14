@@ -3721,6 +3721,9 @@ pub enum Action {
         chat: ChatId,
         message: String,
         pinned: bool,
+        /// How long a pin lasts, in seconds: 24 hours, 7 days or 30 days.
+        /// Ignored by an unpin.
+        secs: i64,
     },
     /// Marks a chat as a favorite, or removes the mark, here and on the phone.
     SetFavorite(ChatId, bool),
