@@ -9146,11 +9146,23 @@ fn context_menu(
     // keyboard focuses: Reply, or whichever comes first. A deleted message
     // has none of the rows down to Select: its first entry, or Delete for
     // me, which every message menu has, is its first.
-    let mut first = None;
-    let mut item = |ui: &mut egui::Ui, icon: Icon, label: &str| {
+    let first = std::cell::Cell::new(None);
+    let item = |ui: &mut egui::Ui, icon: Icon, label: &str| {
         let response = widgets::menu_item_response(ui, &palette, Some(icon), label, true);
-        first.get_or_insert(response.id);
+        if first.get().is_none() {
+            first.set(Some(response.id));
+        }
         response.clicked()
+    };
+    // The rows come in groups, a line between two of them: answer, the
+    // bubble's own entries, keep or copy, the file, delete, details. A
+    // group with no row for this message draws no line.
+    let mut group_top = ui.cursor().top();
+    let mut group_break = |ui: &mut egui::Ui| {
+        if ui.cursor().top() > group_top + 0.5 {
+            widgets::menu_separator(ui, &palette);
+            group_top = ui.cursor().top();
+        }
     };
     if can_reply(&message.content)
         && item(ui, Icon::Reply, &crate::i18n::gettext(view.locale, "Reply"))
@@ -9178,55 +9190,6 @@ fn context_menu(
             message: message.id.clone(),
         });
     }
-    let starred = view.starred.is_some_and(|ids| ids.contains(&message.id));
-    let star_label = if starred {
-        crate::i18n::gettext(view.locale, "Unstar")
-    } else {
-        crate::i18n::gettext(view.locale, "Star")
-    };
-    if !matches!(message.content, Content::Revoked) && item(ui, Icon::Star, &star_label) {
-        actions.push(Action::SetStar {
-            chat: chat.clone(),
-            message: message.id.clone(),
-            starred: !starred,
-        });
-        ui.close();
-    }
-    let pinned = view.pins.is_some_and(|ids| ids.contains(&message.id));
-    if matches!(message.content, Content::Revoked) {
-    } else if pinned {
-        let label = crate::i18n::gettext(view.locale, "Unpin message");
-        if item(ui, Icon::Pin, &label) {
-            actions.push(Action::SetMessagePinned {
-                chat: chat.clone(),
-                message: message.id.clone(),
-                pinned: false,
-                secs: 0,
-            });
-        }
-    } else {
-        // Like Mute in a chat's menu: the three lengths WhatsApp offers.
-        let options = [
-            (crate::i18n::gettext(view.locale, "24 hours"), 86_400),
-            (crate::i18n::gettext(view.locale, "7 days"), 7 * 86_400),
-            (crate::i18n::gettext(view.locale, "30 days"), 30 * 86_400),
-        ];
-        let labels: Vec<&str> = options.iter().map(|(label, _)| label.as_ref()).collect();
-        let label = crate::i18n::gettext(view.locale, "Pin message");
-        widgets::submenu(ui, &palette, Icon::Pin, &label, &labels, |ui| {
-            for (label, secs) in &options {
-                if widgets::menu_item(ui, &palette, None, label) {
-                    actions.push(Action::SetMessagePinned {
-                        chat: chat.clone(),
-                        message: message.id.clone(),
-                        pinned: true,
-                        secs: *secs,
-                    });
-                    ui.close();
-                }
-            }
-        });
-    }
     if crate::app::can_select(&message.content)
         && item(
             ui,
@@ -9236,28 +9199,17 @@ fn context_menu(
     {
         actions.push(forward_action(chat, &message.id));
     }
-    // A photo opens the viewer on its own click; a clip plays in its bubble
-    // there, so this is how the album is reached from a chat that holds no
-    // pictures.
-    if let Some(path) = viewer_file(message)
-        && item(
+    let age = view.now - message.timestamp;
+    let can_edit = message.from_me
+        && matches!(message.content, Content::Text { .. })
+        && age <= crate::app::EDIT_WINDOW.as_secs() as i64;
+    let can_revoke = revoke_blocker(message, view.now).is_none();
+    if can_edit
+        && widgets::menu_item(
             ui,
-            Icon::Maximize,
-            &crate::i18n::gettext(view.locale, "Open in the viewer"),
-        )
-    {
-        actions.push(Action::PreviewImage {
-            path: path.to_owned(),
-            chat: chat.clone(),
-            message: message.id.clone(),
-            card: None,
-        });
-    }
-    if crate::app::can_select(&message.content)
-        && item(
-            ui,
-            Icon::Check,
-            &crate::i18n::gettext(view.locale, "Select"),
+            &palette,
+            Some(Icon::Pencil),
+            &crate::i18n::gettext(view.locale, "Edit"),
         )
     {
         if matches!(origin, MenuOrigin::List) {
@@ -9266,8 +9218,9 @@ fn context_menu(
                 message: message.id.clone(),
             });
         }
-        actions.push(Action::SelectMessage(message.id.clone()));
+        actions.push(Action::Edit(message.id.clone()));
     }
+    group_break(ui);
     // What else a pointer reaches in the bubble, above Copy, in a menu the
     // keys opened: a card's buttons, the quote, the sender. A disabled entry
     // takes no focus, as its row in the bubble.
@@ -9281,7 +9234,6 @@ fn context_menu(
         Vec::new()
     };
     if !entries.is_empty() {
-        widgets::menu_separator(ui, &palette);
         for entry in entries {
             // Hover text is out of a screen reader's reach, so an unavailable
             // entry says why in its name too: both read in this language.
@@ -9304,8 +9256,8 @@ fn context_menu(
                 entry.enabled,
                 entry.enabled,
             );
-            if entry.enabled {
-                first.get_or_insert(response.id);
+            if entry.enabled && first.get().is_none() {
+                first.set(Some(response.id));
             }
             let clicked = response.clicked();
             if let Some(hint) = entry.hint {
@@ -9315,8 +9267,8 @@ fn context_menu(
                 actions.push(action);
             }
         }
-        widgets::menu_separator(ui, &palette);
     }
+    group_break(ui);
     let context_link = ui
         .ctx()
         .data(|data| data.get_temp::<String>(context_link_id(ui.layer_id().id)));
@@ -9355,17 +9307,60 @@ fn context_menu(
         let mentions = mentions_of(view, message);
         actions.push(Action::CopyText(markup::plain(&text, &mentions)));
     }
-    let age = view.now - message.timestamp;
-    let can_edit = message.from_me
-        && matches!(message.content, Content::Text { .. })
-        && age <= crate::app::EDIT_WINDOW.as_secs() as i64;
-    let can_revoke = revoke_blocker(message, view.now).is_none();
-    if can_edit
-        && widgets::menu_item(
+    let pinned = view.pins.is_some_and(|ids| ids.contains(&message.id));
+    if matches!(message.content, Content::Revoked) {
+    } else if pinned {
+        let label = crate::i18n::gettext(view.locale, "Unpin message");
+        if item(ui, Icon::Pin, &label) {
+            actions.push(Action::SetMessagePinned {
+                chat: chat.clone(),
+                message: message.id.clone(),
+                pinned: false,
+                secs: 0,
+            });
+        }
+    } else {
+        // Like Mute in a chat's menu: the three lengths WhatsApp offers.
+        let options = [
+            (crate::i18n::gettext(view.locale, "24 hours"), 86_400),
+            (crate::i18n::gettext(view.locale, "7 days"), 7 * 86_400),
+            (crate::i18n::gettext(view.locale, "30 days"), 30 * 86_400),
+        ];
+        let labels: Vec<&str> = options.iter().map(|(label, _)| label.as_ref()).collect();
+        let label = crate::i18n::gettext(view.locale, "Pin message");
+        widgets::submenu(ui, &palette, Icon::Pin, &label, &labels, |ui| {
+            for (label, secs) in &options {
+                if widgets::menu_item(ui, &palette, None, label) {
+                    actions.push(Action::SetMessagePinned {
+                        chat: chat.clone(),
+                        message: message.id.clone(),
+                        pinned: true,
+                        secs: *secs,
+                    });
+                    ui.close();
+                }
+            }
+        });
+    }
+    let starred = view.starred.is_some_and(|ids| ids.contains(&message.id));
+    let star_label = if starred {
+        crate::i18n::gettext(view.locale, "Unstar")
+    } else {
+        crate::i18n::gettext(view.locale, "Star")
+    };
+    if !matches!(message.content, Content::Revoked) && item(ui, Icon::Star, &star_label) {
+        actions.push(Action::SetStar {
+            chat: chat.clone(),
+            message: message.id.clone(),
+            starred: !starred,
+        });
+        ui.close();
+    }
+    if crate::app::can_select(&message.content)
+        && item(
             ui,
-            &palette,
-            Some(Icon::Pencil),
-            &crate::i18n::gettext(view.locale, "Edit"),
+            Icon::Check,
+            &crate::i18n::gettext(view.locale, "Select"),
         )
     {
         if matches!(origin, MenuOrigin::List) {
@@ -9374,34 +9369,7 @@ fn context_menu(
                 message: message.id.clone(),
             });
         }
-        actions.push(Action::Edit(message.id.clone()));
-    }
-    if can_revoke
-        && widgets::menu_item_danger(
-            ui,
-            &palette,
-            Some(Icon::Trash),
-            &crate::i18n::gettext(view.locale, "Delete for everyone"),
-        )
-    {
-        actions.push(delete_for_everyone_action(chat, &message.id));
-    }
-    let delete_for_me = widgets::menu_item_danger_response(
-        ui,
-        &palette,
-        Some(Icon::EyeOff),
-        &crate::i18n::gettext(view.locale, "Delete for me"),
-        true,
-    );
-    first.get_or_insert(delete_for_me.id);
-    // A popup's first pass only measures it, drawing nothing that could
-    // take focus; only a pass that draws the menu names its item.
-    let first = (!ui.is_sizing_pass()).then_some(first).flatten();
-    ui.ctx().data_mut(|data| {
-        data.insert_temp(menu_first_item_id(chat, &message.id), first);
-    });
-    if delete_for_me.clicked() {
-        actions.push(delete_for_me_action(chat, &message.id));
+        actions.push(Action::SelectMessage(message.id.clone()));
     }
     if let Content::Sticker { media, .. } = &message.content
         && let Some(path) = &media.path
@@ -9414,6 +9382,24 @@ fn context_menu(
         )
     {
         actions.push(Action::SaveSticker(path.clone()));
+    }
+    group_break(ui);
+    // A photo opens the viewer on its own click; a clip plays in its bubble
+    // there, so this is how the album is reached from a chat that holds no
+    // pictures.
+    if let Some(path) = viewer_file(message)
+        && item(
+            ui,
+            Icon::Maximize,
+            &crate::i18n::gettext(view.locale, "Open in the viewer"),
+        )
+    {
+        actions.push(Action::PreviewImage {
+            path: path.to_owned(),
+            chat: chat.clone(),
+            message: message.id.clone(),
+            card: None,
+        });
     }
     if let Some(media) = message.content.media() {
         match &media.path {
@@ -9487,6 +9473,36 @@ fn context_menu(
         && media.path.is_some()
     {
         speed_menu_row(ui, view, message, actions);
+    }
+    group_break(ui);
+    if can_revoke
+        && widgets::menu_item_danger(
+            ui,
+            &palette,
+            Some(Icon::Trash),
+            &crate::i18n::gettext(view.locale, "Delete for everyone"),
+        )
+    {
+        actions.push(delete_for_everyone_action(chat, &message.id));
+    }
+    let delete_for_me = widgets::menu_item_danger_response(
+        ui,
+        &palette,
+        Some(Icon::EyeOff),
+        &crate::i18n::gettext(view.locale, "Delete for me"),
+        true,
+    );
+    if first.get().is_none() {
+        first.set(Some(delete_for_me.id));
+    }
+    // A popup's first pass only measures it, drawing nothing that could
+    // take focus; only a pass that draws the menu names its item.
+    let first = (!ui.is_sizing_pass()).then_some(first.get()).flatten();
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(menu_first_item_id(chat, &message.id), first);
+    });
+    if delete_for_me.clicked() {
+        actions.push(delete_for_me_action(chat, &message.id));
     }
     widgets::menu_separator(ui, &palette);
     // The menu holds actions only. Sent, delivery, and read times, per member
