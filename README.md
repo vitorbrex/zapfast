@@ -35,10 +35,13 @@ The interface is available in English, Chinese (Simplified and Traditional),
 Dutch, French, German, Indonesian, Italian, Javanese, Polish, Portuguese
 (Brazil and Portugal), Russian, Spanish, Sundanese, and Turkish.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/02-chat-claro.png">
-  <img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/01-chat-escuro.png" alt="ZapFast with the new design: chat list, side rail, bubbles, reactions, voice messages, a document and a link preview">
-</picture>
+**Dark mode**
+
+<img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/01-chat-escuro.png" alt="ZapFast in dark mode: chat list, side rail, bubbles, reactions, voice messages, a document and a link preview">
+
+**Light mode**
+
+<img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/02-chat-claro.png" alt="ZapFast in light mode: the same chat with the light theme">
 
 ## What's new in this redesign
 
