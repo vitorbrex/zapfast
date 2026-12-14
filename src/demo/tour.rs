@@ -900,10 +900,12 @@ mod tests {
         }
     }
     fn click(app: &mut App, tour: &mut Tour, ctx: &egui::Context, label: &str) {
-        let pos = *tour
-            .labels
-            .get(label)
-            .unwrap_or_else(|| panic!("missing {label}; on screen: {:?}", tour.labels.keys().collect::<Vec<_>>()));
+        let pos = *tour.labels.get(label).unwrap_or_else(|| {
+            panic!(
+                "missing {label}; on screen: {:?}",
+                tour.labels.keys().collect::<Vec<_>>()
+            )
+        });
         for pressed in [true, false] {
             frame(
                 app,
@@ -1185,10 +1187,12 @@ mod tests {
         size: egui::Vec2,
         label: &str,
     ) -> Option<String> {
-        let pos = *tour
-            .labels
-            .get(label)
-            .unwrap_or_else(|| panic!("missing {label}; on screen: {:?}", tour.labels.keys().collect::<Vec<_>>()));
+        let pos = *tour.labels.get(label).unwrap_or_else(|| {
+            panic!(
+                "missing {label}; on screen: {:?}",
+                tour.labels.keys().collect::<Vec<_>>()
+            )
+        });
         let mut opened = None;
         for pressed in [true, false] {
             opened = opened.or(frame_sized(

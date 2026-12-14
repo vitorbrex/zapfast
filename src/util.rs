@@ -1696,14 +1696,18 @@ mod tests {
 
     #[test]
     fn the_tray_template_cuts_the_bubble_out_of_the_disc() {
+        // The mark is the template: solid in the middle of the tile it sits on,
+        // and the tile around it a faint ghost, never a second solid shape.
         let size = 64;
         let template = tray_template_rgba(size);
         let alpha = |x: usize, y: usize| template[(y * size + x) * 4 + 3];
-        assert_eq!(alpha(0, 0), 0);
-        assert_eq!(alpha(32, 32), 255, "inside the bubble is disc");
-        assert_eq!(alpha(32, 4), 255, "so is the rim above it");
-        let outline = (0..32).map(|y| alpha(32, y)).min().unwrap();
-        assert!(outline < 40, "the outline is cut out: {outline}");
+        assert_eq!(alpha(0, 0), 0, "the tile's corner is cut");
+        assert_eq!(alpha(32, 19), 255, "the mark is solid");
+        let tile = alpha(4, 32);
+        assert!(
+            (1..60).contains(&tile),
+            "the tile around the mark is faint: {tile}"
+        );
         assert!(
             template
                 .as_chunks::<4>()

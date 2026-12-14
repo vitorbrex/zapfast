@@ -90,9 +90,9 @@ fn opened_id() -> egui::Id {
 /// Whether this pass is the first one that draws New chat: its field then
 /// takes the focus from wherever the reader was, the message list included.
 fn opened_now(ctx: &egui::Context) -> bool {
-    ctx.data(|data| data.get_temp::<bool>(opened_id())).unwrap_or(false)
+    ctx.data(|data| data.get_temp::<bool>(opened_id()))
+        .unwrap_or(false)
 }
-
 
 fn drawn_id() -> egui::Id {
     egui::Id::unique("new-chat-panel-drawn")
@@ -499,11 +499,14 @@ fn members(app: &mut App, ui: &mut egui::Ui) {
         .as_ref()
         .map(|draft| draft.members.clone())
         .unwrap_or_default();
+    // The chips give way before the list and Next do: in the shortest window
+    // a long selection scrolls in a few rows, so the footer stays on screen.
+    let chips_room = (ui.available_height() - ROW_HEIGHT - FOOTER - 76.0).clamp(36.0, 104.0);
     if !picked.is_empty() {
         inset(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("new-chat-panel-picked")
-                .max_height(104.0)
+                .max_height(chips_room)
                 .min_scrolled_height(0.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| super::new_group::chips(app, ui, &picked));
@@ -785,6 +788,18 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
         response.request_focus();
     }
     theme::reveal_focus_in(ui, &response);
+    // A window that shrinks under the focused field would hide it: bring it
+    // back into view once per size change, so scrolling stays free.
+    let now = ui.ctx().content_rect().height().round() as i32;
+    let seen = egui::Id::new("new-group-name-window-height");
+    let changed = ui.ctx().data_mut(|data| {
+        let last = data.get_temp::<i32>(seen);
+        data.insert_temp(seen, now);
+        last != Some(now)
+    });
+    if changed && response.has_focus() && response.interact_rect != response.rect {
+        response.scroll_to_me(Some(Align::Center));
+    }
     let submitted = response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     if let Some(edited) = app.new_group.as_mut() {
         edited.name = name;

@@ -1224,8 +1224,9 @@ mod idle_tests {
             crate::theme::Palette::dark(),
         ] {
             app.palette = palette;
-            assert_eq!(central_background(&app), app.palette.chat);
-            assert_eq!(central_frame(&app).fill, app.palette.chat);
+            // The idle pane takes the navigation colour, as the reference does.
+            assert_eq!(central_background(&app), app.palette.rail());
+            assert_eq!(central_frame(&app).fill, app.palette.rail());
         }
         let chat = crate::model::Chat::new("test-chat".into(), "Test".into());
         app.open_chat = Some(chat.id.clone());

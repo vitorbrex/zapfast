@@ -714,7 +714,9 @@ fn dialogs_opened_from_the_message_list_give_focus_back() {
             // New chat is a step in the chat list's column, not a modal
             // layer: focus is in its search field.
             assert!(
-                trace.frames[press + 1].name.contains("Search name or number"),
+                trace.frames[press + 1]
+                    .name
+                    .contains("Search name or number"),
                 "{scenario}: focus is in the New chat field\n{}",
                 trace.dump(press)
             );

@@ -7129,10 +7129,8 @@ mod tests {
                 vec![egui::Event::PointerMoved(rect.center()), click(true)],
             );
             frame_with(&mut app, &ctx, vec![click(false)]);
-            assert_eq!(
-                matches!(app.dialog, Some(Dialog::PollResults { .. })),
-                voted
-            );
+            // The votes open in the side panel, in the contact info's place.
+            assert_eq!(app.info_poll.is_some(), voted);
             assert!(
                 !app.backend
                     .take_demo_commands()
@@ -7931,10 +7929,10 @@ mod tests {
         }
     }
 
-    /// Menu rows draw their icons dimmer than their labels, in the
-    /// palette's secondary ink, as ZapFast's menus always have.
+    /// Menu rows draw their icons in the label's own ink, as the showcase's
+    /// rows do (the icon and its label share one colour).
     #[test]
-    fn menu_icons_are_dimmer_than_their_labels() {
+    fn menu_icons_share_their_labels_ink() {
         fn icons_in(shapes: &[egui::epaint::ClippedShape], color: egui::Color32) -> usize {
             fn count(shape: &egui::Shape, color: egui::Color32) -> usize {
                 match shape {
@@ -7987,7 +7985,7 @@ mod tests {
             }
             // The palette as the frames applied it (the light flag takes effect
             // then).
-            let secondary = app.palette.secondary;
+            let secondary = app.palette.text;
             apply_flags(&mut app, Some("chat-header-menu"));
             let mut open = Vec::new();
             for step in 10..30 {
@@ -7996,7 +7994,7 @@ mod tests {
             let in_menu = icons_in(&open, secondary).saturating_sub(icons_in(&closed, secondary));
             assert!(
                 in_menu >= 8,
-                "{theme}: {in_menu} menu icons in the secondary ink"
+                "{theme}: {in_menu} menu icons in the label ink"
             );
         }
     }
@@ -12513,7 +12511,8 @@ mod tests {
                     let viewport = ctx.content_rect();
                     assert!(viewport.expand(1.0).contains_rect(modal));
                     assert!(
-                        modal.width() >= (size.x * 0.55).min(700.0),
+                        // The design system's card stops at 560.
+                        modal.width() >= (size.x * 0.55).min(560.0),
                         "modal remains narrow on a large window: {size:?} {page} {search:?}: {modal:?}"
                     );
                     assert!(
@@ -12740,7 +12739,7 @@ mod tests {
         use egui::accesskit::Role;
         let (mut app, ctx) = new_group_dialog();
         let labels = accessible_labels(&mut app, &ctx);
-        for row in ["New group", "Add contact"] {
+        for row in ["New group", "New contact"] {
             assert!(labels.iter().any(|label| label == row), "{labels:?}");
         }
         press_labelled(&mut app, &ctx, "New group", Role::Button);
@@ -12974,7 +12973,21 @@ mod tests {
             }],
         );
         render(&mut app, &ctx);
-        assert_eq!(app.dialog, None);
+        // One step back: out of the group, still in New chat.
+        assert_eq!(app.dialog, Some(Dialog::NewChat));
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        render(&mut app, &ctx);
+        assert_eq!(app.dialog, None, "a second Escape leaves New chat");
         assert!(app.new_group.is_none());
     }
 
@@ -15059,7 +15072,7 @@ mod tests {
         for own in [false, true] {
             let mut app = app();
             app.sidebar_visible = true;
-            app.settings.sidebar_width = 400.0;
+            app.settings.sidebar_width = 460.0;
             let ctx = egui::Context::default();
             app.attach(&ctx);
             let chat = sample_ids()[0].to_owned();
@@ -17074,6 +17087,7 @@ mod tests {
         assert_eq!(app.composer, "draft");
 
         let (photo, _) = sample_files(&app);
+        let photo_path = photo.clone();
         app.actions.push(crate::model::Action::PreviewImage {
             card: None,
             path: photo,
@@ -17091,6 +17105,26 @@ mod tests {
         assert_eq!(app.composer, "draft", "Enter must not send the draft");
         assert!(app.image_preview.is_some());
 
+        // The picture decodes off the UI thread and the bar gains its zoom
+        // controls once it is drawn, so wait for it (no fixed delay) before
+        // asking which control is last.
+        let uri = crate::util::image_uri(&photo_path);
+        for _ in 0..5000 {
+            render(&mut app, &ctx);
+            if matches!(
+                ctx.try_load_texture(
+                    &uri,
+                    egui::TextureOptions::default(),
+                    egui::SizeHint::default(),
+                ),
+                Ok(egui::load::TexturePoll::Ready { .. })
+            ) {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        render(&mut app, &ctx);
+
         frame_with(
             &mut app,
             &ctx,
@@ -17103,8 +17137,33 @@ mod tests {
             .expect("Shift+Tab focuses a preview control");
         assert_eq!(focused.layer_id.id, egui::Id::unique("image-preview"));
 
-        // Close is the last control of the bar, so Shift+Tab lands on it;
-        // Enter activates it.
+        // Close sits in the bar, but the stage's own controls (arrows,
+        // zoom) come after it in the focus order once the picture is
+        // drawn, so walk back with Shift+Tab until Close has focus; Enter
+        // activates it.
+        ctx.enable_accesskit();
+        let mut label = focused_label(&mut app, &ctx);
+        for _ in 0..12 {
+            if label
+                .as_deref()
+                .is_some_and(|label| label.starts_with("Close"))
+            {
+                break;
+            }
+            frame_with(
+                &mut app,
+                &ctx,
+                vec![key(egui::Key::Tab, egui::Modifiers::SHIFT)],
+            );
+            render(&mut app, &ctx);
+            label = focused_label(&mut app, &ctx);
+        }
+        assert!(
+            label
+                .as_deref()
+                .is_some_and(|label| label.starts_with("Close")),
+            "Shift+Tab reaches Close: {label:?}"
+        );
         frame_with(
             &mut app,
             &ctx,
@@ -17854,9 +17913,9 @@ mod tests {
         narrow(0.0);
         let shapes = narrow(0.0);
         let (x, width, clip) = find(&shapes, name);
-        // Narrow: the name shares row 1 with Close only, at the right margin
-        // (24 + the 32-point button); the other buttons are on row 2.
-        find(&shapes, "Fit");
+        // Narrow: one row; the name shares it with Close at the right margin
+        // (24 + the 32-point button) and the groups that do not fit sit behind
+        // "more actions", so the zoom label is not painted.
         assert!(
             clip.right() <= 360.0 - 24.0 - 32.0,
             "the name runs under Close (clip right {})",
@@ -18910,6 +18969,15 @@ mod tests {
             .unwrap()
             .path()
             .map(std::path::Path::to_owned);
+        // The DS has other 40-point round controls (header, composer); the
+        // arrows are the ones level with the photo.
+        let level = picture.center().y;
+        let controls = |shapes: &[egui::epaint::ClippedShape]| -> Vec<egui::Rect> {
+            controls(shapes)
+                .into_iter()
+                .filter(|rect| (rect.center().y - level).abs() < 1.5)
+                .collect()
+        };
         let hidden = frame_sized(
             &mut app,
             &ctx,
@@ -25466,7 +25534,15 @@ mod tests {
             .find(|(_, node)| {
                 node.role() == egui::accesskit::Role::Button && node.label() == Some(label)
             })
-            .unwrap_or_else(|| panic!("no {label} button"))
+            .unwrap_or_else(|| {
+                let all: Vec<_> = tree
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
+                    .map(|(_, node)| node.label().unwrap_or("").to_owned())
+                    .collect();
+                panic!("no {label} button in {all:?}")
+            })
             .1
             .is_disabled()
     }
@@ -25493,11 +25569,16 @@ mod tests {
         render(&mut app, &ctx);
         assert!(button_disabled(&mut app, &ctx, "Message"));
         assert!(button_disabled(&mut app, &ctx, "Save contact"));
-        assert!(!button_disabled(&mut app, &ctx, "Cancel"));
+        // New chat's column has Back in its header where the dialog had Cancel.
+        assert!(!button_disabled(&mut app, &ctx, "Back"));
         app.new_contact_country = "US";
         app.new_contact_phone = "2015550123".into();
         render(&mut app, &ctx);
         assert!(!button_disabled(&mut app, &ctx, "Message"));
+        // Saving also needs a name; Message does not.
+        assert!(button_disabled(&mut app, &ctx, "Save contact"));
+        app.new_contact_name = "Ada".into();
+        render(&mut app, &ctx);
         assert!(!button_disabled(&mut app, &ctx, "Save contact"));
     }
 
@@ -25527,6 +25608,7 @@ mod tests {
                 let ctx = egui::Context::default();
                 app.attach(&ctx);
                 apply_flags(&mut app, Some("settings"));
+                app.settings_category = Some(crate::ui::settings_list::Category::Account);
                 let me = app.me.clone().expect("the demo is linked");
                 let phone = crate::model::phone_of(&me)
                     .map(crate::util::phone)
@@ -26679,8 +26761,10 @@ mod tests {
         // the caret shows where typing goes.
         assert!(ctx.memory(|memory| memory.has_focus(input)));
         assert!(
-            ctx.data(|data| data.get_temp::<crate::theme::FocusOutline>(input.with("focus-outline")))
-                .is_none(),
+            ctx.data(
+                |data| data.get_temp::<crate::theme::FocusOutline>(input.with("focus-outline"))
+            )
+            .is_none(),
             "no outline is recorded for the composer field"
         );
         frame_sized(&mut app, &ctx, 780.0, tab());
@@ -27373,6 +27457,8 @@ mod tests {
     fn the_theme_row_opens_the_guide_to_making_a_theme() {
         let mut app = app();
         app.page = crate::model::Page::Settings;
+        // The guide is a row of the Appearance section, in the settings' own pane.
+        app.settings_category = Some(crate::ui::settings_list::Category::Appearance);
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         app.attach(&ctx);
@@ -27995,7 +28081,12 @@ mod tests {
         let own = focused_stop(ctx) == Some(crate::ui::focus::Stop::Composer)
             || (outline.is_none() && ctx.text_edit_focused());
         let expected = usize::from(!own);
-        assert_eq!(count, expected, "focus borders at {:?} ring {rect:?}", focused_stop(ctx));
+        assert_eq!(
+            count,
+            expected,
+            "focus borders at {:?} ring {rect:?}",
+            focused_stop(ctx)
+        );
     }
 
     #[test]
@@ -28540,20 +28631,12 @@ mod tests {
         for _ in 0..3 {
             frame_sized(&mut app, &ctx, height, Vec::new());
         }
-        // The chat list only lays out rows it shows.
-        let row = |ctx: &egui::Context, id: &str| {
-            ctx.data(|data| data.get_temp::<egui::Rect>(crate::ui::chats::chat_row_id(id)))
-        };
-        let ids: Vec<String> = app.chats.iter().map(|chat| chat.id.clone()).collect();
-        let hidden: Vec<&String> = ids
-            .iter()
-            .filter(|id| row(&ctx, id).is_none_or(|rect| rect.top() >= height))
-            .collect();
-        assert!(
-            !hidden.is_empty(),
-            "the window is short enough to hide rows"
-        );
+        // The settings page is the long one: two panes, no dialog, so Tab
+        // walks its rows (the chat rows are walked with the arrows). A row
+        // reached below the fold scrolls the page up under the focus, so a
+        // later row lands where the earlier one was.
         let mut reached_hidden = false;
+        let mut previous: Option<(egui::Id, egui::Rect)> = None;
         for _ in 0..30 {
             frame_sized(&mut app, &ctx, height, tab());
             // egui moves focus at the end of the Tab frame; the next frame
@@ -28576,11 +28659,17 @@ mod tests {
                 "the focused control is fully visible: {:?} in {height}",
                 focused.rect
             );
-            reached_hidden |= hidden
-                .iter()
-                .any(|id| row(&ctx, id).is_some_and(|rect| rect == focused.rect));
+            if focused.rect.left() > 60.0 {
+                if let Some((id, rect)) = previous {
+                    reached_hidden |= id != focused.id && rect == focused.rect;
+                }
+                previous = Some((focused.id, focused.rect));
+            }
         }
-        assert!(reached_hidden, "Tab reached chats that were out of view");
+        assert!(
+            reached_hidden,
+            "Tab reached settings rows that were out of view"
+        );
     }
 
     /// The same with the list hidden, at the window's least height: the
@@ -28590,7 +28679,11 @@ mod tests {
     fn tab_scrolls_a_focused_collapsed_avatar_into_view() {
         for macos in [false, true] {
             let mut app = app();
-            apply_flags(&mut app, Some("settings,rail"));
+            apply_flags(&mut app, Some("rail"));
+            // Selecting messages keeps egui's own Tab order, which walks the
+            // rail's avatars too; the main cycle skips them (the arrows walk them).
+            let open = app.open_chat.clone().expect("a chat is open");
+            app.selection = Some((open, Vec::new()));
             let ctx = egui::Context::default();
             app.attach(&ctx);
             if macos {
@@ -31636,11 +31729,16 @@ mod rail_tests {
                 assert_eq!(chats.left(), top[0].left(), "Chats stays in its column");
                 assert!(chats.top() < top[0].top(), "Chats follows the strip up");
                 assert_eq!(calls.top() - chats.top(), top[1].top() - top[0].top());
+                assert_eq!(
+                    starred.top() - chats.top(),
+                    shown_starred.top() - top[0].top(),
+                    "Starred follows the strip with Chats"
+                );
             } else {
                 assert_eq!(chats, top[0], "{macos}: Chats stays put");
                 assert_eq!(calls, top[1], "{macos}: Calls stays put");
+                assert_eq!(starred, shown_starred, "{macos}: Starred stays put");
             }
-            assert_eq!(starred, shown_starred, "{macos}: Starred stays put");
             assert_eq!(settings, shown_settings, "{macos}: Settings stays put");
             let first = app.visible_chats()[0].id.clone();
             let avatar = recorded(&ctx, crate::ui::chats::compact_chat_id(&first))
@@ -31650,8 +31748,8 @@ mod rail_tests {
                 "{macos}: {avatar:?} in {rail:?}"
             );
             assert!(
-                avatar.top() >= calls.bottom() && avatar.bottom() <= starred.top(),
-                "{macos}: between the top group and Starred: {avatar:?}"
+                avatar.top() >= starred.bottom() && avatar.bottom() <= settings.top(),
+                "{macos}: between the folders under the pages and Settings: {avatar:?}"
             );
             // Under Show the chat list, which takes a cell of its own.
             assert!(avatar.top() >= show.bottom());
