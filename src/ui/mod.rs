@@ -682,7 +682,7 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
             false,
             None,
         ),
-        LinkStatus::Connected if update.is_some() => {
+        LinkStatus::Connected if update.is_some() && !app.update_banner_dismissed => {
             let update = update.as_ref().expect("checked above");
             (
                 Icon::Info,
@@ -752,6 +752,19 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
                 if retry || download.is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(room.right);
+                        if download.is_some()
+                            && theme::icon_button(
+                                ui,
+                                Icon::X,
+                                16.0,
+                                palette.secondary,
+                                palette.text,
+                                &crate::i18n::gettext(app.locale, "Dismiss"),
+                            )
+                            .clicked()
+                        {
+                            app.update_banner_dismissed = true;
+                        }
                         if download.is_some() {
                             if theme::soft_button(
                                 ui,
@@ -1310,6 +1323,75 @@ mod idle_tests {
         // A dialog is not a place, and the buttons stay out of it.
         app.dialog = Some(crate::model::Dialog::NewChat);
         assert!(press(&mut app, egui::PointerButton::Extra1).is_empty());
+    }
+
+    /// Height the update banner takes in a connected window.
+    fn update_banner_height(app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>) -> f32 {
+        let mut height = 0.0;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1180.0, 780.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                banner(app, ui);
+                height = ui.ctx().globally_used_rect().height();
+            },
+        );
+        output.textures_delta.clear();
+        height
+    }
+
+    #[test]
+    fn the_update_banner_closes_for_the_session_and_returns_with_a_new_app() {
+        let new_app = || {
+            let root = tempfile::tempdir().unwrap();
+            let mut app = App::headless(
+                crate::paths::AppDirs::under(root.path()),
+                crate::settings::Settings::default(),
+            )
+            .0;
+            app.link = LinkStatus::Connected;
+            app.update = Some(crate::updates::Release {
+                version: "99.0.0".into(),
+                url: "https://example.invalid".into(),
+                published_at: None,
+            });
+            app
+        };
+        let mut app = new_app();
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        assert!(!app.update_banner_dismissed);
+        // Two frames lay the banner out; the third clicks its X at the right edge.
+        update_banner_height(&mut app, &ctx, vec![]);
+        assert!(update_banner_height(&mut app, &ctx, vec![]) > 20.0);
+        let spot = egui::pos2(1180.0 - 16.0 - 12.0, 24.0);
+        let click = |pressed| egui::Event::PointerButton {
+            pos: spot,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        update_banner_height(&mut app, &ctx, vec![egui::Event::PointerMoved(spot)]);
+        update_banner_height(&mut app, &ctx, vec![click(true)]);
+        update_banner_height(&mut app, &ctx, vec![click(false)]);
+        assert!(
+            app.update_banner_dismissed,
+            "the X did not close the banner"
+        );
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        update_banner_height(&mut app, &ctx, vec![]);
+        assert!(update_banner_height(&mut app, &ctx, vec![]) < 1.0);
+        // A fresh app (a restart) shows it again.
+        let mut app = new_app();
+        update_banner_height(&mut app, &ctx, vec![]);
+        assert!(update_banner_height(&mut app, &ctx, vec![]) > 20.0);
     }
 
     #[test]

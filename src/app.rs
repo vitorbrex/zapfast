@@ -923,6 +923,9 @@ pub struct App {
     events_hidden: bool,
     /// A newer release than this build, once GitHub has said so.
     pub update: Option<crate::updates::Release>,
+    /// The user closed the update banner. Memory only, never saved, so the
+    /// banner returns on the next start.
+    pub update_banner_dismissed: bool,
     last_update_check: Option<Instant>,
     pub show_update: bool,
     pub update_download: crate::updates::DownloadState,
@@ -1937,6 +1940,7 @@ impl App {
             deferred_account_actions: Vec::new(),
             events_hidden: false,
             update: None,
+            update_banner_dismissed: false,
             last_update_check: None,
             show_update: false,
             update_download: Default::default(),
