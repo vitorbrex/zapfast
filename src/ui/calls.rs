@@ -259,7 +259,7 @@ fn history(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         gettext(app.locale, "No matching calls"),
-                        theme::regular(13.0),
+                        theme::TextStyle::Secondary.font(),
                         palette.secondary,
                     );
                 });
@@ -285,7 +285,7 @@ pub fn filter_chips(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+        ui.spacing_mut().item_spacing = vec2(4.0, 8.0);
         for filter in CallFilter::EVERY {
             let selected = app.call_filter == filter;
             let chip =
@@ -430,9 +430,9 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
     }
     let left = rect.left() + 76.0;
     let right = button_rect.left() - 6.0;
-    let stamp_galley = ui
-        .painter()
-        .layout_no_wrap(stamp, theme::regular(11.5), palette.dim);
+    let stamp_galley =
+        ui.painter()
+            .layout_no_wrap(stamp, theme::TextStyle::Micro.font(), palette.dim);
     let name_top = rect.top() + 14.0;
     ui.painter().galley(
         pos2(right - stamp_galley.size().x, name_top + 2.0),
@@ -448,7 +448,7 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
     let name_line = widgets::line(
         ui,
         &label,
-        theme::medium(14.5),
+        theme::TextStyle::LabelButton.font(),
         name_color,
         (right - stamp_galley.size().x - 8.0 - left).max(0.0),
         1,
@@ -511,7 +511,7 @@ fn paint_summary(
     kind: &str,
     detail: Option<&str>,
 ) {
-    let font = theme::regular(13.0);
+    let font = theme::TextStyle::Secondary.font();
     let measure = |text: &str| {
         ui.painter()
             .layout_no_wrap(text.to_owned(), font.clone(), palette.secondary)
@@ -616,7 +616,7 @@ fn new_call_list(app: &mut App, ui: &mut egui::Ui) {
                     theme::text(
                         ui,
                         gettext(app.locale, "No matching contacts"),
-                        theme::regular(13.0),
+                        theme::TextStyle::Secondary.font(),
                         palette.secondary,
                     );
                 });
@@ -637,16 +637,21 @@ fn new_call_list(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn section(ui: &mut egui::Ui, palette: &theme::Palette, label: &str) {
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     Frame::new()
         .inner_margin(Margin {
             left: 16,
-            right: 14,
+            right: 16,
             top: 4,
-            bottom: 6,
+            bottom: 8,
         })
         .show(ui, |ui| {
-            theme::text(ui, label, theme::medium(13.0), palette.accent);
+            theme::text(
+                ui,
+                label,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.accent,
+            );
         });
 }
 
@@ -673,10 +678,24 @@ fn person(app: &mut App, ui: &mut egui::Ui, id: &str, actions: &mut Vec<Action>)
         widgets::paint_avatar(ui, &palette, avatar_rect, &name, id, picture.as_deref());
         let left = rect.left() + 76.0;
         let width = (buttons.left() - 8.0 - left).max(0.0);
-        let name_line = widgets::line(ui, &name, theme::medium(14.5), palette.text, width, 1);
+        let name_line = widgets::line(
+            ui,
+            &name,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+            width,
+            1,
+        );
         name_line.paint(ui, pos2(left, rect.top() + 14.0), palette.text);
         if let Some(phone) = crate::model::phone_of(id).map(crate::util::phone) {
-            let phone_line = widgets::line(ui, &phone, theme::regular(13.0), palette.dim, width, 1);
+            let phone_line = widgets::line(
+                ui,
+                &phone,
+                theme::TextStyle::Secondary.font(),
+                palette.dim,
+                width,
+                1,
+            );
             phone_line.paint(ui, pos2(left, rect.top() + 38.0), palette.dim);
         }
     }
@@ -730,10 +749,11 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
     ui.vertical_centered(|ui| {
         ui.add_space((height / 2.0 - 110.0).max(24.0));
         let label = gettext(locale, "Start call");
-        let response = theme::circle_button(
+        let response = theme::circle_button_sized(
             ui,
             Icon::PhonePlus,
-            72.0,
+            theme::button::CIRCLE_LG,
+            theme::button::GLYPH_LG,
             palette.accent,
             palette.accent_hover,
             palette.on_accent,
@@ -742,17 +762,23 @@ fn start(app: &mut App, ui: &mut egui::Ui) {
         if response.clicked() {
             app.actions.push(Action::ShowNewCall(true));
         }
-        ui.add_space(10.0);
-        theme::text(ui, label.as_ref(), theme::semibold(15.0), palette.text);
-        ui.add_space(18.0);
-        ui.set_max_width(360.0);
+        ui.add_space(12.0);
+        theme::text(
+            ui,
+            label.as_ref(),
+            theme::TextStyle::TitleCard.font(),
+            palette.text,
+        );
+        ui.add_space(20.0);
+        // The pane can be narrower than the column: keep 24 on each side.
+        ui.set_max_width(360.0_f32.min(ui.available_width() - 48.0).max(120.0));
         ui.add(
             egui::Label::new(
                 egui::RichText::new(gettext(
                     locale,
                     "Call one person by voice or video, or choose a call in the list to see it.",
                 ))
-                .font(theme::regular(13.5))
+                .font(theme::TextStyle::Compact.font())
                 .color(palette.secondary),
             )
             .wrap()
@@ -1049,7 +1075,7 @@ mod tests {
                 .painter()
                 .layout_no_wrap(
                     text.to_owned(),
-                    crate::theme::regular(13.0),
+                    crate::theme::TextStyle::Secondary.font(),
                     egui::Color32::WHITE,
                 )
                 .size()

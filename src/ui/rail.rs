@@ -1,8 +1,8 @@
 //! The navigation rail on the left of the chat list, as WhatsApp's desktop
-//! clients have it: Chats, Calls, Updates and Communities at the top;
-//! Starred, Archived and Locked chats (while there are any), Settings and our
-//! own avatar (the account switcher) at the bottom. While the chat list is
-//! hidden, the chats'
+//! clients have it: Chats, Calls, Updates and Communities at the top, with
+//! Starred, Archived and Locked chats (while there are any) right under them
+//! past a line; Media, Settings and our own avatar (the account switcher) at
+//! the bottom. While the chat list is hidden, the chats'
 //! avatars fill the rail between the two, so every chat is still one click
 //! away. Beside the list they would only repeat it.
 
@@ -17,19 +17,20 @@ use super::focus::{Stop, TabStop};
 use super::widgets;
 
 /// Width of the rail, on every platform.
-pub const WIDTH: f32 = 52.0;
+pub const WIDTH: f32 = 64.0;
 /// Height of the cell that holds the button bringing the chat list back.
 const CELL: f32 = 48.0;
 /// The lit square behind a destination's icon.
-const PLATE: f32 = 36.0;
+const PLATE: f32 = 40.0;
 /// A destination's icon.
 const ICON: f32 = 20.0;
 /// Our avatar at the foot of the rail.
-const AVATAR: f32 = 32.0;
-/// Room around every plate: above the first, between each and the next, below
-/// the avatar, and beside each (the rail is a plate and twice this wide), so a
-/// plate sits as far from the window's top and bottom as from its side.
+const AVATAR: f32 = widgets::avatar_size::SM;
+/// The step between one plate and the next, the same all down the rail.
 const GAP: f32 = 8.0;
+/// Room above the first plate and below the avatar: as much as beside each
+/// plate, so the rail's contents keep one margin from every edge.
+const EDGE: f32 = (WIDTH - PLATE) / 2.0;
 /// The least room between a destination's count and the rail's right edge.
 const BADGE_MARGIN: f32 = 2.0;
 /// The least height the chats' avatars take. If the rail cannot fit this
@@ -38,7 +39,7 @@ const MIN_AVATARS: f32 = 64.0;
 /// Width of the line between the destinations and the chats' avatars.
 const DIVIDER: f32 = 24.0;
 /// The left margin of the chat list's and the conversation's headers.
-const HEADER_MARGIN: f32 = 14.0;
+const HEADER_MARGIN: f32 = 16.0;
 
 /// Where the rail was laid out, for layout tests.
 pub(crate) fn rect_id() -> egui::Id {
@@ -75,7 +76,7 @@ pub(crate) fn badge_rect_id(destination: Destination) -> egui::Id {
 }
 
 /// The height of the window buttons' row over the rail's top. The first
-/// plate starts [`GAP`] under it, as far as every plate sits from the rail's
+/// plate starts [`EDGE`] under it, as far as every plate sits from the rail's
 /// side. Beside the list the row is the title bar the buttons share with the
 /// headers. With the list hidden, macOS's lights have a strip of their own
 /// above the rail instead ([`super::macos_title_strip`]), and the caption
@@ -85,10 +86,20 @@ pub(crate) fn buttons_row(ctx: &egui::Context, hidden: bool, strip: bool) -> f32
     if strip || theme::traffic_light_inset(ctx) <= 0.0 {
         0.0
     } else if !hidden || theme::macos_chrome(ctx) {
-        theme::TOP_BAR_HEIGHT
+        title_bar_height(ctx)
     } else {
         theme::caption_footprint(ctx).height
     }
+}
+
+/// The height of the title bar the window's buttons share with the headers:
+/// the open chat's header as it was laid out, never less than
+/// [`theme::TOP_BAR_HEIGHT`].
+fn title_bar_height(ctx: &egui::Context) -> f32 {
+    ctx.data(|data| data.get_temp::<Rect>(super::conversation::header_rect_id()))
+        .map_or(theme::TOP_BAR_HEIGHT, |header| {
+            header.bottom().max(theme::TOP_BAR_HEIGHT)
+        })
 }
 
 /// A place the rail leads to.
@@ -242,7 +253,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             // Side by side, never one over the other: a translucent palette
             // would show both.
             let rect = ui.max_rect();
-            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + theme::TOP_BAR_HEIGHT);
+            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + title_bar_height(ui.ctx()));
             ui.painter().rect_filled(bar, 0.0, palette.sidebar());
             ui.painter().rect_filled(rest, 0.0, palette.rail());
         }
@@ -255,22 +266,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             // The window's buttons take the rail's top, or the strip above
             // it: the first plate starts as far under them as it sits from
             // the rail's side, and the room above it drags the window.
-            let (top, _) = ui.allocate_exact_size(vec2(width, above + GAP), Sense::hover());
+            let (top, _) = ui.allocate_exact_size(vec2(width, above + EDGE), Sense::hover());
             super::titlebar_drag(ui, top);
         } else {
-            ui.add_space(GAP);
+            ui.add_space(EDGE);
         }
-        let bottom: Vec<Destination> = [
+        // The chat folders sit right under the pages, past a line, apart
+        // from Settings at the foot (as WhatsApp Web has them).
+        let folders: Vec<Destination> = [
             Destination::AllUnread,
             Destination::Starred,
             Destination::Archived,
             Destination::Locked,
-            Destination::Settings,
         ]
         .into_iter()
         .filter(|destination| destination.offered(app))
         .collect();
-        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + GAP;
+        let bottom = [Destination::Settings];
+        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + EDGE;
         let top = [
             Destination::Chats,
             Destination::Calls,
@@ -279,6 +292,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         ];
         let minimum = top.len() as f32 * PLATE
             + (top.len() - 1) as f32 * GAP
+            + folders.len() as f32 * (PLATE + GAP)
+            + if folders.is_empty() { 0.0 } else { GAP }
             + foot
             + if hidden {
                 CELL + GAP + MIN_AVATARS
@@ -294,7 +309,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             .id_salt("navigation-rail")
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
-            .vscroll(!fits);
+            .vscroll(!fits)
+            // Too narrow for the bar's lane: it scrolls by the wheel and the bar
+            // stays hidden so it never lies over an icon.
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
         if fits {
             area = area.vertical_scroll_offset(0.0);
         }
@@ -309,16 +327,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
                 }
                 destination_button(app, ui, &palette, destination, PLATE);
             }
+            if !folders.is_empty() {
+                ui.add_space(GAP);
+                divider(ui, &palette, width);
+                ui.add_space(GAP);
+            }
+            for (index, destination) in folders.into_iter().enumerate() {
+                if index > 0 {
+                    ui.add_space(GAP);
+                }
+                destination_button(app, ui, &palette, destination, PLATE);
+            }
             if hidden {
                 // A cell of its own under the top buttons: nothing above it moves
                 // when the list comes and goes.
                 show_list_button(app, ui, &palette);
                 ui.add_space(GAP / 2.0);
-                let line = Rect::from_center_size(
-                    ui.cursor().min + vec2(width / 2.0, 0.0),
-                    vec2(DIVIDER, 1.0),
-                );
-                ui.painter().rect_filled(line, 0.0, palette.outline);
+                divider(ui, &palette, width);
                 ui.add_space(GAP / 2.0);
                 let middle = (ui.available_height() - foot).max(MIN_AVATARS);
                 ui.allocate_ui_with_layout(
@@ -351,16 +376,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
     }
 }
 
+/// The short line between two groups of the rail, at the cursor; it takes
+/// no height of its own.
+fn divider(ui: &egui::Ui, palette: &Palette, width: f32) {
+    let line = Rect::from_center_size(ui.cursor().min + vec2(width / 2.0, 0.0), vec2(DIVIDER, 1.0));
+    ui.painter().rect_filled(line, 0.0, palette.outline);
+}
+
 /// The button that brings the hidden chat list back.
 fn show_list_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), CELL),
         egui::Layout::centered_and_justified(egui::Direction::TopDown),
         |ui| {
-            if theme::icon_button(
+            if theme::icon_button_sized(
                 ui,
                 Icon::PanelLeft,
-                18.0,
+                theme::button::ICON_MD,
+                theme::button::GLYPH_MD,
                 palette.secondary,
                 palette.text,
                 &super::keys::label(&crate::i18n::gettext(
@@ -487,7 +520,12 @@ fn destination_button(
     });
     if ui.is_rect_visible(plate) {
         let hovered = response.hovered() || response.has_focus();
-        if lit {
+        if lit || hovered {
+            // The reference: a round plate, a step off the rail.
+            let fill = palette.surface;
+            ui.painter()
+                .circle_filled(plate.center(), PLATE / 2.0, fill);
+        } else if lit {
             widgets::highlight_card(ui, palette, plate, palette.surface_active);
         } else if hovered {
             widgets::highlight_card(ui, palette, plate, palette.surface_hover);

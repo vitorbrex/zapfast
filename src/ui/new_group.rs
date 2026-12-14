@@ -48,7 +48,12 @@ fn header(app: &mut App, ui: &mut egui::Ui, label: &str) {
         {
             app.actions.push(Action::NewGroupBack);
         }
-        theme::text(ui, label, theme::bold(18.0), palette.text);
+        theme::text(
+            ui,
+            label,
+            theme::TextStyle::TitleSection.font(),
+            palette.text,
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if theme::icon_button(
                 ui,
@@ -103,7 +108,7 @@ fn choosing(app: &mut App, ui: &mut egui::Ui) {
                 members.len() as u32,
             )
             .replace("{count}", &members.len().to_string()),
-            theme::regular(13.5),
+            theme::TextStyle::Compact.font(),
             palette.secondary,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -202,22 +207,29 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
         theme::text(
             ui,
             crate::i18n::gettext(app.locale, "No matching contacts"),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
     }
 }
 
 /// The people picked so far, each a chip that lets them go when clicked.
-fn chips(app: &mut App, ui: &mut egui::Ui, members: &[String]) {
+pub(super) fn chips(app: &mut App, ui: &mut egui::Ui, members: &[String]) {
     let palette = app.palette;
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         for id in members {
             let name = app.display_name(id);
             let picture = app.avatar(id);
             let label = crate::i18n::gettext(app.locale, "Remove {name}").replace("{name}", &name);
-            let line = super::widgets::line(ui, &name, theme::medium(13.0), palette.text, 140.0, 1);
+            let line = super::widgets::line(
+                ui,
+                &name,
+                theme::TextStyle::SecondaryMedium.font(),
+                palette.text,
+                140.0,
+                1,
+            );
             let avatar = 22.0;
             let size = vec2(4.0 + avatar + 6.0 + line.size().x + 6.0 + 12.0 + 8.0, 30.0);
             let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -289,11 +301,24 @@ fn member_row(app: &mut App, ui: &mut egui::Ui, id: &str, picked: bool) {
         let left = rect.left() + 50.0;
         let width = rect.width() - 90.0;
         let detail = crate::model::phone_of(id).map(crate::util::phone);
-        let line = super::widgets::line(ui, &name, theme::medium(14.5), palette.text, width, 1);
+        let line = super::widgets::line(
+            ui,
+            &name,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+            width,
+            1,
+        );
         match detail.filter(|phone| *phone != name) {
             Some(phone) => {
-                let phone =
-                    super::widgets::line(ui, &phone, theme::regular(12.5), palette.dim, width, 1);
+                let phone = super::widgets::line(
+                    ui,
+                    &phone,
+                    theme::TextStyle::Caption.font(),
+                    palette.dim,
+                    width,
+                    1,
+                );
                 line.paint(ui, pos2(left, rect.top() + 8.0), palette.text);
                 phone.paint(ui, pos2(left, rect.top() + 29.0), palette.dim);
             }
@@ -329,7 +354,7 @@ fn naming(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(app.locale, "Creating the group…"),
-                theme::regular(12.5),
+                theme::TextStyle::Caption.font(),
                 palette.secondary,
             );
         }
@@ -409,7 +434,7 @@ fn naming_details(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
     ui.add_space(8.0);
 
     let hint = crate::i18n::gettext(app.locale, "Group name (required)");
-    let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
+    let format = egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
     let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
         crate::bidi::layout_field(ui, text.as_str(), &format)
     };
@@ -429,7 +454,7 @@ fn naming_details(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
                 let counter = super::widgets::line(
                     ui,
                     &format!("{typed}/{}", crate::model::GROUP_NAME_LIMIT),
-                    theme::regular(12.0),
+                    theme::TextStyle::Meta.font(),
                     palette.dim,
                     80.0,
                     1,
@@ -442,9 +467,9 @@ fn naming_details(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
                         .hint_text(
                             egui::RichText::new(hint.as_ref())
                                 .color(palette.dim)
-                                .font(theme::regular(16.0)),
+                                .font(theme::TextStyle::BodyLarge.font()),
                         )
-                        .font(theme::regular(16.0))
+                        .font(theme::TextStyle::BodyLarge.font())
                         .text_color(palette.text)
                         .frame(Frame::NONE)
                         .char_limit(crate::model::GROUP_NAME_LIMIT)
@@ -509,13 +534,13 @@ fn naming_details(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
             names.len() as u32,
         )
         .replace("{count}", &names.len().to_string()),
-        theme::medium(13.5),
+        theme::TextStyle::CompactMedium.font(),
         palette.text,
     );
     let list = super::widgets::line(
         ui,
         &names.join(", "),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
         ui.available_width(),
         2,

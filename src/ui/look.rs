@@ -14,16 +14,16 @@
 //! `theme` register each control's outline for it
 //! (`theme::focus_outline`).
 
-use egui::{Color32, Stroke, StrokeKind, Vec2};
+use egui::{Color32, Stroke, StrokeKind};
 use fastframe_ui::metrics::{Corner, MenuMetrics};
 use fastframe_ui::{
-    BaseColors, ButtonConfiguration, ButtonStyle, Colors, ControlSizes, Elevation, FocusRing, Look,
-    MenuItemColors, MenuItemConfiguration, MenuStyle, PerSize, ShadowColors, ShadowShape, Shape,
-    Size, Theme, Tint, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, TypeScale,
-    TypeStyle, Weight, button_styles, menu_styles, toggle_styles,
+    BaseColors, ButtonConfiguration, ButtonRole, ButtonStyle, Colors, ControlSizes, Elevation,
+    FocusRing, Look, MenuItemColors, MenuItemConfiguration, MenuStyle, PerSize, ShadowColors,
+    ShadowShape, Shape, Size, Theme, Tint, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens,
+    TypeScale, TypeStyle, Weight, button_styles, menu_styles, toggle_styles,
 };
 
-use crate::theme::{self, Icon, Palette};
+use crate::theme::{self, Palette};
 
 /// The height of a menu row, as ZapFast's menus have always drawn them.
 pub const MENU_ROW: f32 = 28.0;
@@ -125,8 +125,8 @@ fn shape(palette: &Palette) -> Shape {
 /// [`Size::Medium`] round it: [`theme::ICON_BUTTON_PAD`].
 fn controls() -> ControlSizes {
     ControlSizes {
-        heights: PerSize::new(26.0, 28.0, 30.0, 32.0),
-        paddings: PerSize::new(12.0, 12.0, 12.0, 18.0),
+        heights: PerSize::new(24.0, 28.0, 32.0, 40.0),
+        paddings: PerSize::new(12.0, 12.0, 12.0, 20.0),
         text_sizes: PerSize::all(13.0),
         icon_sizes: PerSize::all(16.0),
         gaps: PerSize::all(6.0),
@@ -154,7 +154,7 @@ impl ButtonStyle for Soft {
     }
 
     fn font(&self, _: &egui::Context, _: &Tokens, _: Size, _: Option<Tint>) -> egui::FontId {
-        theme::medium(13.0)
+        theme::TextStyle::SecondaryMedium.font()
     }
 
     fn cursor(&self) -> Option<egui::CursorIcon> {
@@ -170,31 +170,44 @@ struct Menu {
 
 impl Menu {
     fn ink(&self, item: &MenuItemConfiguration<'_>) -> Color32 {
-        if item.state.enabled {
-            self.palette.text
-        } else {
+        if !item.state.enabled {
             self.palette.dim
+        } else if Self::danger(item) {
+            crate::ui::widgets::menu_danger_ink(&self.palette)
+        } else {
+            self.palette.text
         }
+    }
+
+    /// A row that deletes, leaves or blocks, drawn in the danger colour.
+    fn danger(item: &MenuItemConfiguration<'_>) -> bool {
+        item.state.enabled && item.role == ButtonRole::Destructive
     }
 }
 
 impl MenuStyle for Menu {
     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
         if item.highlighted && item.state.enabled {
-            item.paint_highlight(self.palette.surface_hover);
+            item.paint_highlight(if Self::danger(item) {
+                crate::ui::widgets::menu_danger_hover(&self.palette)
+            } else {
+                self.palette.menu_hover()
+            });
         }
         let secondary = if item.state.enabled {
             self.palette.secondary
         } else {
             self.palette.dim
         };
+        // The showcase draws a menu's icons in its labels' colour.
+        let icon = self.ink(item);
         // Icons dimmer than their labels, in the shortcut's colour, as
         // ZapFast's menus drew them before fastframe-ui; check marks keep
         // the label's.
         item.paint_content(
             ui,
             MenuItemColors {
-                icon: secondary,
+                icon,
                 ..MenuItemColors::new(self.ink(item), secondary)
             },
         );
@@ -223,36 +236,32 @@ impl ToggleStyle for Switch {
         let rect = toggle.indicator;
         let t = toggle.progress;
         let painter = toggle.painter();
-        let fill = egui::lerp(
-            egui::Rgba::from(palette.surface_active)..=egui::Rgba::from(palette.accent),
-            t,
-        );
+        // The reference's switch: off, a track in the panel's colour
+        // outlined in `lines-outline-default` with a grey knob; on, a
+        // track in the text colour with a knob in the panel's.
         let radius = rect.height() / 2.0;
-        painter.rect_filled(rect, radius, Color32::from(fill));
-        // The outline keeps the off track visible on a light panel.
+        let outline = if palette.dark {
+            Color32::from_rgb(0x75, 0x77, 0x78)
+        } else {
+            Color32::from_rgb(0x8C, 0x8C, 0x8C)
+        };
+        let fill = palette.panel.lerp_to_gamma(palette.text, t);
+        painter.rect_filled(rect, radius, fill);
         if t < 1.0 {
             painter.rect_stroke(
                 rect,
                 radius,
-                Stroke::new(1.5, palette.secondary.gamma_multiply(1.0 - t)),
+                Stroke::new(1.0, outline.gamma_multiply(1.0 - t)),
                 StrokeKind::Inside,
             );
         }
+        let inset = rect.height() / 2.0;
         let center = egui::pos2(
-            egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, t),
+            egui::lerp(rect.left() + inset..=rect.right() - inset, t),
             rect.center().y,
         );
-        let knob = egui::lerp(
-            egui::Rgba::from(palette.secondary)..=egui::Rgba::from(Color32::WHITE),
-            t,
-        );
-        painter.circle_filled(center, egui::lerp(6.0..=8.0, t), Color32::from(knob));
-        if t > 0.5 {
-            let check = egui::Rect::from_center_size(center, Vec2::splat(12.0));
-            Icon::Check
-                .image(palette.accent.gamma_multiply((t - 0.5) * 2.0), 12.0)
-                .paint_at(ui, check);
-        }
+        let knob = outline.lerp_to_gamma(palette.panel, t);
+        painter.circle_filled(center, egui::lerp(6.0..=7.0, t), knob);
         toggle.paint_label(ui, palette.text);
     }
 
@@ -271,6 +280,7 @@ impl ToggleStyle for Switch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::Icon;
 
     #[test]
     fn the_palette_drives_the_components() {

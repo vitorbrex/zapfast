@@ -620,6 +620,8 @@ pub struct App {
     /// The shown group's members in display order, sorted once per change
     /// rather than every frame.
     pub(crate) info_members: Option<(ChatId, Vec<(String, String)>)>,
+    /// The poll whose votes the panel shows.
+    pub info_poll: Option<String>,
     /// What the Members page's search holds. It starts empty each time the
     /// page opens.
     pub(crate) info_member_search: String,
@@ -846,6 +848,9 @@ pub struct App {
     pub group_description_edit: Option<String>,
     /// The new-contact dialog's "Save to phone" box.
     pub new_contact_to_phone: bool,
+    /// The new-contact form was opened from the new-chat panel, so it
+    /// draws inside that panel and Back returns to it.
+    pub new_contact_from_list: bool,
     pub sidebar_visible: bool,
     /// Demo/test: keep this starred row's context menu open.
     #[cfg(any(test, feature = "demo"))]
@@ -936,6 +941,11 @@ pub struct App {
     pub focus_search: bool,
     /// What the Settings page is filtered by.
     pub settings_search: String,
+    /// The Settings category open beside its list.
+    pub settings_category: Option<crate::ui::settings_list::Category>,
+    /// The name and About being edited in Settings > Account; `None` while
+    /// the profile is only shown.
+    pub profile_draft: Option<(String, String)>,
     pub focus_settings_search: bool,
     pub quit_requested: bool,
     pub window_focused: bool,
@@ -950,6 +960,15 @@ pub struct App {
     pub call_devices: crate::calls::DeviceList,
     /// Whether the call screen shows its device pickers.
     pub call_devices_open: bool,
+    /// Demo and tests: the device picker whose menu is held open.
+    pub call_picker_open: Option<String>,
+    /// Whether the call screen shows the side panel that chats with the other
+    /// side while the call runs.
+    pub call_chat_open: bool,
+    /// What the reader has typed in that panel and not sent yet.
+    pub call_chat_draft: String,
+    /// Whether the call screen shows its menu of more options.
+    pub call_more_open: bool,
     /// Whether the full call screen is put aside so a chat can be read while
     /// the call runs. The call itself is untouched; a bar offers the way back.
     pub call_surface_hidden: bool,
@@ -1722,6 +1741,7 @@ impl App {
             info_media_request: 0,
             info_media_failed: false,
             info_members: None,
+            info_poll: None,
             info_member_search: String::new(),
             info_expanded: InfoExpanded::default(),
             info_invite: None,
@@ -1833,6 +1853,7 @@ impl App {
             group_name_edit: None,
             group_description_edit: None,
             new_contact_to_phone: true,
+            new_contact_from_list: false,
             sidebar_visible: true,
             #[cfg(any(test, feature = "demo"))]
             open_list_menu: None,
@@ -1873,6 +1894,8 @@ impl App {
             focus_composer: false,
             focus_search: false,
             settings_search: String::new(),
+            settings_category: None,
+            profile_draft: None,
             focus_settings_search: false,
             quit_requested: false,
             window_focused: false,
@@ -1881,6 +1904,10 @@ impl App {
             call_surface_until: None,
             call_devices: crate::calls::DeviceList::default(),
             call_devices_open: false,
+            call_picker_open: None,
+            call_chat_open: false,
+            call_chat_draft: String::new(),
+            call_more_open: false,
             call_surface_hidden: false,
             call_fullscreen: false,
             call_notified: None,
@@ -2220,7 +2247,7 @@ impl App {
         self.pending_follow = None;
     }
 
-    fn add_account(&mut self) {
+    pub(crate) fn add_account(&mut self) {
         let id = self.roster.allocate();
         let account = if self
             .accounts
@@ -10118,7 +10145,21 @@ impl App {
                 }
                 self.backend.send(Command::SetFavorite(chat, favorite));
             }
+            // A poll's votes open in the side panel, in the contact info's
+            // place, not over the conversation.
+            Action::ShowDialog(Dialog::PollResults { chat, message }) => {
+                self.dialog = None;
+                self.open_info(chat);
+                if let Some(info) = self.info.as_mut() {
+                    info.view = InfoView::PollResults;
+                    self.info_poll = Some(message);
+                    self.info_focus = Some(InfoFocus::Back);
+                }
+            }
             Action::ShowDialog(dialog) => {
+                if dialog != Dialog::NewContact {
+                    self.new_contact_from_list = false;
+                }
                 self.cancel_contact_dialog_request();
                 self.clear_chat_lock_entry();
                 if dialog == Dialog::BlockedContacts {
@@ -10175,6 +10216,7 @@ impl App {
                 self.dialog = Some(dialog);
             }
             Action::CloseDialog => {
+                self.new_contact_from_list = false;
                 if matches!(self.dialog, Some(Dialog::ExportChat { .. }))
                     && self.chat_export.is_some()
                 {
@@ -11104,6 +11146,14 @@ impl App {
                     for account in &self.accounts {
                         account.backend.send(Command::Unlink);
                     }
+                }
+            }
+            Action::AppLockPage(open) => {
+                use crate::app_lock::{Form, FormMode};
+                if !self.app_lock.checking() {
+                    self.app_lock.page = open;
+                    self.app_lock.form = (open && self.settings.app_lock_hash.is_none())
+                        .then(|| Form::new(FormMode::Set));
                 }
             }
             Action::AppLockForm(mode) => {

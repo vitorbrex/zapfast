@@ -710,12 +710,24 @@ fn dialogs_opened_from_the_message_list_give_focus_back() {
         let scenario = format!("{step} from the message list");
         assert!(trace.app.dialog.is_some(), "{scenario} opens a dialog");
         trace.assert_clean(press, &scenario);
-        assert_eq!(
-            trace.frames[press + 1].layer,
-            Some(crate::ui::dialogs::modal_id()),
-            "{scenario}: focus is in the dialog\n{}",
-            trace.dump(press)
-        );
+        if step == "Ctrl+N" {
+            // New chat is a step in the chat list's column, not a modal
+            // layer: focus is in its search field.
+            assert!(
+                trace.frames[press + 1]
+                    .name
+                    .contains("Search name or number"),
+                "{scenario}: focus is in the New chat field\n{}",
+                trace.dump(press)
+            );
+        } else {
+            assert_eq!(
+                trace.frames[press + 1].layer,
+                Some(crate::ui::dialogs::modal_id()),
+                "{scenario}: focus is in the dialog\n{}",
+                trace.dump(press)
+            );
+        }
         escape_back_to_the_list(&mut trace, &row, &scenario);
         assert!(trace.app.dialog.is_none(), "{scenario}");
     }
@@ -909,8 +921,10 @@ fn pointer_click(trace: &mut Trace, step: &str, pos: egui::Pos2) {
     trace.settle(step, 4);
 }
 
-/// Where the first control on the layer `layer` was drawn last.
-fn first_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
+/// Where the last control on the layer `layer` was drawn last. In the
+/// viewer's header Close comes last (`visor-barra`: the controls sit in
+/// groups by what they act on, Close at the margin).
+fn last_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
     trace
         .ctx
         .viewport(|viewport| {
@@ -920,7 +934,8 @@ fn first_control(trace: &Trace, layer: egui::Id) -> egui::Pos2 {
                 .layers()
                 .filter(|(layer_id, _)| layer_id.id == layer)
                 .flat_map(|(_, widgets)| widgets.iter())
-                .find(|widget| widget.enabled && widget.visible && widget.sense.is_focusable())
+                .filter(|widget| widget.enabled && widget.visible && widget.sense.is_focusable())
+                .last()
                 .map(|widget| widget.rect.center())
         })
         .expect("a control on the layer")
@@ -961,7 +976,7 @@ fn mouse_clicks_keep_upstream_overlay_focus_with_accesskit_on() {
     pointer_click(&mut trace, "click the photo", picture.center());
     assert!(trace.app.image_preview.is_some(), "the click opens it");
     assert_eq!(trace.last().egui, None, "focus let go, as upstream");
-    let close = first_control(&trace, crate::ui::image_preview::modal_id());
+    let close = last_control(&trace, crate::ui::image_preview::modal_id());
     pointer_click(&mut trace, "click Close", close);
     assert!(trace.app.image_preview.is_none(), "the click closes it");
     assert_eq!(

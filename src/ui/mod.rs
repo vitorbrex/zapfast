@@ -18,12 +18,14 @@ pub mod info;
 pub mod keys;
 pub mod labels;
 pub mod list_nav;
+pub mod loading;
 pub mod locations;
 pub mod lock;
 pub mod login;
 pub mod look;
 pub mod menu;
 pub mod message_info;
+pub mod new_chat_panel;
 pub mod new_group;
 pub(crate) mod overlay;
 pub mod pane;
@@ -31,6 +33,7 @@ pub mod picker;
 pub mod polls;
 pub mod rail;
 pub mod settings;
+pub mod settings_list;
 pub mod update;
 pub mod updates;
 mod viewfinder;
@@ -93,8 +96,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // The open chat's composer records its rect again below, if there is one.
     ctx.data_mut(|data| data.remove::<egui::Rect>(composer_rect_id()));
     titlebar_strip(app, ui);
-    if !app.is_linked() {
-        login::show(app, ui);
+    let loading = loading::visible(app);
+    if loading || !app.is_linked() {
+        if loading {
+            loading::show(app, ui);
+        } else {
+            login::show(app, ui);
+        }
         accounts::corner(app, ctx);
         dialogs::show(app, ctx);
         overlay::finish(ctx);
@@ -113,8 +121,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         NarrowView::Detail
     });
     let slide = narrow_slide(ctx, view);
-    // A call the reader stepped away from keeps a strip along the bottom.
-    call::strip(app, ui);
+    // A call the reader stepped away from keeps a card under the chat list. The list that hosts
+    // it draws the card; the window draws it here when no list does.
+    if !list_hosts_call_bar(app, ctx, list_only, slide.is_some(), ui.available_width()) {
+        call::bar(app, ui);
+    }
     match slide {
         Some(progress) => slide_in(app, ui, list_only, progress),
         None => main_view(app, ui, list_only),
@@ -122,11 +133,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     slide_shield(ctx, narrow, slide.is_some());
     focus::finish(ctx, main_navigation);
     update::show(app, ctx);
-    picker::show(app, ctx);
-    dialogs::show(app, ctx);
-    image_preview::show(app, ctx);
-    image_preview::show_sticker(app, ctx);
+    // With the call's chat open, what its tools raise (the emoji panel, a
+    // dialog, a picture's viewer) must stand over the call screen.
+    let over_call = app.call.is_some() && app.call_chat_open && !app.call_surface_hidden;
+    if !over_call {
+        picker::show(app, ctx);
+        dialogs::show(app, ctx);
+        image_preview::show(app, ctx);
+        image_preview::show_sticker(app, ctx);
+    }
     call::show(app, ctx);
+    if over_call {
+        picker::show(app, ctx);
+        dialogs::show(app, ctx);
+        image_preview::show(app, ctx);
+        image_preview::show_sticker(app, ctx);
+    }
     image_editor::show(app, ctx);
     viewfinder::show(app, ctx);
     overlay::finish(ctx);
@@ -135,6 +157,44 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     focus_ring(app, ctx);
     announce(app, ctx);
     window_chrome(app, ui);
+}
+
+/// How `main_view` lays the list out: whether the Settings categories take
+/// its column, whether the full list (not just the rail) is shown, and
+/// whether the info panel crowds the list out.
+fn list_layout(app: &App, ctx: &egui::Context, available: f32) -> (bool, bool, bool) {
+    let settings_list =
+        matches!(app.page, Page::Settings | Page::Wallpaper) && settings_list::applies(ctx);
+    let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
+        || settings_list
+        || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
+    let mut list_width = chats::compact_width(ctx);
+    if full_list {
+        list_width += chats::list_width(app, ctx);
+    }
+    let crowded =
+        app.info_visible() && available - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
+    (settings_list, full_list, crowded)
+}
+
+/// Whether the chat list draws the call bar in its own column this frame.
+/// Where it does not (a window too narrow for the list, the rail alone, the
+/// Settings categories, a slide between views) the window hosts the bar.
+fn list_hosts_call_bar(
+    app: &App,
+    ctx: &egui::Context,
+    list_only: bool,
+    sliding: bool,
+    available: f32,
+) -> bool {
+    if sliding {
+        return false;
+    }
+    if narrow(ctx) {
+        return list_only;
+    }
+    let (settings_list, full_list, crowded) = list_layout(app, ctx, available);
+    full_list && !settings_list && !crowded
 }
 
 /// Whether a narrow window shows the list pane: the chat list with no chat
@@ -169,56 +229,66 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     // too little room for it and the conversation, the list and the rail
     // step aside while the panel is open. The Calls tab's history needs the
     // full list pane: only the chats collapse into the rail's avatars.
-    let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
-        || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
-    let mut list_width = chats::compact_width(ui.ctx());
-    if full_list {
-        list_width += app.settings.sidebar_width;
-    }
-    let crowded = app.info_visible()
-        && ui.available_width() - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
+    // The showcase's Settings list their categories in the list's column.
+    let (settings_list, full_list, crowded) = list_layout(app, ui.ctx(), ui.available_width());
     if macos_title_strip(app, ui.ctx()) {
         title_strip(app, ui);
     }
     if !narrow(ui.ctx()) && !crowded {
         rail::show(app, ui, !full_list);
-        if full_list {
+        if settings_list {
+            settings_list::show(app, ui);
+        } else if full_list {
             chats::show(app, ui);
         }
     }
     let search_overlay = pane::show(app, ui);
     let info_overlay = info::show(app, ui);
-    egui::CentralPanel::default()
-        .frame(central_frame(app))
-        .show(ui, |ui| {
-            // The top of every page drags the window, beneath its own
-            // widgets: the empty pane, Settings, and the Calls tab's start.
-            let top = ui.max_rect();
-            caption_drag(
-                ui,
-                egui::Rect::from_min_size(top.min, vec2(top.width(), theme::TOP_BAR_HEIGHT)),
-            );
-            match app.page {
-                Page::Settings => settings::show(app, ui),
-                Page::Chats => conversation::show(app, ui),
-                // The open chat stays beside the call history.
-                Page::Calls if app.current_chat().is_some() => conversation::show(app, ui),
-                Page::Calls => {
-                    banner(app, ui);
-                    calls::show(app, ui);
-                }
-                Page::Updates => {
-                    banner(app, ui);
-                    updates::show(app, ui);
-                }
-                Page::Communities if app.current_chat().is_some() => conversation::show(app, ui),
-                Page::Communities => {
-                    banner(app, ui);
-                    communities::show(app, ui);
-                }
-                Page::Wallpaper => settings::wallpaper_show(app, ui),
+    // A narrow window has no room for gutters: the page fills it.
+    let cards = widgets::cards(&app.palette) && !narrow(ui.ctx());
+    let frame = if cards {
+        // With no list beside it the card keeps its gutter on the left too.
+        widgets::card_frame(&app.palette, crowded, true)
+    } else {
+        central_frame(app)
+    };
+    egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+        let card = cards.then(|| widgets::paint_card(ui, central_background(app)));
+        // The top of every page drags the window, beneath its own
+        // widgets: the empty pane, Settings, and the Calls tab's start.
+        let top = ui.max_rect();
+        // The WDS poll composer centres on this column, not the window
+        // (`enquete-wds.md` §2: it opens in the conversation's place).
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(dialogs::conversation_rect_id(), top));
+        caption_drag(
+            ui,
+            egui::Rect::from_min_size(top.min, vec2(top.width(), theme::TOP_BAR_HEIGHT)),
+        );
+        match app.page {
+            Page::Settings => settings::show(app, ui),
+            Page::Chats => conversation::show(app, ui),
+            // The open chat stays beside the call history.
+            Page::Calls if app.current_chat().is_some() => conversation::show(app, ui),
+            Page::Calls => {
+                banner(app, ui);
+                calls::show(app, ui);
             }
-        });
+            Page::Updates => {
+                banner(app, ui);
+                updates::show(app, ui);
+            }
+            Page::Communities if app.current_chat().is_some() => conversation::show(app, ui),
+            Page::Communities => {
+                banner(app, ui);
+                communities::show(app, ui);
+            }
+            Page::Wallpaper => settings::wallpaper_show(app, ui),
+        }
+        if let Some(card) = card {
+            widgets::paint_card_corners(ui, &app.palette, card);
+        }
+    });
     if let Some(region) = search_overlay {
         pane::show_overlay(app, ui.ctx(), region);
     }
@@ -348,8 +418,9 @@ fn central_background(app: &App) -> egui::Color32 {
         app.settings.wallpaper_background(&app.palette)
     } else if chats {
         // No chat is open: the theme's own chat colour, not a wallpaper
-        // colour picked for conversations (#829).
-        app.palette.chat
+        // colour picked for conversations (#829). The showcase themes use
+        // the navigation colour here, as the reference does.
+        app.palette.rail()
     } else {
         app.palette.panel
     }
@@ -565,13 +636,18 @@ fn drop_target(app: &mut App, ctx: &egui::Context) {
                 .fill(palette.overlay)
                 .stroke(Stroke::new(2.0, palette.accent))
                 .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-                .inner_margin(Margin::symmetric(28, 20))
+                .inner_margin(Margin::symmetric(32, 20))
                 .show(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         theme::icon(ui, Icon::Paperclip, 28.0, palette.accent);
                         let drop_text = crate::i18n::gettext(app.locale, "Drop to send to {name}")
                             .replace("{name}", &name);
-                        theme::text(ui, drop_text, theme::semibold(15.0), palette.text);
+                        theme::text(
+                            ui,
+                            drop_text,
+                            theme::TextStyle::TitleCard.font(),
+                            palette.text,
+                        );
                     });
                 });
         });
@@ -646,7 +722,7 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
         .frame(
             Frame::new()
                 .fill(palette.panel)
-                .inner_margin(Margin::symmetric(14, 6)),
+                .inner_margin(Margin::symmetric(16, 8)),
         )
         .show(ui, |ui| {
             // Over a page with no header (Settings, or no chat open) the
@@ -659,8 +735,13 @@ fn banner(app: &mut App, ui: &mut egui::Ui) {
                 ui.add_space(room.left);
                 // Progress/connection events wake the window. A long history
                 // sync must not redraw every message just to spin this icon.
-                theme::icon(ui, icon, 15.0, color);
-                theme::text(ui, text, theme::medium(13.0), palette.text);
+                theme::icon(ui, icon, 16.0, color);
+                theme::text(
+                    ui,
+                    text,
+                    theme::TextStyle::SecondaryMedium.font(),
+                    palette.text,
+                );
                 if retry || download.is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(room.right);
@@ -708,8 +789,8 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let palette = app.palette;
-    let lifetime = crate::app::INFO_TOAST_LIFETIME.as_secs_f32();
-    // Errors carry buttons, so the area must take clicks while one is shown.
+    // Errors and toasts with a button carry controls, so the area must take
+    // clicks while one is shown.
     let has_error = app
         .toasts
         .iter()
@@ -732,6 +813,7 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                 let error = toast.kind == ToastKind::Error;
                 // Errors appear at once: fading in needs frames that an idle
                 // window does not draw.
+                let lifetime = crate::app::INFO_TOAST_LIFETIME.as_secs_f32();
                 let alpha = if error {
                     1.0
                 } else {
@@ -749,11 +831,11 @@ fn toasts(app: &mut App, ctx: &egui::Context) {
                     .fill(palette.overlay)
                     .stroke(Stroke::new(1.0, palette.outline))
                     .corner_radius(CornerRadius::same(theme::RADIUS))
-                    .inner_margin(Margin::symmetric(14, 10))
+                    .inner_margin(Margin::symmetric(16, 12))
                     .shadow(palette.float_shadow())
                     .show(ui, |ui| {
                         // Size to the message up to a readable maximum.
-                        let font = theme::medium(13.5);
+                        let font = theme::TextStyle::CompactMedium.font();
                         let laid = ui.painter().layout(
                             toast.message.clone(),
                             font.clone(),
@@ -1090,8 +1172,9 @@ mod idle_tests {
             crate::theme::Palette::dark(),
         ] {
             app.palette = palette;
-            assert_eq!(central_background(&app), app.palette.chat);
-            assert_eq!(central_frame(&app).fill, app.palette.chat);
+            // The idle pane takes the navigation colour, as the reference does.
+            assert_eq!(central_background(&app), app.palette.rail());
+            assert_eq!(central_frame(&app).fill, app.palette.rail());
         }
         let chat = crate::model::Chat::new("test-chat".into(), "Test".into());
         app.open_chat = Some(chat.id.clone());

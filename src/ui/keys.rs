@@ -296,7 +296,11 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         if app.show_update {
             actions.push(Action::CloseUpdate);
         } else if app.dialog.is_some() {
-            actions.push(Action::CloseDialog);
+            actions.push(if super::new_chat_panel::drawn_lately(ctx) {
+                super::new_chat_panel::back(app)
+            } else {
+                Action::CloseDialog
+            });
         } else if app.recording.is_some() {
             actions.push(Action::CancelRecording);
         } else if app.picker.is_some() || app.reaction_target.is_some() {
@@ -356,6 +360,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             actions.push(Action::Open(Page::Settings));
         } else if app.page == Page::Settings && !app.settings_search.is_empty() {
             actions.push(Action::SearchSettings(String::new()));
+        } else if app.page == Page::Settings && app.app_lock.page {
+            actions.push(Action::AppLockPage(false));
         } else if app.page == Page::Calls && app.new_call {
             actions.push(Action::ShowNewCall(false));
         } else if app.page == Page::Updates && app.status_composing {

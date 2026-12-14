@@ -14,7 +14,7 @@ pub fn send(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         theme::text(
             ui,
             crate::i18n::gettext(app.locale, "Send location"),
-            theme::bold(18.0),
+            theme::TextStyle::TitleSection.font(),
             palette.text,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -34,23 +34,41 @@ pub fn send(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     });
     ui.add_space(8.0);
     let hint = crate::i18n::gettext(app.locale, "Paste a map link or coordinates");
-    ui.add(
+    let empty = app.location_draft.is_empty();
+    let field = super::widgets::form_field(
+        ui,
+        &palette,
+        super::widgets::Field {
+            label: hint.as_ref(),
+            ..super::widgets::Field::default()
+        },
         egui::TextEdit::singleline(&mut app.location_draft)
-            .id_salt("send-location")
-            .hint_text(hint.as_ref())
-            .char_limit(2048)
-            .font(theme::regular(14.0))
-            .desired_width(f32::INFINITY),
+            .id(egui::Id::unique("send-location"))
+            .char_limit(2048),
+        None,
     );
-    ui.add_space(6.0);
+    super::widgets::form_field_empty(ui, &field, empty);
+    ui.add_space(8.0);
     // The spot is read again here and shown before it is sent: a pair read the
     // wrong way round is visible in this dialog, not in someone else's chat.
     let here = geo::spot(&app.location_draft);
     match here {
         Some(here) => {
-            theme::text(ui, here.text(), theme::regular(13.0), palette.text);
+            theme::text(
+                ui,
+                here.text(),
+                theme::TextStyle::Secondary.font(),
+                palette.text,
+            );
             let open = crate::i18n::gettext(app.locale, "Open in a map");
-            if theme::link(ui, open.as_ref(), theme::regular(12.5), palette.link).clicked() {
+            if theme::link(
+                ui,
+                open.as_ref(),
+                theme::TextStyle::Caption.font(),
+                palette.link,
+            )
+            .clicked()
+            {
                 app.actions.push(Action::OpenUrl(geo::map_url(here)));
             }
         }
@@ -64,7 +82,7 @@ pub fn send(app: &mut App, ui: &mut egui::Ui, chat: &str) {
                     app.locale,
                     "Short links only open online. Paste the full map link or the coordinates.",
                 ),
-                theme::regular(12.0),
+                theme::TextStyle::Meta.font(),
                 palette.dim,
             );
         }
@@ -72,29 +90,32 @@ pub fn send(app: &mut App, ui: &mut egui::Ui, chat: &str) {
             theme::text(
                 ui,
                 crate::i18n::gettext(app.locale, "That is not a location."),
-                theme::regular(12.0),
+                theme::TextStyle::Meta.font(),
                 palette.dim,
             );
         }
     }
     ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        let cancel = crate::i18n::gettext(app.locale, "Cancel");
-        if theme::soft_button(ui, &palette, None, cancel.as_ref(), false).clicked() {
-            app.actions.push(Action::CloseDialog);
-        }
-        ui.add_enabled_ui(here.is_some() && app.link.is_connected(), |ui| {
-            let send = crate::i18n::gettext(app.locale, "Send");
-            if theme::pill_button(ui, &palette, send.as_ref(), true).clicked()
-                && let Some(here) = here
-            {
-                app.actions.push(Action::SendLocation {
-                    chat: chat.to_owned(),
-                    latitude: here.latitude,
-                    longitude: here.longitude,
-                    quoting: app.reply_to.clone(),
-                });
-            }
+    let cancel = crate::i18n::gettext(app.locale, "Cancel");
+    let send = crate::i18n::gettext(app.locale, "Send");
+    let press = super::widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(cancel.as_ref()),
+        Some((send.as_ref(), super::widgets::FooterAction::Primary)),
+        here.is_some() && app.link.is_connected(),
+    );
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
+    if press.confirm
+        && let Some(here) = here
+    {
+        app.actions.push(Action::SendLocation {
+            chat: chat.to_owned(),
+            latitude: here.latitude,
+            longitude: here.longitude,
+            quoting: app.reply_to.clone(),
         });
-    });
+    }
 }

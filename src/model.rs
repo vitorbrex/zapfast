@@ -2713,6 +2713,9 @@ pub enum InfoView {
     Permissions,
     /// Every member of a group, with a search over them.
     Members,
+    /// A poll's votes, beside the conversation. The message is
+    /// `App::info_poll`.
+    PollResults,
 }
 
 /// The info panel beside the conversation. It can show a member of the open
@@ -3750,6 +3753,9 @@ pub enum Action {
     /// password is forgotten, once WhatsApp has unlinked it.
     UnlinkLockedApp,
     /// Opens a password form in Settings, or closes it with `None`.
+    /// Opens (`true`) or closes the App lock page of Settings. Opening it
+    /// without a password opens the form that sets one.
+    AppLockPage(bool),
     AppLockForm(Option<crate::app_lock::FormMode>),
     /// Submits the Settings password form.
     SubmitAppLockForm,
