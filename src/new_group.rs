@@ -40,6 +40,9 @@ pub struct Draft {
     pub adding: Option<ChatId>,
     /// Who is already in that group, and so not offered.
     pub existing: Vec<ChatId>,
+    /// Which people the list shows: everyone, only saved contacts
+    /// (`Some(true)`) or only numbers not saved (`Some(false)`).
+    pub saved: Option<bool>,
 }
 
 /// What a step of the dialog leads to.

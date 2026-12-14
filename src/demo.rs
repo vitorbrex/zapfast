@@ -12952,6 +12952,58 @@ mod tests {
         press_at(app, ctx, rect.center());
     }
 
+    /// The Contacts and Not saved chips over the member list split saved
+    /// contacts from bare numbers; a second click shows everyone again.
+    #[test]
+    fn group_member_chips_split_saved_contacts_from_numbers() {
+        use egui::accesskit::Role;
+        let (mut app, ctx) = new_group_dialog();
+        press_labelled(&mut app, &ctx, "New group", Role::Button);
+        let shown = |app: &mut App, ctx: &egui::Context| -> Vec<&'static str> {
+            ctx.data_mut(|data| {
+                for sample in SAMPLES {
+                    data.remove::<egui::Rect>(crate::ui::new_group::member_row_id(sample.id));
+                }
+            });
+            for _ in 0..4 {
+                frame_with(app, ctx, Vec::new());
+            }
+            SAMPLES
+                .iter()
+                .filter(|sample| {
+                    ctx.data(|data| {
+                        data.get_temp::<egui::Rect>(crate::ui::new_group::member_row_id(sample.id))
+                    })
+                    .is_some()
+                })
+                .map(|sample| sample.id)
+                .collect()
+        };
+        let chip = |ctx: &egui::Context, saved: bool| {
+            ctx.data(|data| data.get_temp::<egui::Rect>(crate::ui::new_group::saved_chip_id(saved)))
+                .expect("the chip is drawn")
+                .center()
+        };
+        let everyone = shown(&mut app, &ctx);
+        assert!(!everyone.is_empty());
+        for saved in [true, false] {
+            press_at(&mut app, &ctx, chip(&ctx, saved));
+            assert_eq!(app.new_group.as_ref().unwrap().saved, Some(saved));
+            let rows = shown(&mut app, &ctx);
+            assert!(
+                rows.iter().all(|id| app.is_saved_contact(id) == saved),
+                "{saved}: {rows:?}"
+            );
+            press_at(&mut app, &ctx, chip(&ctx, saved));
+            assert_eq!(
+                app.new_group.as_ref().unwrap().saved,
+                None,
+                "back to everyone"
+            );
+        }
+        assert_eq!(shown(&mut app, &ctx), everyone);
+    }
+
     /// New chat's New group row gives the contacts check boxes; picked people
     /// become chips, Next asks for the name, and Create sends the group.
     #[test]

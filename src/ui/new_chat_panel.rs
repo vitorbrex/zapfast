@@ -547,8 +547,15 @@ fn members(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(12.0);
     }
     search(app, ui);
+    // The saved-contact chips give way first: in the shortest window the
+    // list keeps a row and Next stays on screen.
+    if ui.available_height() >= FOOTER + 2.0 * ROW_HEIGHT + 44.0 {
+        inset(ui, |ui| super::new_group::saved_chips(app, ui));
+        ui.add_space(8.0);
+    }
     let needle = crate::util::search_key(app.new_chat_search.trim());
-    let contacts = super::dialogs::contact_choices(app, &needle);
+    let mut contacts = super::dialogs::contact_choices(app, &needle);
+    super::new_group::keep_saved(app, &mut contacts);
     let ready = app.new_group.as_ref().is_some_and(Draft::can_advance);
     egui::ScrollArea::vertical()
         .id_salt("new-chat-panel-members")

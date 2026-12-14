@@ -147,6 +147,49 @@ fn body<R>(ui: &mut egui::Ui, id: &str, contents: impl FnOnce(&mut egui::Ui, f32
         .inner
 }
 
+/// Stable id of a saved-contacts filter chip, for tests.
+pub fn saved_chip_id(saved: bool) -> egui::Id {
+    egui::Id::unique(("new-group-saved-filter", saved))
+}
+
+/// The chips over a member list: saved contacts, or numbers not saved.
+/// A second click on the chosen chip shows everyone again, as the chat
+/// list's chips do.
+pub(super) fn saved_chips(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let current = app.new_group.as_ref().and_then(|draft| draft.saved);
+    let mut chosen = current;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(4.0, 8.0);
+        for saved in [true, false] {
+            let label = if saved {
+                crate::i18n::gettext(app.locale, "Contacts")
+            } else {
+                crate::i18n::gettext(app.locale, "Not saved")
+            };
+            let selected = current == Some(saved);
+            let chip = super::widgets::filter_chip(ui, &palette, label.as_ref(), 0, selected);
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(saved_chip_id(saved), chip.rect));
+            if chip.clicked() {
+                chosen = if selected { None } else { Some(saved) };
+            }
+        }
+    });
+    if chosen != current
+        && let Some(draft) = app.new_group.as_mut()
+    {
+        draft.saved = chosen;
+    }
+}
+
+/// Keeps only the people the chosen chip shows.
+pub(super) fn keep_saved(app: &App, contacts: &mut Vec<crate::model::Contact>) {
+    if let Some(saved) = app.new_group.as_ref().and_then(|draft| draft.saved) {
+        contacts.retain(|contact| app.is_saved_contact(&contact.id) == saved);
+    }
+}
+
 fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: bool, height: f32) {
     let palette = app.palette;
     let top = ui.cursor().top();
@@ -184,12 +227,15 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
     }
     theme::reveal_focus_in(ui, &search);
     ui.add_space(4.0);
+    saved_chips(app, ui);
+    ui.add_space(4.0);
     let needle = crate::util::search_key(app.new_chat_search.trim());
     let mut contacts = super::dialogs::contact_choices(app, &needle);
     if let Some(draft) = app.new_group.as_ref() {
         // Adding offers only people outside the group.
         contacts.retain(|contact| draft.offers(&contact.id));
     }
+    keep_saved(app, &mut contacts);
     let max_height = (height - (ui.cursor().top() - top)).clamp(ROW_HEIGHT, 420.0);
     egui::ScrollArea::vertical()
         .id_salt("new-group-contacts")
