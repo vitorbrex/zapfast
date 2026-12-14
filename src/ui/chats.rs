@@ -2269,7 +2269,11 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             {
                 let icon_rect =
                     Rect::from_center_size(pos2(x + 8.0, line_y + 8.0), Vec2::splat(16.0));
-                icon.image(preview_color, 16.0).paint_at(ui, icon_rect);
+                icon.image(
+                    call_icon_color(&last.summary, &palette, preview_color),
+                    16.0,
+                )
+                .paint_at(ui, icon_rect);
                 x += 20.0;
             }
             // The row runs the message's lines together, as WhatsApp and
@@ -2492,6 +2496,10 @@ fn paint_row_head(
 /// The icon a labelled preview starts with, by the label it opens with.
 fn summary_icon(summary: &str) -> Option<Icon> {
     let kinds = [
+        ("Missed voice call", Icon::PhoneMissed),
+        ("Missed video call", Icon::PhoneMissed),
+        ("Voice call", Icon::Phone),
+        ("Video call", Icon::Video),
         ("Voice message", Icon::Mic),
         ("Video message", Icon::Video),
         ("Live location", Icon::MapPin),
@@ -2508,6 +2516,16 @@ fn summary_icon(summary: &str) -> Option<Icon> {
         .into_iter()
         .find(|(label, _)| summary.starts_with(label))
         .map(|(_, icon)| icon)
+}
+
+/// The colour of a preview's icon: the danger colour for a missed call, so it
+/// stands out as on the call history, the preview's own colour otherwise.
+fn call_icon_color(summary: &str, palette: &Palette, preview: egui::Color32) -> egui::Color32 {
+    if summary.starts_with("Missed ") {
+        palette.danger
+    } else {
+        preview
+    }
 }
 
 /// A chat row's avatar, centred in the row's height.
@@ -3177,6 +3195,35 @@ fn voice_speed_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call's preview starts with its own icon, a handset for a voice call
+    /// and a camera for a video one, and a missed call's reads in the danger
+    /// colour, which stays at 3:1 or more on a row in both themes.
+    #[test]
+    fn a_calls_preview_starts_with_its_icon() {
+        for (summary, icon) in [
+            ("Voice call", Icon::Phone),
+            ("Voice call (1:05)", Icon::Phone),
+            ("Video call", Icon::Video),
+            ("Missed voice call", Icon::PhoneMissed),
+            ("Missed video call", Icon::PhoneMissed),
+        ] {
+            assert_eq!(summary_icon(summary), Some(icon), "{summary}");
+        }
+        for palette in [Palette::dark(), Palette::light()] {
+            let normal = palette.deemphasized();
+            assert_eq!(call_icon_color("Voice call", &palette, normal), normal);
+            let missed = call_icon_color("Missed voice call", &palette, normal);
+            assert_eq!(missed, palette.danger);
+            for row in [palette.panel, palette.sidebar(), palette.list_selected()] {
+                assert!(
+                    crate::theme::contrast(missed, row) >= 3.0,
+                    "the missed icon reads on a row"
+                );
+                assert!(crate::theme::contrast(normal, row) >= 3.0);
+            }
+        }
+    }
 
     /// The list's title is asked for by itself, in the reader's language: a
     /// name chosen first and translated after is one the template never
