@@ -86,6 +86,18 @@ fn image(ui: &egui::Ui, staged: &mut Staged) -> Option<egui::Image<'static>> {
     }
 }
 
+/// The review's ground: one elevation level under the caption pill, so the
+/// pill (a field, level 2) reads against it. The dark palette steps down to
+/// the card; the light one keeps the soft surface under a white pill, which
+/// the pill's outline then separates.
+pub(crate) fn stage_fill(palette: &crate::theme::Palette) -> egui::Color32 {
+    if palette.dark {
+        palette.panel
+    } else {
+        palette.surface
+    }
+}
+
 /// Bottom file strip and Send. The composer consumes the click through its normal send path.
 pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
     let palette = app.palette;
@@ -101,13 +113,13 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
         .exact_size(TILE + 12.0)
         .frame(
             Frame::new()
-                .fill(palette.surface)
+                .fill(stage_fill(&palette))
                 // In line with the caption field above it.
                 .inner_margin(Margin {
                     left: 8,
                     right: 8,
                     top: 2,
-                    bottom: 10,
+                    bottom: 12,
                 }),
         )
         .show(ui, |ui| {
@@ -122,6 +134,8 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                     |ui| {
                         egui::ScrollArea::horizontal()
                             .id_salt("pending-files")
+                            .scroll_source(super::widgets::drag_row_source())
+                            .on_drag_cursor(egui::CursorIcon::Grabbing)
                             .max_height(TILE)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
@@ -161,10 +175,11 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) -> bool {
                             });
                     },
                 );
-                send = theme::circle_button(
+                send = theme::circle_button_sized(
                     ui,
                     Icon::Send,
-                    44.0,
+                    theme::button::CIRCLE_LG,
+                    theme::button::GLYPH_LG,
                     palette.accent,
                     palette.accent_hover,
                     palette.on_accent,
@@ -302,8 +317,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut edit = false;
     let mut close = false;
     ui.painter()
-        .rect_filled(ui.available_rect_before_wrap(), 0.0, palette.surface);
-    ui.add_space(6.0);
+        .rect_filled(ui.available_rect_before_wrap(), 0.0, stage_fill(&palette));
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(8.0);

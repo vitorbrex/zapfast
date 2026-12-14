@@ -6,6 +6,14 @@ use crate::app::App;
 use crate::model::{Action, Dialog};
 use crate::theme::{self, Icon};
 
+use super::widgets;
+
+/// Where the central column was last drawn, for dialogs that open in the
+/// conversation's place.
+pub(super) fn conversation_rect_id() -> egui::Id {
+    egui::Id::unique("conversation-rect")
+}
+
 /// The dialogs' `Modal`, the layer they are drawn on.
 pub(crate) fn modal_id() -> egui::Id {
     egui::Id::unique("dialog")
@@ -13,25 +21,107 @@ pub(crate) fn modal_id() -> egui::Id {
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
     let Some(dialog) = app.dialog.clone() else {
+        super::media_gallery::release(app, ctx);
         return;
     };
+    if dialog == Dialog::MediaGallery {
+        super::media_gallery::show(app, ctx);
+        return;
+    }
     let palette = app.palette;
+    // The new-chat flow draws in the list pane instead of a modal.
+    if super::new_chat_panel::active(app) && super::new_chat_panel::drawn(ctx) {
+        return;
+    }
+    // WDS: a poll's votes go to the side panel instead (`enquete-wds.md` §3).
+    if matches!(dialog, Dialog::PollResults { .. }) {
+        app.dialog = None;
+        app.actions.push(Action::ShowDialog(dialog));
+        return;
+    }
+    // WDS poll composer: the panel colour, 20 px sides and a footer band
+    // that runs to the bottom edge (`enquete-wds.md` §2).
+    let showcase_poll = matches!(dialog, Dialog::CreatePoll(_));
+    // WDS poll details: the panel colour, its rows run edge to edge
+    // (`enquete-wds.md` §3).
+    let showcase_results = matches!(dialog, Dialog::PollResults { .. });
+    // The showcase's shortcuts and destructive confirmations: a plain card,
+    // no outline and no shadow, 24 px inside, as WhatsApp Web draws them.
+    let showcase_plain = plain_in_showcase(&dialog);
+    // Every other dialog of the design system wears the same card: no
+    // outline, no shadow, 24 px inside, the 16 px corner.
+    let showcase_card = !showcase_poll && !showcase_results;
     let frame = Frame::new()
-        .fill(palette.overlay)
-        .stroke(Stroke::new(1.0, palette.outline))
-        .corner_radius(CornerRadius::same(theme::RADIUS + 4))
-        .inner_margin(Margin::same(if matches!(dialog, Dialog::Forward { .. }) {
-            12
+        .fill(if showcase_poll || showcase_results {
+            palette.panel
         } else {
-            22
+            palette.overlay
+        })
+        .stroke(if showcase_poll || showcase_results || showcase_card {
+            Stroke::NONE
+        } else {
+            Stroke::new(1.0, palette.outline)
+        })
+        .corner_radius(CornerRadius::same(if showcase_card {
+            SHOWCASE_DIALOG_RADIUS
+        } else {
+            theme::RADIUS + 4
         }))
-        .shadow(palette.modal_shadow());
-    let response = egui::Modal::new(modal_id())
+        .inner_margin(if showcase_card {
+            Margin::same(SHOWCASE_DIALOG_MARGIN as i8)
+        } else if showcase_poll {
+            let side = super::polls::SHOWCASE_CREATE_MARGIN as i8;
+            Margin {
+                left: side,
+                right: side,
+                top: 16,
+                bottom: 0,
+            }
+        } else if showcase_results {
+            Margin {
+                left: 1,
+                right: 1,
+                top: 16,
+                bottom: 12,
+            }
+        } else {
+            Margin::same(if matches!(dialog, Dialog::Forward { .. }) {
+                12
+            } else {
+                24
+            })
+        })
+        .shadow(if showcase_poll || showcase_results || showcase_card {
+            egui::epaint::Shadow::NONE
+        } else {
+            palette.modal_shadow()
+        });
+    let mut modal = egui::Modal::new(modal_id());
+    if showcase_poll {
+        let screen = ctx.content_rect();
+        if let Some(column) = ctx.data(|data| data.get_temp::<Rect>(conversation_rect_id())) {
+            modal = modal.area(egui::Modal::default_area(modal_id()).anchor(
+                egui::Align2::CENTER_CENTER,
+                column.center() - screen.center(),
+            ));
+        }
+    }
+    // What the frame adds beside the contents, so the card keeps its gap
+    // to the window edge in a narrow window.
+    let frame_sides = frame.inner_margin.sum().x;
+    let response = modal
         .frame(frame)
         .backdrop_color(palette.shadow)
         .show(ctx, |ui| {
-            ui.set_width(match dialog {
+            let room =
+                (ui.ctx().content_rect().width() - 2.0 * WINDOW_GAP - frame_sides).max(160.0);
+            let width = match dialog {
+                Dialog::MediaGallery => 0.0,
                 Dialog::Shortcuts => shortcuts_width(ui.ctx().content_rect().width()),
+                _ if showcase_plain => SHOWCASE_CLEAR_WIDTH.min(
+                    (ui.ctx().content_rect().width() - 48.0 - 2.0 * SHOWCASE_DIALOG_MARGIN)
+                        .max(180.0),
+                ),
                 Dialog::About => 380.0,
                 Dialog::ConfirmUnlink => 380.0,
                 Dialog::ConfirmRemoveAccount(_) => 380.0,
@@ -59,27 +149,40 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     380.0
                 }
                 Dialog::ConfirmRemoveStickerPack { .. } => 380.0,
+                Dialog::ConfirmRemoveWallpaperImage(_) => 380.0,
                 Dialog::StickerPack => 420.0,
                 Dialog::StickerMaker => 400.0,
                 Dialog::Forward { .. } => {
                     let width = ui.ctx().content_rect().width();
+                    // The design system's card stops at 560 outside, so 512
+                    // inside its 24 padding: a wider one leaves the count
+                    // and the button far apart.
+                    let widest = if showcase_card { 512.0 } else { 760.0 };
                     (width * 0.6)
-                        .clamp(420.0, 760.0)
+                        .clamp(420.0_f32.min(widest), widest)
                         .min((width - 48.0).max(1.0))
                 }
+                Dialog::CreatePoll(_) if showcase_poll => {
+                    super::polls::SHOWCASE_CREATE_WIDTH - 2.0 * super::polls::SHOWCASE_CREATE_MARGIN
+                }
                 Dialog::CreatePoll(_) => 420.0,
+                Dialog::PollResults { .. } if showcase_results => {
+                    super::polls::SHOWCASE_RESULTS_WIDTH
+                        .min((ui.ctx().content_rect().width() - 64.0).max(180.0))
+                }
                 Dialog::SendLocation(_) => 420.0,
                 Dialog::PollResults { .. }
                 | Dialog::InteractiveList { .. }
                 | Dialog::MessageInfo { .. } => {
                     420.0_f32.min((ui.ctx().content_rect().width() - 64.0).max(180.0))
                 }
-                Dialog::Labels => 460.0,
                 Dialog::AddGroupMembers(_) => 420.0,
-                Dialog::ConfirmResetInviteLink(_)
+                Dialog::ConfirmDeleteList(_)
+                | Dialog::ConfirmResetInviteLink(_)
                 | Dialog::ConfirmRemoveMember { .. }
                 | Dialog::ConfirmJoinCallLink { .. } => 380.0,
-            });
+            };
+            ui.set_width(width.min(room));
             ui.spacing_mut().item_spacing.y = 8.0;
             match dialog {
                 Dialog::CreatePoll(chat) => super::polls::create(app, ui, &chat),
@@ -92,7 +195,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     message,
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
-                Dialog::Labels => super::labels::manager(app, ui, &palette),
+                Dialog::ConfirmDeleteList(id) => confirm_delete_list(app, ui, &id),
+                Dialog::Shortcuts if showcase_plain => shortcuts_showcase(app, ui),
+                Dialog::MediaGallery => {}
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
                 Dialog::ConfirmUnlink => confirm_unlink(app, ui),
@@ -105,6 +210,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::UnlockLockedChats => unlock_locked_chats(app, ui),
                 Dialog::ConfirmLockChat(id) => confirm_lock_chat(app, ui, &id),
                 Dialog::ConfirmDeleteChat(id) => confirm_delete_chat(app, ui, &id),
+                Dialog::ConfirmClearChat(id) if showcase_plain => {
+                    confirm_clear_chat_showcase(app, ui, &id)
+                }
                 Dialog::ConfirmClearChat(id) => confirm_clear_chat(app, ui, &id),
                 Dialog::ExportChat {
                     chat,
@@ -121,6 +229,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 } => confirm_delete_message(app, ui, &chat, &message, for_everyone),
                 Dialog::ConfirmRemoveStickerPack { name, dir } => {
                     confirm_remove_sticker_pack(app, ui, &name, dir)
+                }
+                Dialog::ConfirmRemoveWallpaperImage(path) => {
+                    confirm_remove_wallpaper_image(app, ui, path)
                 }
                 Dialog::ConfirmDeleteSelection {
                     chat,
@@ -189,7 +300,7 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         let heading = widgets::line(
             ui,
             label,
-            theme::semibold(18.0),
+            theme::TextStyle::TitleHeader.font(),
             palette.text,
             (ui.available_width() - 36.0).max(1.0),
             2,
@@ -215,7 +326,7 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         widgets::rich_text(
             ui,
             &crate::i18n::gettext(app.locale, "This list is no longer available."),
-            theme::regular(14.0),
+            theme::TextStyle::Body.font(),
             palette.secondary,
         );
         return;
@@ -234,7 +345,12 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         } else {
             crate::i18n::gettext(app.locale, "Connect to WhatsApp to reply")
         };
-        widgets::rich_text(ui, &reason, theme::regular(13.0), palette.secondary);
+        widgets::rich_text(
+            ui,
+            &reason,
+            theme::TextStyle::Secondary.font(),
+            palette.secondary,
+        );
     }
     ui.add_space(8.0);
     let height = (ui.ctx().content_rect().height() - 200.0).clamp(100.0, 420.0);
@@ -255,7 +371,7 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
                             widgets::rich_text(
                                 ui,
                                 section,
-                                theme::semibold(12.5),
+                                theme::TextStyle::CaptionStrong.font(),
                                 palette.secondary,
                             );
                             ui.add_space(4.0);
@@ -291,7 +407,7 @@ fn interactive_option(
     let title = super::widgets::line(
         ui,
         &option.title,
-        theme::medium(14.0),
+        theme::TextStyle::LabelButton.font(),
         palette.text,
         (width - 52.0).max(1.0),
         2,
@@ -300,7 +416,7 @@ fn interactive_option(
         super::widgets::line(
             ui,
             &option.description,
-            theme::regular(12.5),
+            theme::TextStyle::Caption.font(),
             palette.secondary,
             (width - 52.0).max(1.0),
             3,
@@ -371,7 +487,12 @@ fn unlock_locked_chats(app: &mut App, ui: &mut egui::Ui) {
             "Enter your local ZapFast code. Leaving the Locked tab or closing the window locks it again.",
         )
     };
-    theme::paragraph(ui, desc_text, theme::regular(13.0), palette.secondary);
+    theme::paragraph(
+        ui,
+        desc_text,
+        theme::TextStyle::Secondary.font(),
+        palette.secondary,
+    );
     let entry_id = ui.make_persistent_id("locked-code");
     let confirm_id = ui.make_persistent_id("locked-code-confirm");
     // TextEdit consumes Enter while surrendering focus. Capture and consume
@@ -380,58 +501,73 @@ fn unlock_locked_chats(app: &mut App, ui: &mut egui::Ui) {
         .memory(|memory| memory.has_focus(entry_id) || (setup && memory.has_focus(confirm_id)))
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     let local_code_hint = crate::i18n::gettext(app.locale, "Local code");
-    let entry = ui.add(
+    let mismatch = crate::i18n::gettext(app.locale, "That code did not match. Try again.");
+    ui.add_space(8.0);
+    let entry_empty = app.chat_lock_entry.is_empty();
+    let entry = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: &local_code_hint,
+            error: (app.chat_lock_error && !setup).then_some(mismatch.as_ref()),
+            ..widgets::Field::default()
+        },
         egui::TextEdit::singleline(&mut app.chat_lock_entry)
             .id(entry_id)
-            .password(true)
-            .hint_text(local_code_hint)
-            .desired_width(f32::INFINITY),
+            .password(true),
+        None,
     );
+    widgets::form_field_empty(ui, &entry, entry_empty);
     if ui.memory(|memory| memory.focused().is_none()) {
         entry.request_focus();
     }
     if setup {
         let confirm_code_hint = crate::i18n::gettext(app.locale, "Confirm code");
-        ui.add(
+        ui.add_space(widgets::FIELD_GAP);
+        let confirm_empty = app.chat_lock_confirm.is_empty();
+        let confirm = widgets::form_field(
+            ui,
+            &palette,
+            widgets::Field {
+                label: &confirm_code_hint,
+                error: app.chat_lock_error.then_some(mismatch.as_ref()),
+                ..widgets::Field::default()
+            },
             egui::TextEdit::singleline(&mut app.chat_lock_confirm)
                 .id(confirm_id)
-                .password(true)
-                .hint_text(confirm_code_hint)
-                .desired_width(f32::INFINITY),
+                .password(true),
+            None,
         );
-    }
-    if app.chat_lock_error {
-        theme::paragraph(
-            ui,
-            crate::i18n::gettext(app.locale, "That code did not match. Try again."),
-            theme::regular(13.0),
-            palette.danger,
-        );
+        widgets::form_field_empty(ui, &confirm, confirm_empty);
     }
     let ready = !app.chat_lock_entry.trim().is_empty()
         && (!setup || app.chat_lock_entry.trim() == app.chat_lock_confirm.trim());
+    ui.add_space(widgets::FIELD_GAP);
     ui.horizontal(|ui| {
-        let button_label = if setup {
-            crate::i18n::gettext(app.locale, "Set code and open")
-        } else {
-            crate::i18n::gettext(app.locale, "Open locked chats")
-        };
-        submit |= ui
-            .add_enabled_ui(ready, |ui| {
-                theme::pill_button(ui, &palette, &button_label, true)
-            })
-            .inner
-            .clicked();
-        if theme::pill_button(
-            ui,
-            &palette,
-            &crate::i18n::gettext(app.locale, "Cancel"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::CloseDialog);
-        }
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let button_label = if setup {
+                crate::i18n::gettext(app.locale, "Set code and open")
+            } else {
+                crate::i18n::gettext(app.locale, "Open locked chats")
+            };
+            submit |= ui
+                .add_enabled_ui(ready, |ui| {
+                    widgets::text_pill(ui, &palette, &button_label, true)
+                })
+                .inner
+                .clicked();
+            if widgets::text_pill(
+                ui,
+                &palette,
+                &crate::i18n::gettext(app.locale, "Cancel"),
+                false,
+            )
+            .clicked()
+            {
+                app.actions.push(Action::CloseDialog);
+            }
+        });
     });
     if submit && ready {
         let code = std::mem::take(&mut app.chat_lock_entry);
@@ -456,35 +592,30 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
             app.locale,
             "This moves the chat to the Locked tab, hiding it from the normal chat list, search, unread badges, and notifications. The lock status also syncs to your phone. Open Locked with a separate local ZapFast code to read it.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
     );
-    ui.horizontal(|ui| {
-        if theme::pill_button(
-            ui,
-            &palette,
-            &crate::i18n::gettext(app.locale, "Lock chat"),
-            true,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::SetLocked(id.to_owned(), true));
-            app.actions.push(Action::CloseDialog);
-            if app.settings.chat_lock_code_hash.is_none() {
-                app.actions.push(Action::OpenLockedFolder);
-            }
+    ui.add_space(12.0);
+    // The design system's footer: Cancel, then Lock chat at the right edge.
+    let cancel = crate::i18n::gettext(app.locale, "Cancel");
+    let lock = crate::i18n::gettext(app.locale, "Lock chat");
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(&cancel),
+        Some((&lock, widgets::FooterAction::Primary)),
+        true,
+    );
+    if press.confirm {
+        app.actions.push(Action::SetLocked(id.to_owned(), true));
+        app.actions.push(Action::CloseDialog);
+        if app.settings.chat_lock_code_hash.is_none() {
+            app.actions.push(Action::OpenLockedFolder);
         }
-        if theme::pill_button(
-            ui,
-            &palette,
-            &crate::i18n::gettext(app.locale, "Cancel"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::CloseDialog);
-        }
-    });
+    }
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
 }
 
 fn new_chat(app: &mut App, ui: &mut egui::Ui) {
@@ -557,6 +688,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
             }
             let add_contact = crate::i18n::gettext(app.locale, "Add contact");
             if super::chats::action_row(app, ui, Icon::Plus, &add_contact).clicked() {
+                app.new_contact_from_list = true;
                 app.actions.push(Action::ShowDialog(Dialog::NewContact));
             }
             if offer_self {
@@ -569,7 +701,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
                 theme::text(
                     ui,
                     crate::i18n::gettext(app.locale, "No matching contacts"),
-                    theme::regular(13.0),
+                    theme::TextStyle::Secondary.font(),
                     palette.secondary,
                 );
             }
@@ -659,7 +791,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
         theme::text(
             ui,
             crate::i18n::gettext(app.locale, "Forward to these chats?"),
-            theme::medium(14.5),
+            theme::TextStyle::LabelButton.font(),
             palette.text,
         );
         ui.add_space(8.0);
@@ -671,7 +803,12 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
             .show(ui, |ui| {
                 for id in &app.forward_recipients {
                     if let Some(chat) = app.chat(id) {
-                        theme::text(ui, app.chat_title(chat), theme::regular(14.0), palette.text);
+                        theme::text(
+                            ui,
+                            app.chat_title(chat),
+                            theme::TextStyle::Body.font(),
+                            palette.text,
+                        );
                     }
                 }
             });
@@ -773,7 +910,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
                     let line = super::widgets::line(
                         ui,
                         &title,
-                        theme::medium(14.5),
+                        theme::TextStyle::LabelButton.font(),
                         palette.text,
                         rect.width() - 90.0,
                         1,
@@ -803,7 +940,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
                 theme::text(
                     ui,
                     crate::i18n::gettext(app.locale, "No writable chats found"),
-                    theme::regular(13.5),
+                    theme::TextStyle::Compact.font(),
                     palette.secondary,
                 );
             }
@@ -822,32 +959,25 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
 fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     if app.forward_reviewing {
-        ui.horizontal(|ui| {
-            if theme::pill_button(
-                ui,
-                &palette,
-                &crate::i18n::gettext(app.locale, "Back"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::BackToForwardSelection);
-            }
-            if theme::pill_button(
-                ui,
-                &palette,
+        let press = widgets::dialog_footer(
+            ui,
+            &palette,
+            Some(&crate::i18n::gettext(app.locale, "Back")),
+            Some((
                 &crate::i18n::gettext(app.locale, "Forward"),
-                true,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::ConfirmForward);
-            }
-        });
+                widgets::FooterAction::Primary,
+            )),
+            true,
+        );
+        if press.cancel {
+            app.actions.push(Action::BackToForwardSelection);
+        }
+        if press.confirm {
+            app.actions.push(Action::ConfirmForward);
+        }
         return;
     }
     let count = app.forward_recipients.len();
-    // Keep the action visible even when the translated count needs truncation.
     let (label, action) = if count > 1 {
         (
             crate::i18n::gettext(app.locale, "Review recipients"),
@@ -859,38 +989,37 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
             Action::ConfirmForward,
         )
     };
-    ui.horizontal(|ui| {
-        let button_width = ui
-            .painter()
-            .layout_no_wrap(label.to_string(), theme::semibold(13.0), palette.on_accent)
-            .size()
-            .x
-            + 36.0;
-        let count_width =
-            (ui.available_width() - button_width - ui.spacing().item_spacing.x).max(1.0);
-        ui.allocate_ui(vec2(count_width, 20.0), |ui| {
-            theme::text(
-                ui,
-                crate::i18n::ngettext(
-                    app.locale,
-                    "{count} recipient selected",
-                    "{count} recipients selected",
-                    count as u32,
-                )
-                .replace("{count}", &count.to_string()),
-                theme::regular(13.5),
-                palette.secondary,
-            );
-        });
-        let button = ui
-            .add_enabled_ui(count > 0, |ui| {
-                theme::pill_button(ui, &palette, &label, true)
-            })
-            .inner;
-        if button.clicked() {
-            app.actions.push(action);
-        }
-    });
+    // The count on the left, the action on the right edge, as every
+    // dialog footer; a long translated count truncates, the action never.
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), widgets::PILL_HEIGHT),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            let button = ui
+                .add_enabled_ui(count > 0, |ui| {
+                    widgets::text_pill(ui, &palette, &label, true)
+                })
+                .inner;
+            if button.clicked() {
+                app.actions.push(action);
+            }
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                theme::text(
+                    ui,
+                    crate::i18n::ngettext(
+                        app.locale,
+                        "{count} recipient selected",
+                        "{count} recipients selected",
+                        count as u32,
+                    )
+                    .replace("{count}", &count.to_string()),
+                    theme::TextStyle::Body.font(),
+                    palette.secondary,
+                );
+            });
+        },
+    );
     // This UI lays out bottom-up: the note sits above the action row.
     let full = app.forward_limit > 1 && app.forward_recipients.len() >= app.forward_limit;
     let limit = if app.forward_limit == 1 {
@@ -918,7 +1047,7 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(limit)
-                    .font(theme::regular(13.0))
+                    .font(theme::TextStyle::Secondary.font())
                     .color(palette.secondary),
             )
             .wrap(),
@@ -944,7 +1073,12 @@ pub(crate) fn forwardable(chat: &crate::model::Chat) -> bool {
 fn title(ui: &mut egui::Ui, app: &mut App, label: &str) {
     let palette = app.palette;
     ui.horizontal(|ui| {
-        theme::text(ui, label, theme::bold(18.0), palette.text);
+        theme::text(
+            ui,
+            label,
+            theme::TextStyle::TitleSection.font(),
+            palette.text,
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let close = theme::icon_button(
                 ui,
@@ -1001,15 +1135,43 @@ fn shortcut_row(
             theme::text(
                 ui,
                 super::keys::label(keys),
-                theme::semibold(13.0),
+                theme::TextStyle::SecondaryStrong.font(),
                 palette.text,
             );
         });
         ui.allocate_ui_with_layout(vec2(rest, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_width(rest);
-            theme::paragraph(ui, what, theme::regular(13.0), palette.secondary);
+            theme::paragraph(
+                ui,
+                what,
+                theme::TextStyle::Secondary.font(),
+                palette.secondary,
+            );
         });
     });
+}
+
+/// Shows `area` with the scroll bar's lane in the dialog's right margin
+/// (24 px, wider than [`theme::SCROLL_LANE`]), so the rows still end under
+/// the title's close button and the bar never lies over them. `add` gets
+/// the width the rows may use.
+fn lane_in_margin<R>(
+    ui: &mut egui::Ui,
+    area: egui::ScrollArea,
+    add: impl FnOnce(&mut egui::Ui, f32) -> R,
+) -> R {
+    let width = ui.available_width();
+    let mut rect = ui.available_rect_before_wrap();
+    rect.max.x += theme::SCROLL_LANE;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
+    let inner = area
+        .show(&mut child, |ui| {
+            let inner_width = ui.available_width().min(width);
+            add(ui, inner_width)
+        })
+        .inner;
+    ui.allocate_space(vec2(width, child.min_rect().height()));
+    inner
 }
 
 fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
@@ -1027,7 +1189,7 @@ fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
             ui.painter()
                 .layout_no_wrap(
                     super::keys::label(keys),
-                    theme::semibold(13.0),
+                    theme::TextStyle::SecondaryStrong.font(),
                     egui::Color32::WHITE,
                 )
                 .size()
@@ -1039,37 +1201,33 @@ fn shortcuts(app: &mut App, ui: &mut egui::Ui) {
     // still cannot show scrolls, so the title and the close button stay.
     let width = ui.available_width();
     let columns = if width >= SHORTCUTS_WIDE { 2 } else { 1 };
-    let column = (width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
     let per_column = super::keys::SHORTCUTS.len().div_ceil(columns);
     let height = (ui.ctx().content_rect().height() - 190.0).max(120.0);
-    egui::ScrollArea::vertical()
+    let area = egui::ScrollArea::vertical()
         .id_salt("shortcuts")
         .max_height(height)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = SHORTCUTS_GUTTER;
-                for rows in super::keys::SHORTCUTS.chunks(per_column) {
-                    ui.allocate_ui_with_layout(
-                        vec2(column, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_width(column);
-                            ui.spacing_mut().item_spacing = vec2(18.0, 8.0);
-                            for (keys, what) in rows {
-                                shortcut_row(
-                                    ui,
-                                    &palette,
-                                    keys_width,
-                                    keys,
-                                    &super::keys::does(locale, what),
-                                );
-                            }
-                        },
-                    );
-                }
-            });
+        .auto_shrink([false, true]);
+    lane_in_margin(ui, area, |ui, inner_width| {
+        let column = (inner_width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = SHORTCUTS_GUTTER;
+            for rows in super::keys::SHORTCUTS.chunks(per_column) {
+                ui.allocate_ui_with_layout(vec2(column, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(column);
+                    ui.spacing_mut().item_spacing = vec2(20.0, 8.0);
+                    for (keys, what) in rows {
+                        shortcut_row(
+                            ui,
+                            &palette,
+                            keys_width,
+                            keys,
+                            &super::keys::does(locale, what),
+                        );
+                    }
+                });
+            }
         });
+    });
     ui.add_space(12.0);
     // The hint bar's × hides it; this brings it back.
     let mut hints = app.settings.show_shortcut_hints;
@@ -1091,20 +1249,30 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), egui::Sense::hover());
         theme::mark(ui, logo.center(), 44.0);
         ui.vertical(|ui| {
-            theme::text(ui, "ZapFast", theme::bold(17.0), palette.text);
+            theme::text(
+                ui,
+                "ZapFast",
+                theme::TextStyle::TitleSection.font(),
+                palette.text,
+            );
             let version_label = crate::i18n::gettext(app.locale, "Version {version}")
                 .replace("{version}", env!("CARGO_PKG_VERSION"));
-            theme::text(ui, version_label, theme::regular(13.0), palette.secondary);
+            theme::text(
+                ui,
+                version_label,
+                theme::TextStyle::Secondary.font(),
+                palette.secondary,
+            );
         });
     });
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     theme::paragraph(
         ui,
         crate::i18n::gettext(
             app.locale,
             "A native WhatsApp client written in Rust with egui. It connects through whatsapp-rust. Messages are end-to-end encrypted on this device.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.text,
     );
     theme::paragraph(
@@ -1113,15 +1281,15 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
             app.locale,
             "This is an unofficial client. Using it may be against WhatsApp's terms of service and could get an account suspended.",
         ),
-        theme::regular(12.5),
+        theme::TextStyle::Caption.font(),
         palette.secondary,
     );
-    ui.add_space(6.0);
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
         if theme::link(
             ui,
             crate::i18n::gettext(app.locale, "Source code"),
-            theme::medium(13.0),
+            theme::TextStyle::SecondaryMedium.font(),
             palette.link,
         )
         .clicked()
@@ -1129,17 +1297,23 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
             app.actions
                 .push(Action::OpenUrl(env!("CARGO_PKG_REPOSITORY").to_owned()));
         }
-        theme::text(ui, "·", theme::regular(13.0), palette.dim);
-        if theme::link(ui, "whatsapp-rust", theme::medium(13.0), palette.link).clicked() {
+        theme::text(ui, "·", theme::TextStyle::Secondary.font(), palette.dim);
+        if theme::link(
+            ui,
+            "whatsapp-rust",
+            theme::TextStyle::SecondaryMedium.font(),
+            palette.link,
+        )
+        .clicked()
+        {
             app.actions.push(Action::OpenUrl(
                 "https://github.com/oxidezap/whatsapp-rust".to_owned(),
             ));
         }
     });
     ui.add_space(4.0);
-    if super::widgets::credit(ui, &palette, app.locale) {
-        app.actions
-            .push(Action::OpenUrl(super::widgets::AUTHOR_URL.to_owned()));
+    if let Some(url) = super::widgets::credit(ui, &palette, app.locale) {
+        app.actions.push(Action::OpenUrl(url.to_owned()));
     }
 }
 
@@ -1177,10 +1351,8 @@ fn confirm_delete_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
 
 fn confirm_clear_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
     let locale = app.locale;
-    let name = app.chat(id).map_or_else(
-        || crate::i18n::gettext(locale, "this chat").into_owned(),
-        |chat| chat.name.clone(),
-    );
+    let name = clear_chat_subject(app, id)
+        .unwrap_or_else(|| crate::i18n::gettext(locale, "this chat").into_owned());
     let body = crate::i18n::gettext(
         locale,
         "This clears every message in your chat with {name}, including downloaded media, on this computer and on your phone. The chat itself stays. It cannot be undone.",
@@ -1194,6 +1366,386 @@ fn confirm_clear_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
         &crate::i18n::gettext(locale, "Clear chat"),
         [Action::ClearChat(id.to_owned())],
     );
+}
+
+/// Who a clear-chat dialog names: a group by its title; a person by the
+/// name saved in the address book, or else by their phone number, never
+/// by the name they gave their own profile. `None` for a chat not loaded.
+pub(crate) fn clear_chat_subject(app: &App, id: &str) -> Option<String> {
+    let chat = app.chat(id)?;
+    if chat.is_group() || app.me.as_deref() == Some(id) {
+        return Some(app.chat_title(chat));
+    }
+    let contact = app.contacts.get(id);
+    if let Some(saved) = contact
+        .and_then(|contact| contact.full_name.as_deref())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        return Some(saved.to_owned());
+    }
+    // A chat filed under a name with no contact behind it carries the name
+    // the phone's address book gave it; a known contact without a saved
+    // name is not in the address book.
+    if contact.is_none()
+        && !chat.name.trim().is_empty()
+        && !crate::model::is_number_only(&chat.name)
+    {
+        return Some(chat.name.clone());
+    }
+    Some(match crate::model::phone_of(id) {
+        Some(digits) => crate::util::phone(digits),
+        None => app.chat_title(chat),
+    })
+}
+
+/// The radius, inner margin and width of the showcase's plain dialogs.
+const SHOWCASE_DIALOG_RADIUS: u8 = 16;
+const SHOWCASE_DIALOG_MARGIN: f32 = 24.0;
+/// The least room between a dialog card and the window edge.
+const WINDOW_GAP: f32 = 16.0;
+const SHOWCASE_CLEAR_WIDTH: f32 = 432.0;
+
+/// The dialogs the showcase draws as a plain card: the shortcuts and every
+/// destructive confirmation.
+fn plain_in_showcase(dialog: &Dialog) -> bool {
+    matches!(
+        dialog,
+        Dialog::Shortcuts
+            | Dialog::ConfirmClearChat(_)
+            | Dialog::ConfirmDeleteChat(_)
+            | Dialog::ConfirmBlock { .. }
+            | Dialog::ConfirmUnlink
+            | Dialog::ConfirmRemoveAccount(_)
+            | Dialog::ConfirmClearMediaCache(_)
+            | Dialog::ConfirmLeaveGroup(_)
+            | Dialog::ConfirmDeleteMessage { .. }
+            | Dialog::ConfirmDeleteSelection { .. }
+            | Dialog::ConfirmRemoveStickerPack { .. }
+            | Dialog::ConfirmRemoveWallpaperImage(_)
+            | Dialog::ConfirmStartOver
+            | Dialog::ConfirmDeleteList(_)
+            | Dialog::ConfirmResetInviteLink(_)
+            | Dialog::ConfirmRemoveMember { .. }
+            | Dialog::ConfirmJoinCallLink { .. }
+    )
+}
+
+/// The showcase's heading and quiet paragraphs over a confirmation's
+/// buttons, as WhatsApp Web asks before something it cannot undo.
+fn showcase_question(ui: &mut egui::Ui, palette: &theme::Palette, heading: &str, body: &[&str]) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    theme::paragraph(
+        ui,
+        heading,
+        theme::TextStyle::TitleDialog.font(),
+        palette.text,
+    );
+    ui.add_space(16.0);
+    for (index, paragraph) in body.iter().enumerate() {
+        if index > 0 {
+            ui.add_space(8.0);
+        }
+        theme::paragraph(
+            ui,
+            *paragraph,
+            theme::TextStyle::Body.font(),
+            palette.secondary,
+        );
+    }
+    ui.add_space(32.0);
+}
+
+/// The showcase's foot: Cancel and the red button at the right edge. True
+/// when the red one is clicked; Cancel closes the dialog itself.
+fn showcase_confirm_row(app: &mut App, ui: &mut egui::Ui, button: &str, enabled: bool) -> bool {
+    showcase_confirm_row_as(app, ui, button, enabled, true)
+}
+
+/// [`showcase_confirm_row`] whose last button is the red one when the
+/// action destroys something, and the primary one when it does not.
+fn showcase_confirm_row_as(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    button: &str,
+    enabled: bool,
+    danger: bool,
+) -> bool {
+    let palette = app.palette;
+    let cancel = crate::i18n::gettext(app.locale, "Cancel");
+    // The design system's footer: one 40 px row. A bare `with_layout` here
+    // took all the height left, so the card grew to the window's.
+    let kind = if danger {
+        widgets::FooterAction::Danger
+    } else {
+        widgets::FooterAction::Primary
+    };
+    let press = widgets::dialog_footer(ui, &palette, Some(&cancel), Some((button, kind)), enabled);
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
+    press.confirm
+}
+
+/// The showcase's clear-chat confirmation, as WhatsApp Web asks it: the
+/// person or group in the title, one quiet paragraph, and the two buttons
+/// at the foot's right edge.
+fn confirm_clear_chat_showcase(app: &mut App, ui: &mut egui::Ui, id: &str) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let name = clear_chat_subject(app, id)
+        .unwrap_or_else(|| crate::i18n::gettext(locale, "this chat").into_owned());
+    let heading = crate::i18n::gettext(locale, "Clear chat with {name}?").replace("{name}", &name);
+    let body = crate::i18n::gettext(
+        locale,
+        "Every message, including downloaded media, is removed from this computer and your phone. The chat itself stays. This cannot be undone.",
+    );
+    showcase_question(ui, &palette, &heading, &[&body]);
+    let clear = crate::i18n::gettext(locale, "Clear chat");
+    if showcase_confirm_row(app, ui, &clear, true) {
+        app.actions.push(Action::ClearChat(id.to_owned()));
+        app.actions.push(Action::CloseDialog);
+    }
+}
+
+/// One piece of a shortcut's keys: a key in its own pill, or the word
+/// between two ways to press it ("/") or two steps of one (",").
+#[derive(Debug, PartialEq, Eq)]
+enum KeyPart {
+    Key(String),
+    Or,
+    Then,
+}
+
+/// Splits a shortcut as `keys::SHORTCUTS` writes it into its pills:
+/// `Ctrl+Shift+[ / ]` is Ctrl, Shift, [, or ]; `Ctrl++` is Ctrl and +.
+fn key_parts(label: &str) -> Vec<KeyPart> {
+    let mut parts = Vec::new();
+    for (index, alternative) in label.split(" / ").enumerate() {
+        if index > 0 {
+            parts.push(KeyPart::Or);
+        }
+        for (step, chord) in alternative.split(", ").enumerate() {
+            if step > 0 {
+                parts.push(KeyPart::Then);
+            }
+            parts.extend(chord_keys(chord).into_iter().map(KeyPart::Key));
+        }
+    }
+    parts
+}
+
+/// The keys of one chord, split at each `+` that joins two of them; a key
+/// that is itself `+` stays one.
+fn chord_keys(chord: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut rest = chord.trim();
+    loop {
+        let first = rest.chars().next().map_or(0, char::len_utf8);
+        match rest[first..].find('+').map(|index| index + first) {
+            Some(index) => {
+                keys.push(rest[..index].to_owned());
+                rest = &rest[index + 1..];
+            }
+            None => {
+                if !rest.is_empty() {
+                    keys.push(rest.to_owned());
+                }
+                break;
+            }
+        }
+    }
+    keys
+}
+
+/// The height of a showcase shortcut row with one line of text.
+const SHOWCASE_SHORTCUT_ROW: f32 = 40.0;
+
+/// One showcase shortcut, `width` wide: what it does on the left, wrapped
+/// when it must, and its keys as pills on the right.
+fn shortcut_pill_row(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    width: f32,
+    keys: &str,
+    what: &str,
+    min_height: f32,
+) {
+    let painter = ui.painter().clone();
+    let key_font = theme::TextStyle::MetaMedium.font();
+    let label = super::keys::label(keys);
+    // Each piece with whether it is a key, which gets a pill.
+    let parts: Vec<(bool, std::sync::Arc<egui::Galley>)> = key_parts(&label)
+        .into_iter()
+        .map(|part| match part {
+            KeyPart::Key(key) => (
+                true,
+                painter.layout_no_wrap(key, key_font.clone(), palette.text),
+            ),
+            KeyPart::Or => (
+                false,
+                painter.layout_no_wrap("/".to_owned(), key_font.clone(), palette.secondary),
+            ),
+            KeyPart::Then => (
+                false,
+                painter.layout_no_wrap(",".to_owned(), key_font.clone(), palette.secondary),
+            ),
+        })
+        .collect();
+    let pill = |galley: &egui::Galley| (galley.size().x + 16.0).max(24.0);
+    let gap = 4.0;
+    let keys_width = parts
+        .iter()
+        .map(|(key, galley)| if *key { pill(galley) } else { galley.size().x })
+        .sum::<f32>()
+        + gap * parts.len().saturating_sub(1) as f32;
+    let text_width = (width - keys_width - 16.0).max(60.0);
+    let text = painter.layout(
+        what.to_owned(),
+        theme::TextStyle::Body.font(),
+        palette.text,
+        text_width,
+    );
+    let height = min_height.max(shortcut_row_height(&text));
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let spoken = format!("{what}: {label}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    painter.galley(
+        pos2(rect.left(), rect.center().y - text.size().y / 2.0),
+        text,
+        palette.text,
+    );
+    let mut x = rect.right() - keys_width;
+    for (key, galley) in parts {
+        if key {
+            let size = vec2(pill(&galley), 24.0);
+            let pill_rect = Rect::from_min_size(pos2(x, rect.center().y - 12.0), size);
+            painter.rect_filled(pill_rect, 12.0, palette.surface);
+            painter.galley(
+                pill_rect.center() - galley.size() / 2.0,
+                galley,
+                palette.text,
+            );
+            x += size.x + gap;
+        } else {
+            let size = galley.size();
+            painter.galley(
+                pos2(x, rect.center().y - size.y / 2.0),
+                galley,
+                palette.secondary,
+            );
+            x += size.x + gap;
+        }
+    }
+}
+
+/// The height a shortcut row needs for its wrapped description.
+fn shortcut_row_height(text: &egui::Galley) -> f32 {
+    SHOWCASE_SHORTCUT_ROW.max(text.size().y + 16.0)
+}
+
+/// Measures the row [`shortcut_pill_row`] draws for `keys`, so the cells of
+/// one line can share the tallest height.
+fn measure_shortcut_row(ui: &egui::Ui, width: f32, keys: &str, what: &str) -> f32 {
+    let painter = ui.painter();
+    let key_font = theme::TextStyle::MetaMedium.font();
+    let keys_width = key_parts(&super::keys::label(keys))
+        .into_iter()
+        .map(|part| {
+            let text = match part {
+                KeyPart::Key(key) => key,
+                KeyPart::Or => "/".to_owned(),
+                KeyPart::Then => ",".to_owned(),
+            };
+            let is_key = !matches!(text.as_str(), "/" | ",");
+            let size = painter
+                .layout_no_wrap(text, key_font.clone(), egui::Color32::PLACEHOLDER)
+                .size()
+                .x;
+            if is_key {
+                (size + 16.0).max(24.0)
+            } else {
+                size
+            }
+        })
+        .collect::<Vec<_>>();
+    let total = keys_width.iter().sum::<f32>() + 4.0 * keys_width.len().saturating_sub(1) as f32;
+    let text = painter.layout(
+        what.to_owned(),
+        theme::TextStyle::Body.font(),
+        egui::Color32::PLACEHOLDER,
+        (width - total - 16.0).max(60.0),
+    );
+    shortcut_row_height(&text)
+}
+
+/// The showcase's keyboard shortcuts, as WhatsApp Web lists them: a 20 px
+/// title with the close button, then two columns of rows whose keys sit in
+/// pills on the right.
+fn shortcuts_showcase(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.horizontal(|ui| {
+        theme::text(
+            ui,
+            crate::i18n::gettext(locale, "Keyboard shortcuts"),
+            theme::TextStyle::TitleDialog.font(),
+            palette.text,
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if theme::icon_button(
+                ui,
+                Icon::X,
+                20.0,
+                palette.secondary,
+                palette.text,
+                &crate::i18n::gettext(locale, "Close"),
+            )
+            .clicked()
+            {
+                app.actions.push(Action::CloseDialog);
+            }
+        });
+    });
+    ui.add_space(16.0);
+    let width = ui.available_width();
+    let columns = if width >= SHORTCUTS_WIDE { 2 } else { 1 };
+    let rows = super::keys::SHORTCUTS.len().div_ceil(columns);
+    // End the visible part halfway through a row, so a list that goes on
+    // shows it does.
+    let room = (ui.ctx().content_rect().height() - 220.0).max(120.0);
+    let height = ((room / SHOWCASE_SHORTCUT_ROW).floor() - 0.5) * SHOWCASE_SHORTCUT_ROW;
+    let area = egui::ScrollArea::vertical()
+        .id_salt("shortcuts")
+        .max_height(height)
+        .auto_shrink([false, true])
+        .min_scrolled_height(height)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+    lane_in_margin(ui, area, |ui, inner_width| {
+        let column = (inner_width - SHORTCUTS_GUTTER * (columns - 1) as f32) / columns as f32;
+        ui.spacing_mut().item_spacing = vec2(SHORTCUTS_GUTTER, 0.0);
+        // Read left to right, line by line, so the list keeps its order
+        // while it scrolls; both cells of a line share the taller height.
+        for row in 0..rows {
+            let line: Vec<(&str, String)> = (0..columns)
+                .filter_map(|column| super::keys::SHORTCUTS.get(row * columns + column))
+                .map(|(keys, what)| (*keys, super::keys::does(locale, what).into_owned()))
+                .collect();
+            let height = line
+                .iter()
+                .map(|(keys, what)| measure_shortcut_row(ui, column, keys, what))
+                .fold(0.0, f32::max);
+            ui.horizontal_top(|ui| {
+                for (keys, what) in &line {
+                    shortcut_pill_row(ui, &palette, column, keys, what, height);
+                }
+            });
+        }
+    });
 }
 
 fn join_group(app: &mut App, ui: &mut egui::Ui) {
@@ -1218,14 +1770,19 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
         }
         InviteState::Failed(error) => {
             title(ui, app, &crate::i18n::gettext(app.locale, "Group invite"));
-            theme::paragraph(ui, error, theme::regular(13.5), palette.text);
+            theme::paragraph(ui, error, theme::TextStyle::Compact.font(), palette.text);
             cancel_row(app, ui);
             return;
         }
         InviteState::Ready(info) => (info, false),
         InviteState::Joining(info) => (info, true),
     };
-    super::widgets::rich_text(ui, &info.subject, theme::semibold(17.0), palette.text);
+    super::widgets::rich_text(
+        ui,
+        &info.subject,
+        theme::TextStyle::TitleHeader.font(),
+        palette.text,
+    );
     let members = crate::i18n::ngettext(app.locale, "{} member", "{} members", info.members as u32)
         .replace("{}", &info.members.to_string());
     ui.label(egui::RichText::new(members).color(palette.secondary));
@@ -1234,7 +1791,12 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .max_height(140.0)
             .show(ui, |ui| {
-                super::widgets::rich_text(ui, description, theme::regular(13.5), palette.text);
+                super::widgets::rich_text(
+                    ui,
+                    description,
+                    theme::TextStyle::Compact.font(),
+                    palette.text,
+                );
             });
     }
     let member = app.chats.iter().any(|chat| chat.id == info.id);
@@ -1246,11 +1808,11 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
                 app.locale,
                 "An admin must approve your request before you join.",
             ),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
     }
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let label = match (member, info.approval) {
@@ -1264,12 +1826,12 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
                 label
             };
             let join = ui.add_enabled_ui(!joining, |ui| {
-                theme::pill_button(ui, &palette, &button_text, true)
+                widgets::text_pill(ui, &palette, &button_text, true)
             });
             if join.inner.clicked() {
                 app.actions.push(Action::JoinGroup);
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Cancel"),
@@ -1285,10 +1847,10 @@ fn join_group(app: &mut App, ui: &mut egui::Ui) {
 
 fn cancel_row(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Close"),
@@ -1313,7 +1875,7 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(locale, "Downloading the pack…"),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.secondary,
             );
         });
@@ -1322,7 +1884,12 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
     };
     title(ui, app, &pack.name);
     if !publisher.trim().is_empty() {
-        theme::text(ui, &publisher, theme::regular(13.0), palette.secondary);
+        theme::text(
+            ui,
+            &publisher,
+            theme::TextStyle::Secondary.font(),
+            palette.secondary,
+        );
     }
     egui::ScrollArea::vertical()
         .max_height(320.0)
@@ -1330,10 +1897,10 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             super::picker::sticker_preview_grid(ui, &palette, &pack.stickers, app.window_focused);
         });
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(locale, "Add to my stickers"),
@@ -1343,7 +1910,7 @@ fn sticker_pack(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::AddStickerPack);
             }
-            if theme::pill_button(ui, &palette, &crate::i18n::gettext(locale, "Close"), false)
+            if widgets::text_pill(ui, &palette, &crate::i18n::gettext(locale, "Close"), false)
                 .clicked()
             {
                 app.actions.push(Action::CloseDialog);
@@ -1425,7 +1992,7 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
         theme::text(
             ui,
             crate::i18n::gettext(locale, "Size"),
-            theme::regular(13.0),
+            theme::TextStyle::Secondary.font(),
             palette.secondary,
         );
         ui.spacing_mut().slider_width = ui.available_width() - 8.0;
@@ -1440,45 +2007,36 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
             theme::text(
                 ui,
                 crate::i18n::gettext(locale, "Keep the transparent background"),
-                theme::regular(13.0),
+                theme::TextStyle::Secondary.font(),
                 palette.text,
             );
         });
     }
-    Frame::new()
-        .fill(palette.surface)
-        .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut draft.emojis)
-                    .id(egui::Id::unique("sticker-maker-emojis"))
-                    .hint_text(
-                        egui::RichText::new(crate::i18n::gettext(
-                            locale,
-                            "Emojis that describe it, like 😂 or ❤️",
-                        ))
-                        .color(palette.dim)
-                        .font(theme::regular(13.0)),
-                    )
-                    .font(theme::regular(13.0))
-                    .text_color(palette.text)
-                    .frame(Frame::NONE)
-                    .desired_width(f32::INFINITY),
-            );
-        });
+    let emojis_label = crate::i18n::gettext(locale, "Emojis that describe it, like 😂 or ❤️");
+    let empty = draft.emojis.is_empty();
+    let field = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: emojis_label.as_ref(),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut draft.emojis).id(egui::Id::unique("sticker-maker-emojis")),
+        None,
+    );
+    widgets::form_field_empty(ui, &field, empty);
     app.sticker_draft = Some(draft);
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     let can_send = app.open_chat.is_some();
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if can_send
-                && theme::pill_button(ui, &palette, &crate::i18n::gettext(locale, "Send"), true)
+                && widgets::text_pill(ui, &palette, &crate::i18n::gettext(locale, "Send"), true)
                     .clicked()
             {
                 app.actions.push(Action::MakeSticker { send: true });
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(locale, "Add to favorites"),
@@ -1488,7 +2046,7 @@ fn sticker_maker(app: &mut App, ui: &mut egui::Ui) {
             {
                 app.actions.push(Action::MakeSticker { send: false });
             }
-            if theme::pill_button(ui, &palette, &crate::i18n::gettext(locale, "Cancel"), false)
+            if widgets::text_pill(ui, &palette, &crate::i18n::gettext(locale, "Cancel"), false)
                 .clicked()
             {
                 app.actions.push(Action::CloseDialog);
@@ -1609,6 +2167,21 @@ fn confirm_remove_sticker_pack(
     );
 }
 
+fn confirm_remove_wallpaper_image(app: &mut App, ui: &mut egui::Ui, path: std::path::PathBuf) {
+    let locale = app.locale;
+    confirm_destructive(
+        app,
+        ui,
+        &crate::i18n::gettext(locale, "Remove image?"),
+        &[&crate::i18n::gettext(
+            locale,
+            "It leaves your list of wallpapers.",
+        )],
+        &crate::i18n::gettext(locale, "Remove"),
+        [Action::RemoveWallpaperImage(path)],
+    );
+}
+
 fn confirm_unlink(app: &mut App, ui: &mut egui::Ui) {
     let locale = app.locale;
     confirm_destructive(
@@ -1681,62 +2254,56 @@ pub(super) fn confirm_destructive(
     actions: impl IntoIterator<Item = Action>,
 ) {
     let palette = app.palette;
-    title(ui, app, heading);
-    for (index, paragraph) in body.iter().enumerate() {
-        let (font, colour) = if index == 0 {
-            (theme::regular(13.5), palette.text)
-        } else {
-            (theme::regular(13.0), palette.secondary)
-        };
-        theme::paragraph(ui, *paragraph, font, colour);
+    let enabled = !matches!(app.dialog, Some(Dialog::ConfirmBlock { .. }))
+        || (app.is_connected() && app.blocklist.editable());
+    showcase_question(ui, &palette, heading, body);
+    if showcase_confirm_row(app, ui, button, enabled) {
+        app.actions.extend(actions);
+        app.actions.push(Action::CloseDialog);
     }
-    ui.add_space(10.0);
-    let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let enabled = !matches!(app.dialog, Some(Dialog::ConfirmBlock { .. }))
-                || (app.is_connected() && app.blocklist.editable());
-            if ui
-                .add_enabled_ui(enabled, |ui| danger_button(ui, app, button))
-                .inner
-                .clicked()
-            {
-                app.actions.extend(actions);
-                app.actions.push(Action::CloseDialog);
-            }
-            if theme::pill_button(ui, &palette, &cancel, false).clicked() {
-                app.actions.push(Action::CloseDialog);
-            }
-        });
-    });
 }
 
 /// Asks before revoking a group's invite link: everyone holding the old
 /// one loses the way in.
+/// Asks before a list is deleted. The chats keep everything but the list.
+fn confirm_delete_list(app: &mut App, ui: &mut egui::Ui, id: &str) {
+    let locale = app.locale;
+    let name = app
+        .labels
+        .iter()
+        .find(|label| label.id == id)
+        .map(|label| label.name.clone())
+        .unwrap_or_default();
+    let heading = crate::i18n::gettext(locale, "Delete this list?");
+    let body = crate::i18n::gettext(
+        locale,
+        "The list \"{name}\" goes away. Its chats stay where they are.",
+    )
+    .replace("{name}", &name);
+    let button = crate::i18n::gettext(locale, "Delete list");
+    confirm_destructive(
+        app,
+        ui,
+        &heading,
+        &[&body],
+        &button,
+        [Action::DeleteLabel(id.to_owned())],
+    );
+}
+
 fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
     let palette = app.palette;
     let locale = app.locale;
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Reset the invite link?").as_ref(),
+    let heading = crate::i18n::gettext(locale, "Reset the invite link?");
+    let body = crate::i18n::gettext(
+        locale,
+        "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
     );
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "The current link will stop working, and nobody can join with it any more. A new link replaces it.",
-        ),
-        theme::regular(13.5),
-        palette.text,
-    );
-    ui.add_space(10.0);
-    confirm_buttons(
-        app,
-        ui,
-        crate::i18n::gettext(locale, "Reset link").as_ref(),
-        Action::ResetInviteLink(chat.to_owned()),
-    );
+    showcase_question(ui, &palette, &heading, &[&body]);
+    let reset = crate::i18n::gettext(locale, "Reset link");
+    if showcase_confirm_row(app, ui, &reset, true) {
+        app.actions.push(Action::ResetInviteLink(chat.to_owned()));
+    }
 }
 
 /// Asks before joining a call link: the message, button or preview that
@@ -1744,11 +2311,6 @@ fn confirm_reset_invite_link(app: &mut App, ui: &mut egui::Ui, chat: &str) {
 fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video: bool) {
     let palette = app.palette;
     let locale = app.locale;
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Join the call?").as_ref(),
-    );
     let said = if video {
         crate::i18n::gettext(
             locale,
@@ -1760,14 +2322,13 @@ fn confirm_join_call_link(app: &mut App, ui: &mut egui::Ui, token: String, video
             "This link joins a voice call. Your microphone turns on as you join.",
         )
     };
-    theme::paragraph(ui, said, theme::regular(13.5), palette.text);
-    ui.add_space(10.0);
-    confirm_buttons(
-        app,
-        ui,
-        crate::i18n::gettext(locale, "Join").as_ref(),
-        Action::JoinCallLink { token, video },
-    );
+    let heading = crate::i18n::gettext(locale, "Join the call?");
+    let join = crate::i18n::gettext(locale, "Join");
+    // Joining destroys nothing: the primary button, not the red one.
+    showcase_question(ui, &palette, &heading, &[&said]);
+    if showcase_confirm_row_as(app, ui, &join, true, false) {
+        app.actions.push(Action::JoinCallLink { token, video });
+    }
 }
 
 /// Asks before removing someone from a group.
@@ -1779,53 +2340,25 @@ fn confirm_remove_member(app: &mut App, ui: &mut egui::Ui, chat: &str, member: &
         .chat(chat)
         .map(|chat| app.chat_title(chat))
         .unwrap_or_default();
-    title(
-        ui,
-        app,
-        crate::i18n::gettext(locale, "Remove from the group?").as_ref(),
-    );
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "{name} will no longer receive messages from {group}. You can add them again later.",
-        )
-        .replace("{name}", &name)
-        .replace("{group}", &group),
-        theme::regular(13.5),
-        palette.text,
-    );
-    ui.add_space(10.0);
-    confirm_buttons(
-        app,
-        ui,
-        crate::i18n::gettext(locale, "Remove").as_ref(),
-        Action::ChangeGroupMember {
+    let heading = crate::i18n::gettext(locale, "Remove from the group?");
+    let body = crate::i18n::gettext(
+        locale,
+        "{name} will no longer receive messages from {group}. You can add them again later.",
+    )
+    .replace("{name}", &name)
+    .replace("{group}", &group);
+    showcase_question(ui, &palette, &heading, &[&body]);
+    let remove = crate::i18n::gettext(locale, "Remove");
+    if showcase_confirm_row(app, ui, &remove, true) {
+        app.actions.push(Action::ChangeGroupMember {
             chat: chat.to_owned(),
             member: member.to_owned(),
             change: crate::group_admin::MemberChange::Remove,
-        },
-    );
-}
-
-/// A destructive button and Cancel, at the right.
-fn confirm_buttons(app: &mut App, ui: &mut egui::Ui, label: &str, action: Action) {
-    let palette = app.palette;
-    let cancel = crate::i18n::gettext(app.locale, "Cancel");
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if danger_button(ui, app, label).clicked() {
-                app.actions.push(action);
-            }
-            if theme::pill_button(ui, &palette, cancel.as_ref(), false).clicked() {
-                app.actions.push(Action::CloseDialog);
-            }
         });
-    });
+    }
 }
 
 fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
-    let palette = app.palette;
     let chat = app.chat(id);
     let archived = chat.is_some_and(|chat| chat.archived);
     let channel = chat.is_some_and(crate::model::Chat::is_channel);
@@ -1835,57 +2368,69 @@ fn confirm_leave_group(app: &mut App, ui: &mut egui::Ui, id: &str) {
     } else {
         crate::i18n::gettext(locale, "Leave this group?")
     };
-    title(ui, app, question.as_ref());
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            locale,
-            "You will not receive new messages. The local history stays on this computer.",
-        ),
-        theme::regular(13.5),
-        palette.text,
-    );
-    ui.add_space(10.0);
-    let leave_label = if channel {
+    leave_group_showcase(app, ui, id, question.as_ref(), archived, channel);
+}
+
+/// The leave confirmation's foot: "Also archive" as a check box when the
+/// chat is not archived yet, then Cancel and the red Leave at the right
+/// edge. Two actions, never a third text-only button (WhatsApp asks the
+/// same with a check box).
+fn leave_group_choice(app: &mut App, ui: &mut egui::Ui, id: &str, archived: bool, channel: bool) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let key = egui::Id::unique(("leave-group-archive", id));
+    let mut archive = !archived && ui.data(|data| data.get_temp(key).unwrap_or(false));
+    if !archived {
+        let label = if channel {
+            crate::i18n::gettext(locale, "Also archive this channel")
+        } else {
+            crate::i18n::gettext(locale, "Also archive this group")
+        };
+        if widgets::check_row(ui, &palette, "leave-group-archive", &label, &mut archive) {
+            ui.data_mut(|data| data.insert_temp(key, archive));
+        }
+        ui.add_space(16.0);
+    }
+    let leave = if channel {
         crate::i18n::gettext(locale, "Leave channel")
     } else {
         crate::i18n::gettext(locale, "Leave group")
     };
-    if danger_button(ui, app, leave_label.as_ref()).clicked() {
+    let cancel = crate::i18n::gettext(locale, "Cancel");
+    let press = widgets::dialog_footer(
+        ui,
+        &palette,
+        Some(&cancel),
+        Some((&leave, widgets::FooterAction::Danger)),
+        true,
+    );
+    if press.cancel {
+        app.actions.push(Action::CloseDialog);
+    }
+    if press.confirm {
         app.actions.push(Action::LeaveGroup {
             chat: id.to_owned(),
-            archive: false,
+            archive,
         });
     }
-    if !archived {
-        ui.add_space(4.0);
-        let archive_label = if channel {
-            crate::i18n::gettext(locale, "Leave channel and archive")
-        } else {
-            crate::i18n::gettext(locale, "Leave group and archive")
-        };
-        if theme::pill_button(ui, &palette, archive_label.as_ref(), false).clicked() {
-            app.actions.push(Action::LeaveGroup {
-                chat: id.to_owned(),
-                archive: true,
-            });
-        }
-    }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if theme::pill_button(
-                ui,
-                &palette,
-                crate::i18n::gettext(locale, "Cancel").as_ref(),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CloseDialog);
-            }
-        });
-    });
+}
+/// The showcase's leave confirmation: the plain card's heading and
+/// paragraph, then [`leave_group_choice`].
+fn leave_group_showcase(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    id: &str,
+    question: &str,
+    archived: bool,
+    channel: bool,
+) {
+    let palette = app.palette;
+    let body = crate::i18n::gettext(
+        app.locale,
+        "You will not receive new messages. The local history stays on this computer.",
+    );
+    showcase_question(ui, &palette, question, &[&body]);
+    leave_group_choice(app, ui, id, archived, channel);
 }
 
 fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
@@ -1901,45 +2446,30 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
             app.locale,
             "Enter the WhatsApp phone number with its country code. Do not include a plus sign or leading zero. You will get a code to enter on the phone.",
         ),
-        theme::regular(13.0),
+        theme::TextStyle::Secondary.font(),
         palette.secondary,
     );
     ui.add_space(4.0);
     let id = egui::Id::unique("pair-phone");
     let submit = ui.memory(|memory| memory.has_focus(id))
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    let field = Frame::new()
-        .fill(palette.surface)
-        .corner_radius(CornerRadius::same(theme::RADIUS))
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                // Set the row height from the field instead of the shorter label.
-                ui.set_min_height(
-                    ui.ctx()
-                        .fonts_mut(|fonts| fonts.row_height(&theme::regular(16.0)))
-                        + 4.0,
-                );
-                theme::text(ui, "+", theme::semibold(16.0), palette.secondary);
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut app.pair_phone)
-                        .id(id)
-                        .hint_text(
-                            egui::RichText::new("15551234567")
-                                .color(palette.dim)
-                                .font(theme::regular(16.0)),
-                        )
-                        .font(theme::regular(16.0))
-                        .text_color(palette.text)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(f32::INFINITY),
-                );
-                if !response.has_focus() && app.pair_phone.is_empty() {
-                    response.request_focus();
-                }
-            });
-        });
-    theme::focus_outline(ui, id, field.response.rect, f32::from(theme::RADIUS));
+    let phone_label = crate::i18n::gettext(app.locale, "Phone");
+    let empty = app.pair_phone.is_empty();
+    let field = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: phone_label.as_ref(),
+            icon: Some(Icon::Phone),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut app.pair_phone).id(id),
+        None,
+    );
+    widgets::form_field_empty(ui, &field, empty);
+    if !field.has_focus() && empty {
+        field.request_focus();
+    }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1952,7 +2482,7 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
             );
             let get_code = ui
                 .add_enabled_ui(ready, |ui| {
-                    theme::pill_button(
+                    widgets::text_pill(
                         ui,
                         &palette,
                         &crate::i18n::gettext(app.locale, "Get a code"),
@@ -1965,7 +2495,7 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
                 app.actions
                     .push(Action::PairWithPhone(app.pair_phone.clone()));
             }
-            if theme::pill_button(
+            if widgets::text_pill(
                 ui,
                 &palette,
                 &crate::i18n::gettext(app.locale, "Cancel"),
@@ -1979,207 +2509,368 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
-fn new_contact(app: &mut App, ui: &mut egui::Ui) {
+/// The showcase's "New contact", as WhatsApp Web's: underlined fields with
+/// a leading icon on the first, the surname lined up under it, a phone row
+/// (country selector and digits), a switch row and a round confirm. The
+/// "Message" pill messages the number without saving it.
+pub(super) fn new_contact_showcase(app: &mut App, ui: &mut egui::Ui, in_panel: bool) {
+    use super::widgets::{Field, form_field, form_field_empty};
+    use crate::countries;
     let palette = app.palette;
-    title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
-    theme::paragraph(
-        ui,
-        crate::i18n::gettext(
-            app.locale,
-            "Enter a phone number with its country code. Add a name to save the contact, or leave it blank to message the number without saving it. WhatsApp uses the first name as the display name.",
-        ),
-        theme::regular(13.0),
-        palette.secondary,
-    );
-    ui.add_space(4.0);
-    let boxed = |ui: &mut egui::Ui, inner: &mut dyn FnMut(&mut egui::Ui) -> egui::Response| {
-        let field = Frame::new()
-            .fill(palette.surface)
-            .corner_radius(CornerRadius::same(theme::RADIUS))
-            .inner_margin(Margin::symmetric(12, 8))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(
-                        ui.ctx()
-                            .fonts_mut(|fonts| fonts.row_height(&theme::regular(16.0)))
-                            + 4.0,
-                    );
-                    inner(ui)
-                })
-                .inner
-            });
-        theme::focus_outline(
-            ui,
-            field.inner.id,
-            field.response.rect,
-            f32::from(theme::RADIUS),
-        );
-        field.inner
-    };
-    macro_rules! edit {
-        ($buffer:expr, $salt:literal, $hint:expr, $width:expr) => {
-            egui::TextEdit::singleline($buffer)
-                .id(egui::Id::unique($salt))
-                .hint_text(
-                    egui::RichText::new($hint)
-                        .color(palette.dim)
-                        .font(theme::regular(16.0)),
-                )
-                .font(theme::regular(16.0))
-                .text_color(palette.text)
-                .frame(egui::Frame::NONE)
-                .desired_width($width)
-        };
+    if !in_panel {
+        title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
+        ui.add_space(16.0);
     }
-    let phone_empty = app.new_contact_phone.is_empty();
-    let phone_field = boxed(ui, &mut |ui| {
-        let response = ui.add(edit!(
-            &mut app.new_contact_phone,
-            "new-contact-phone",
-            "+1 555 123 4567",
-            f32::INFINITY
-        ));
-        if !response.has_focus() && phone_empty {
-            response.request_focus();
-        }
-        response
-    });
-    ui.add_space(4.0);
-    let first_name_hint = crate::i18n::gettext(app.locale, "First name");
-    let surname_hint = crate::i18n::gettext(app.locale, "Surname");
-    let (first_field, last_field) = ui
+    let popup_id = egui::Id::unique("new-contact-country");
+    #[cfg(any(test, feature = "demo"))]
+    if std::mem::take(&mut app.open_country_menu) {
+        egui::Popup::open_id(ui.ctx(), popup_id);
+    }
+    let popup_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    if !popup_open {
+        app.new_contact_country_search.clear();
+        ui.data_mut(|data| data.remove::<bool>(popup_id.with("seen")));
+    }
+    let format = egui::TextFormat::simple(theme::TextStyle::BodyLarge.font(), palette.text);
+    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+        crate::bidi::layout_field(ui, text.as_str(), &format)
+    };
+    let first_label = crate::i18n::gettext(app.locale, "First name");
+    let first_empty = app.new_contact_name.is_empty();
+    let first_align = if crate::bidi::base_rtl(&app.new_contact_name) {
+        Align::RIGHT
+    } else {
+        Align::LEFT
+    };
+    let first_field = form_field(
+        ui,
+        &palette,
+        Field {
+            label: first_label.as_ref(),
+            icon: Some(Icon::User),
+            ..Field::default()
+        },
+        egui::TextEdit::singleline(&mut app.new_contact_name)
+            .id(egui::Id::unique("new-contact-first"))
+            .align(egui::Align2([first_align, egui::Align::TOP]))
+            .layouter(&mut layouter),
+        None,
+    );
+    form_field_empty(ui, &first_field, first_empty);
+    if !first_field.has_focus()
+        && first_empty
+        && !popup_open
+        && ui.memory(|memory| memory.focused().is_none())
+    {
+        first_field.request_focus();
+    }
+    ui.add_space(super::widgets::FIELD_GAP);
+    let last_label = crate::i18n::gettext(app.locale, "Surname");
+    let last_empty = app.new_contact_last.is_empty();
+    let last_align = if crate::bidi::base_rtl(&app.new_contact_last) {
+        Align::RIGHT
+    } else {
+        Align::LEFT
+    };
+    // No icon of its own: the surname, and the phone row, line up under the
+    // first name.
+    let indent = super::widgets::FIELD_ICON + super::widgets::FIELD_ICON_GAP;
+    let last_field = ui
         .horizontal(|ui| {
-            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0 - 24.0;
-            let format = egui::TextFormat::simple(theme::regular(16.0), palette.text);
-            let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
-                crate::bidi::layout_field(ui, text.as_str(), &format)
-            };
-            let first_align = if crate::bidi::base_rtl(&app.new_contact_name) {
-                Align::RIGHT
-            } else {
-                Align::LEFT
-            };
-            let last_align = if crate::bidi::base_rtl(&app.new_contact_last) {
-                Align::RIGHT
-            } else {
-                Align::LEFT
-            };
-            let first = boxed(ui, &mut |ui| {
-                ui.add(
-                    edit!(
-                        &mut app.new_contact_name,
-                        "new-contact-first",
-                        first_name_hint.as_ref(),
-                        half
-                    )
-                    .align(egui::Align2([first_align, egui::Align::TOP]))
-                    .layouter(&mut layouter),
+            ui.add_space(indent);
+            ui.vertical(|ui| {
+                let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+                    crate::bidi::layout_field(ui, text.as_str(), &format)
+                };
+                form_field(
+                    ui,
+                    &palette,
+                    Field {
+                        label: last_label.as_ref(),
+                        ..Field::default()
+                    },
+                    egui::TextEdit::singleline(&mut app.new_contact_last)
+                        .id(egui::Id::unique("new-contact-last"))
+                        .align(egui::Align2([last_align, egui::Align::TOP]))
+                        .layouter(&mut layouter),
+                    None,
                 )
-            });
-            let last = boxed(ui, &mut |ui| {
-                ui.add(
-                    edit!(
-                        &mut app.new_contact_last,
-                        "new-contact-last",
-                        surname_hint.as_ref(),
-                        half
-                    )
-                    .align(egui::Align2([last_align, egui::Align::TOP]))
-                    .layouter(&mut layouter),
-                )
-            });
-            (first, last)
+            })
+            .inner
         })
         .inner;
-    // A leading plus, spaces, hyphens and brackets are formatting; anything
-    // else (an extension, a letter) would change the number, so it is refused.
-    let digits =
-        crate::util::international_phone_with_default(&app.new_contact_phone, app.home_region())
-            .unwrap_or_default();
-    let ready = !digits.is_empty() && !app.new_contact_pending;
+    form_field_empty(ui, &last_field, last_empty);
+    ui.add_space(super::widgets::FIELD_GAP);
+
+    // The phone row: the country, then the digits.
+    let country = countries::lookup(app.new_contact_country);
+    let phone_id = egui::Id::unique("new-contact-phone");
+    let phone_label = crate::i18n::gettext(app.locale, "Phone");
+    let phone_empty = app.new_contact_phone.is_empty();
+    let valid = countries::valid(country, &countries::digits_only(&app.new_contact_phone));
+    let phone_error = (app.new_contact_phone_touched && !valid)
+        .then(|| crate::i18n::gettext(app.locale, "Enter a valid phone number"));
+    // Icons need 3:1 against the column, so the red is pulled toward the text
+    // colour only as far as that takes.
+    let clear_color = theme::readable_on(palette.panel, palette.danger, palette.text, 3.0);
+    let clear_tip = crate::i18n::gettext(app.locale, "Clear");
+    let mut cleared = false;
+    let (selector, phone_field) = ui
+        .horizontal_top(|ui| {
+            ui.add_space(indent);
+            ui.spacing_mut().item_spacing.x = 12.0;
+            let selector = widgets::field_selector(
+                ui,
+                &palette,
+                &crate::i18n::gettext(app.locale, "Country"),
+                &countries::flag(country.iso),
+                &format!("+{}", country.ddi),
+                COUNTRY_SELECTOR_WIDTH,
+                popup_open,
+            );
+            let mut trailing = |ui: &mut egui::Ui| {
+                if theme::icon_button_sized(
+                    ui,
+                    Icon::CircleX,
+                    24.0,
+                    16.0,
+                    clear_color,
+                    clear_color,
+                    clear_tip.as_ref(),
+                )
+                .clicked()
+                {
+                    cleared = true;
+                }
+            };
+            let phone_field = ui
+                .vertical(|ui| {
+                    form_field(
+                        ui,
+                        &palette,
+                        Field {
+                            label: phone_label.as_ref(),
+                            error: phone_error.as_deref(),
+                            trailing_width: if phone_empty { 0.0 } else { 24.0 },
+                            ..Field::default()
+                        },
+                        egui::TextEdit::singleline(&mut app.new_contact_phone).id(phone_id),
+                        if phone_empty {
+                            None
+                        } else {
+                            Some(&mut trailing)
+                        },
+                    )
+                })
+                .inner;
+            (selector, phone_field)
+        })
+        .inner;
+    form_field_empty(ui, &phone_field, phone_empty);
+    country_menu(app, &selector, popup_id, phone_id, ui.available_width());
+    // Only digits are kept. A number pasted with its plus and calling code
+    // moves the country instead.
+    if let Some((pasted, rest)) = countries::from_paste(&app.new_contact_phone) {
+        app.new_contact_country = pasted.iso;
+        app.new_contact_phone = rest;
+        ui.ctx().request_repaint();
+    } else {
+        let digits = countries::digits_only(&app.new_contact_phone);
+        if digits != app.new_contact_phone {
+            app.new_contact_phone = digits;
+            ui.ctx().request_repaint();
+        }
+    }
+    if cleared {
+        app.new_contact_phone.clear();
+        phone_field.request_focus();
+    }
+    let country = countries::lookup(app.new_contact_country);
+    let digits = countries::digits_only(&app.new_contact_phone);
+    let ready = countries::valid(country, &digits) && !app.new_contact_pending;
     let named = !app.new_contact_name.trim().is_empty() || !app.new_contact_last.trim().is_empty();
+    let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
     let submitted =
-        (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus())
-            && ui.input(|input| input.key_pressed(egui::Key::Enter));
-    ui.add_space(4.0);
-    // As on the phone, each contact chooses; the choice starts the next one.
-    ui.add_enabled(
+        (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus()) && enter;
+    // The number may complain once it was left (not for the country list) or
+    // a save was tried.
+    if (phone_field.lost_focus() && !selector.clicked() && !popup_open) || (submitted && !ready) {
+        app.new_contact_phone_touched = true;
+    }
+    ui.add_space(super::widgets::FIELD_GAP);
+    super::widgets::form_switch_row(
+        ui,
+        &palette,
+        indent,
+        &crate::i18n::gettext(app.locale, "Sync contact to phone"),
         named,
-        egui::Checkbox::new(
-            &mut app.new_contact_to_phone,
-            crate::i18n::gettext(app.locale, "Also save to your phone's contacts"),
-        ),
+        &mut app.new_contact_to_phone,
     );
     let to_phone = Some(app.new_contact_to_phone);
-    ui.add_space(8.0);
+    ui.add_space(24.0);
+    let hint = if app.new_contact_pending {
+        crate::i18n::gettext(app.locale, "Checking the number…")
+    } else {
+        crate::i18n::gettext(app.locale, "Enter a valid phone number")
+    };
+    let message = ui
+        .add_enabled_ui(ready, |ui| {
+            super::widgets::secondary_pill(
+                ui,
+                &palette,
+                Some(Icon::MessageCircle),
+                &crate::i18n::gettext(app.locale, "Message"),
+            )
+            .on_disabled_hover_text(hint.as_ref())
+            .clicked()
+        })
+        .inner;
+    ui.add_space(24.0);
+    let mut save = false;
     ui.horizontal(|ui| {
         if app.new_contact_pending {
             theme::spinner(ui, 16.0, palette.accent);
             theme::text(
                 ui,
-                crate::i18n::gettext(app.locale, "Checking the number…"),
-                theme::regular(12.5),
+                hint.as_ref(),
+                theme::TextStyle::Caption.font(),
                 palette.secondary,
             );
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let (save, message) = ui
-                .add_enabled_ui(ready, |ui| {
-                    let hint = if app.new_contact_pending {
-                        crate::i18n::gettext(app.locale, "Checking the number…")
-                    } else {
-                        crate::i18n::gettext(
-                            app.locale,
-                            "Enter a phone number with its country code, using only digits, spaces, hyphens and brackets",
-                        )
-                    };
-                    let save = theme::pill_button(
+            save = ui
+                .add_enabled_ui(ready && named, |ui| {
+                    super::widgets::confirm_button(
                         ui,
                         &palette,
                         &crate::i18n::gettext(app.locale, "Save contact"),
-                        named,
                     )
                     .on_disabled_hover_text(hint.as_ref())
-                    .clicked();
-                    let message = theme::pill_button(
-                        ui,
-                        &palette,
-                        &crate::i18n::gettext(app.locale, "Message"),
-                        !named,
-                    )
-                    .on_disabled_hover_text(hint.as_ref())
-                    .clicked();
-                    (save, message)
+                    .clicked()
                 })
                 .inner;
-            if theme::pill_button(
-                ui,
-                &palette,
-                &crate::i18n::gettext(app.locale, "Cancel"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::CloseDialog);
-            }
-            // Enter saves a named contact or opens an unnamed chat.
-            if ready && (save || (submitted && named)) {
-                app.actions.push(Action::NewContact {
-                    phone: app.new_contact_phone.clone(),
-                    first: app.new_contact_name.trim().to_owned(),
-                    last: app.new_contact_last.trim().to_owned(),
-                    to_phone,
-                });
-            } else if ready && (message || submitted) {
-                app.actions.push(Action::NewContact {
-                    phone: app.new_contact_phone.clone(),
-                    first: String::new(),
-                    last: String::new(),
-                    to_phone: None,
-                });
+            if !in_panel {
+                ui.add_space(8.0);
+                if widgets::text_pill(
+                    ui,
+                    &palette,
+                    &crate::i18n::gettext(app.locale, "Cancel"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::CloseDialog);
+                }
             }
         });
     });
+    if ready && (save || (submitted && named)) {
+        app.actions.push(Action::NewContact {
+            phone: countries::international(country, &digits),
+            first: app.new_contact_name.trim().to_owned(),
+            last: app.new_contact_last.trim().to_owned(),
+            to_phone,
+        });
+    } else if ready && (message || submitted) {
+        app.actions.push(Action::NewContact {
+            phone: countries::international(country, &digits),
+            first: String::new(),
+            last: String::new(),
+            to_phone: None,
+        });
+    }
+}
+
+/// Width of the country selector beside the number.
+const COUNTRY_SELECTOR_WIDTH: f32 = 112.0;
+/// Tallest the country list grows before it scrolls.
+const COUNTRY_LIST_HEIGHT: f32 = 320.0;
+
+/// The country list under the selector: a search, then the countries that
+/// match, the chosen one marked. It closes on a click outside, on Escape and
+/// on a choice, which sends the keyboard on to the number.
+fn country_menu(
+    app: &mut App,
+    selector: &egui::Response,
+    popup_id: egui::Id,
+    phone_id: egui::Id,
+    room: f32,
+) {
+    use crate::countries;
+    let palette = app.palette;
+    let width = room.clamp(240.0, 320.0);
+    egui::Popup::menu(selector)
+        .id(popup_id)
+        .width(width)
+        .frame(widgets::menu_frame(&palette))
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let hint = crate::i18n::gettext(app.locale, "Search country");
+            let search = widgets::search_field(
+                ui,
+                app.locale,
+                &palette,
+                popup_id.with("search"),
+                &mut app.new_contact_country_search,
+                hint.as_ref(),
+                ui.available_width(),
+            );
+            let seen = popup_id.with("seen");
+            if !ui.data(|data| data.get_temp::<bool>(seen)).unwrap_or(false) {
+                search.request_focus();
+                ui.data_mut(|data| data.insert_temp(seen, true));
+            }
+            ui.add_space(4.0);
+            let found = countries::search(app.locale, &app.new_contact_country_search);
+            if found.is_empty() {
+                ui.add_space(8.0);
+                theme::text(
+                    ui,
+                    crate::i18n::gettext(app.locale, "No country found"),
+                    theme::TextStyle::Body.font(),
+                    palette.secondary,
+                );
+                ui.add_space(8.0);
+            }
+            // Keep the list inside the window: what is left under the selector,
+            // less the search field, the frame and a 16 margin.
+            let list_height = (ui.ctx().content_rect().bottom() - ui.cursor().top() - 32.0)
+                .clamp(96.0, COUNTRY_LIST_HEIGHT);
+            let mut picked = None;
+            egui::ScrollArea::vertical()
+                .id_salt("new-contact-countries")
+                .max_height(list_height)
+                .auto_shrink([false, true])
+                .show_rows(ui, 48.0, found.len(), |ui, range| {
+                    for country in &found[range] {
+                        let name = countries::name(app.locale, country.iso);
+                        let native = (countries::fold(country.native) != countries::fold(&name))
+                            .then_some(country.native);
+                        let row = widgets::country_row(
+                            ui,
+                            &palette,
+                            &countries::flag(country.iso),
+                            &name,
+                            native,
+                            &format!("+{}", country.ddi),
+                            country.iso == app.new_contact_country,
+                        );
+                        if row.clicked() {
+                            picked = Some(country.iso);
+                        }
+                    }
+                });
+            if let Some(iso) = picked {
+                app.new_contact_country = iso;
+                app.new_contact_phone_touched = false;
+                ui.memory_mut(|memory| memory.request_focus(phone_id));
+                ui.close();
+            }
+        });
+}
+
+fn new_contact(app: &mut App, ui: &mut egui::Ui) {
+    new_contact_showcase(app, ui, false);
 }
 
 /// The disappearing-message timer line, centred under a chat's photo with the
@@ -2196,8 +2887,8 @@ pub(super) fn disappearing_timer_row(
     text: &str,
 ) -> TimerRow {
     const ICON: f32 = 12.0;
-    const GAP: f32 = 5.0;
-    let font = theme::regular(12.5);
+    const GAP: f32 = 4.0;
+    let font = theme::TextStyle::Caption.font();
     let line = super::widgets::line(
         ui,
         text,
@@ -2238,36 +2929,10 @@ pub struct TimerRow {
     pub rect: egui::Rect,
 }
 
-/// A filled button for a destructive action.
+/// A filled button for a destructive action: the design system's
+/// [`widgets::danger_pill`].
 pub(super) fn danger_button(ui: &mut egui::Ui, app: &mut App, label: &str) -> egui::Response {
-    let palette = app.palette;
-    let galley = ui.painter().layout_no_wrap(
-        label.to_owned(),
-        theme::semibold(13.0),
-        egui::Color32::WHITE,
-    );
-    let size = galley.size() + egui::vec2(36.0, 16.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    // Announced like every other button: AccessKit reads its label. In a
-    // dialog egui's own Tab order reaches it; in the info panel the caller
-    // puts it in the main cycle.
-    theme::reveal_focus(&response);
-    theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    if ui.is_rect_visible(rect) {
-        let fill = if response.hovered() {
-            palette.danger.gamma_multiply(0.85)
-        } else {
-            palette.danger
-        };
-        ui.painter().rect_filled(rect, rect.height() / 2.0, fill);
-        ui.painter().galley(
-            rect.center() - galley.size() / 2.0,
-            galley,
-            egui::Color32::WHITE,
-        );
-    }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    widgets::danger_pill(ui, &app.palette, label)
 }
 
 #[cfg(test)]
@@ -2398,6 +3063,124 @@ mod deletion_count_tests {
                 super::selected_message_count(crate::i18n::Locale::Russian, count),
                 expected
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod showcase_dialog_tests {
+    use super::{KeyPart, clear_chat_subject, key_parts};
+    use crate::app::App;
+    use crate::model::{Chat, Contact};
+    use crate::paths::AppDirs;
+    use crate::settings::Settings;
+
+    fn app() -> App {
+        let root = std::env::temp_dir().join(format!("zapfast-dialogs-{}", std::process::id()));
+        App::headless(AppDirs::under(&root), Settings::default()).0
+    }
+
+    fn contact(id: &str, full: Option<&str>, push: Option<&str>) -> Contact {
+        Contact {
+            id: id.into(),
+            full_name: full.map(Into::into),
+            first_name: None,
+            push_name: push.map(Into::into),
+            saved: false,
+        }
+    }
+
+    #[test]
+    fn clear_chat_names_a_saved_contact_and_numbers_anyone_else() {
+        let mut app = app();
+        let saved = "393331234567@s.whatsapp.net";
+        let unsaved = "441632960123@s.whatsapp.net";
+        let group = "120363000000000001@g.us";
+        let bare = "77777@lid";
+        app.chats.push(Chat::new(saved.into(), "Ada L.".into()));
+        app.chats.push(Chat::new(unsaved.into(), String::new()));
+        app.chats.push(Chat::new(group.into(), "Book club".into()));
+        app.chats.push(Chat::new(bare.into(), "Someone".into()));
+        app.contacts
+            .insert(saved.into(), contact(saved, Some("Ada Lovelace"), None));
+        app.contacts
+            .insert(unsaved.into(), contact(unsaved, None, Some("Grace")));
+        app.contacts
+            .insert(bare.into(), contact(bare, None, Some("Someone")));
+        assert_eq!(
+            clear_chat_subject(&app, saved).as_deref(),
+            Some("Ada Lovelace")
+        );
+        assert_eq!(
+            clear_chat_subject(&app, unsaved),
+            Some(crate::util::phone("441632960123"))
+        );
+        assert_eq!(
+            clear_chat_subject(&app, group).as_deref(),
+            Some("Book club")
+        );
+        // No number to show: the title the chat list gives it.
+        let chat = app.chat(bare).unwrap().clone();
+        assert_eq!(clear_chat_subject(&app, bare), Some(app.chat_title(&chat)));
+        assert_eq!(clear_chat_subject(&app, "nobody@s.whatsapp.net"), None);
+    }
+
+    #[test]
+    fn clear_chat_keeps_a_long_name_or_number_whole() {
+        let mut app = app();
+        let long = "A name long enough to wrap across the dialog's title twice over";
+        let id = "393331234567@s.whatsapp.net";
+        app.chats.push(Chat::new(id.into(), String::new()));
+        app.contacts
+            .insert(id.into(), contact(id, Some(long), None));
+        assert_eq!(clear_chat_subject(&app, id).as_deref(), Some(long));
+        let number = "999999999999999";
+        let id = format!("{number}@s.whatsapp.net");
+        app.chats.push(Chat::new(id.clone(), number.into()));
+        assert_eq!(
+            clear_chat_subject(&app, &id),
+            Some(crate::util::phone(number))
+        );
+    }
+
+    fn keys(label: &str) -> Vec<String> {
+        key_parts(label)
+            .into_iter()
+            .map(|part| match part {
+                KeyPart::Key(key) => key,
+                KeyPart::Or => "/".into(),
+                KeyPart::Then => ",".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shortcut_keys_split_into_pills() {
+        assert_eq!(keys("Ctrl++ / Ctrl+-"), ["Ctrl", "+", "/", "Ctrl", "-"]);
+        assert_eq!(keys("? / Ctrl+/"), ["?", "/", "Ctrl", "/"]);
+        assert_eq!(keys("Ctrl+Shift+[ / ]"), ["Ctrl", "Shift", "[", "/", "]"]);
+        assert_eq!(keys("↑ / ↓, Enter"), ["↑", "/", "↓", ",", "Enter"]);
+        assert_eq!(keys("Ctrl+1..9"), ["Ctrl", "1..9"]);
+        assert_eq!(keys("Ctrl+,"), ["Ctrl", ","]);
+    }
+
+    #[test]
+    fn every_shortcut_has_pills_and_no_loose_separator() {
+        for (label, _) in crate::ui::keys::SHORTCUTS {
+            let parts = key_parts(&crate::ui::keys::label(label));
+            assert!(matches!(parts.first(), Some(KeyPart::Key(_))), "{label}");
+            assert!(matches!(parts.last(), Some(KeyPart::Key(_))), "{label}");
+            for pair in parts.windows(2) {
+                assert!(
+                    matches!(pair[0], KeyPart::Key(_)) || matches!(pair[1], KeyPart::Key(_)),
+                    "{label}"
+                );
+            }
+            for part in &parts {
+                if let KeyPart::Key(key) = part {
+                    assert!(!key.trim().is_empty(), "{label}");
+                }
+            }
         }
     }
 }

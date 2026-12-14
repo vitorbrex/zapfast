@@ -5,7 +5,9 @@
 
 use std::ops::Range;
 
-use egui::{Align, Align2, Frame, Key, Layout, Margin, Modifiers, Rect, Sense, Stroke, Vec2};
+use egui::{
+    Align, Align2, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Rect, Sense, Stroke, Vec2,
+};
 use egui::{pos2, vec2};
 use jiff::civil::Date;
 
@@ -18,7 +20,12 @@ use crate::{bidi, emoji};
 use super::focus::{Stop, TabStop};
 use super::widgets;
 
-const CELL: f32 = 30.0;
+/// The day filter card: cells 46 x 36 under a header row and a weekday row.
+const CELL_W: f32 = 46.0;
+const CELL_H: f32 = 36.0;
+const CARD_SIDE: f32 = 4.0;
+const HEADER_HEIGHT: f32 = 32.0;
+const WEEKDAY_HEIGHT: f32 = 32.0;
 const MIN_WIDTH: f32 = 300.0;
 const MAX_WIDTH: f32 = 520.0;
 /// The narrowest conversation a docked pane leaves beside it. Below this the
@@ -105,6 +112,7 @@ pub(super) fn docked(
 ) -> Docking {
     let region = ui.available_rect_before_wrap();
     let palette = app.palette;
+    let cards = widgets::cards(&palette);
     let max = (region.width() - conversation_min).clamp(min, MAX_WIDTH);
     let wanted = wanted.clamp(min, max);
     let id = egui::Id::unique(id);
@@ -117,14 +125,27 @@ pub(super) fn docked(
         .default_size(wanted)
         .size_range(min..=max)
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.panel).inner_margin(Margin::ZERO))
-        .show(ui, |ui| contents(app, ui));
+        .frame(if cards {
+            widgets::card_frame(&palette, false, true)
+        } else {
+            Frame::new().fill(palette.panel).inner_margin(Margin::ZERO)
+        })
+        .show(ui, |ui| {
+            // Dark: a card of its own beside the conversation's, at its level.
+            let card = cards.then(|| widgets::paint_card(ui, palette.panel));
+            contents(app, ui);
+            if let Some(card) = card {
+                widgets::paint_card_corners(ui, &palette, card);
+            }
+        });
     let rect = response.response.rect;
-    ui.painter().vline(
-        rect.left(),
-        rect.y_range(),
-        Stroke::new(1.0, palette.outline),
-    );
+    if !cards {
+        ui.painter().vline(
+            rect.left(),
+            rect.y_range(),
+            Stroke::new(1.0, palette.outline),
+        );
+    }
     Docking::Docked {
         width: rect.width(),
         wanted,
@@ -218,7 +239,7 @@ fn search(app: &mut App, ui: &mut egui::Ui, overlay: bool) {
                 ui.set_min_height(super::conversation::HEADER_ROW);
                 ui.add_space(room.left);
                 let close = crate::i18n::gettext(app.locale, "Close search");
-                if theme::icon_button(ui, Icon::X, 18.0, palette.secondary, palette.text, &close)
+                if theme::icon_button(ui, Icon::X, 20.0, palette.secondary, palette.text, &close)
                     .tab_stop(Stop::ChatSearchClose)
                     .clicked()
                 {
@@ -440,7 +461,7 @@ fn day_chip(app: &mut App, ui: &mut egui::Ui, palette: &Palette, day: Date) {
             app.chat_search_calendar = true;
         }
         let clear = crate::i18n::gettext(app.locale, "Clear the day filter");
-        if theme::icon_button(ui, Icon::X, 14.0, palette.secondary, palette.text, &clear)
+        if theme::icon_button(ui, Icon::X, 16.0, palette.secondary, palette.text, &clear)
             .tab_stop(Stop::ChatSearchDay)
             .clicked()
         {
@@ -452,7 +473,7 @@ fn day_chip(app: &mut App, ui: &mut egui::Ui, palette: &Palette, day: Date) {
 /// The day filter floats under its icon and closes on a click elsewhere.
 fn calendar_popup(app: &mut App, ui: &egui::Ui, palette: &Palette, button: Rect) {
     let id = egui::Id::unique("chat-search-calendar");
-    let width = CELL * 7.0 + 24.0;
+    let width = CELL_W * 7.0 + CARD_SIDE * 2.0;
     let screen = ui.ctx().content_rect();
     let x = button
         .left()
@@ -463,12 +484,12 @@ fn calendar_popup(app: &mut App, ui: &egui::Ui, palette: &Palette, button: Rect)
         .fixed_pos(pos2(x, button.bottom() + 4.0))
         .show(ui.ctx(), |ui| {
             widgets::menu_frame(palette)
-                .fill(palette.surface)
-                .inner_margin(Margin::same(12))
+                .corner_radius(CornerRadius::same(12))
+                .stroke(Stroke::new(0.0, palette.surface_active))
+                .inner_margin(Margin::symmetric(CARD_SIDE as i8, 8))
                 .show(ui, |ui| {
-                    ui.set_width(CELL * 7.0);
+                    ui.set_width(CELL_W * 7.0);
                     month_header(app, ui, palette);
-                    ui.add_space(6.0);
                     month_grid(app, ui, palette);
                 });
         });
@@ -491,24 +512,34 @@ fn month_header(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let current = util::today();
     let latest = (month.year(), month.month()) >= (current.year(), current.month());
     ui.horizontal(|ui| {
+        ui.set_min_height(HEADER_HEIGHT);
+        // The month sits on the grid's left edge, the arrows on its right.
+        ui.add_space(8.0);
         theme::text(
             ui,
             util::month_heading(app.locale, month),
-            theme::medium(14.5),
+            theme::bold(14.0),
             palette.text,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // Nothing has been said in a month still to come.
-            if !latest
-                && theme::icon_button(
-                    ui,
-                    Icon::ChevronRight,
-                    16.0,
-                    palette.secondary,
-                    palette.text,
-                    &crate::i18n::gettext(app.locale, "Next month"),
-                )
-                .clicked()
+            // Nothing has been said in a month still to come: the arrow
+            // stays, dimmed and inert, so the header does not shift.
+            let next = crate::i18n::gettext(app.locale, "Next month");
+            if latest {
+                let (rect, response) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, false, next.clone())
+                });
+                theme::paint_icon(ui, Icon::ChevronRight, rect, 16.0, palette.dim);
+            } else if theme::icon_button(
+                ui,
+                Icon::ChevronRight,
+                16.0,
+                palette.secondary,
+                palette.text,
+                &next,
+            )
+            .clicked()
             {
                 app.chat_search_month = month_step(month, 1);
             }
@@ -531,91 +562,111 @@ fn month_header(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
 fn month_grid(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let month = app.chat_search_month;
     let today = util::today();
-    let block = CELL * 7.0;
-    let head = 18.0;
-    let height = head + 4.0 + CELL * 6.0;
+    let first = month.first_of_month();
+    let lead = usize::try_from(first.weekday().to_monday_zero_offset()).unwrap_or(0);
+    let days = usize::try_from(first.days_in_month()).unwrap_or(31);
+    // As many weeks as the month spans: five or six, never an empty row.
+    let rows = (lead + days).div_ceil(7);
+    let block = CELL_W * 7.0;
+    let height = WEEKDAY_HEIGHT + CELL_H * rows as f32;
     let (rect, _) = ui.allocate_exact_size(vec2(block, height), Sense::hover());
     let left = rect.left();
-    let top = rect.top() + head + 4.0;
+    let top = rect.top() + WEEKDAY_HEIGHT;
     for (offset, name) in util::weekday_headings(app.locale).iter().enumerate() {
         ui.painter().text(
             pos2(
-                left + CELL * offset as f32 + CELL / 2.0,
-                rect.top() + head / 2.0,
+                left + CELL_W * offset as f32 + CELL_W / 2.0,
+                rect.top() + WEEKDAY_HEIGHT / 2.0 - 2.0,
             ),
             Align2::CENTER_CENTER,
             name,
-            theme::regular(11.0),
-            palette.dim,
+            theme::regular(12.0),
+            palette.secondary,
         );
     }
-    let first = month.first_of_month();
-    let lead = usize::try_from(first.weekday().to_monday_zero_offset()).unwrap_or(0);
-    for day in 1..=first.days_in_month() {
-        let Ok(date) = Date::new(month.year(), month.month(), day) else {
-            continue;
-        };
-        let index = lead + usize::try_from(day - 1).unwrap_or(0);
+    ui.painter().hline(
+        rect.x_range(),
+        top - 4.0,
+        Stroke::new(1.0, palette.surface_active),
+    );
+    // The disc is as tall as a row leaves room for, with a gap between rows.
+    let radius = CELL_H / 2.0 - 2.0;
+    for index in 0..rows * 7 {
         let cell = Rect::from_center_size(
             pos2(
-                left + CELL * (index % 7) as f32 + CELL / 2.0,
-                top + CELL * (index / 7) as f32 + CELL / 2.0,
+                left + CELL_W * (index % 7) as f32 + CELL_W / 2.0,
+                top + CELL_H * (index / 7) as f32 + CELL_H / 2.0,
             ),
-            Vec2::splat(CELL),
+            vec2(CELL_W, CELL_H),
         );
+        // The weeks are whole: the days of the months on either side fill
+        // the first and the last row, dimmed and inert.
+        let offset = i64::try_from(index).unwrap_or(0) - i64::try_from(lead).unwrap_or(0);
+        let Ok(date) = first.checked_add(jiff::Span::new().days(offset)) else {
+            continue;
+        };
+        let inside = date.month() == month.month() && date.year() == month.year();
         let future = date > today;
+        let active = inside && !future;
+        if !inside {
+            ui.painter().text(
+                cell.center(),
+                Align2::CENTER_CENTER,
+                date.day().to_string(),
+                theme::regular(13.0),
+                palette.dim,
+            );
+            continue;
+        }
         let response = ui.interact(
             cell,
-            egui::Id::unique(("chat-search-day", month.year(), month.month(), day)),
-            if future {
-                Sense::hover()
-            } else {
+            egui::Id::unique(("chat-search-day", month.year(), month.month(), date.day())),
+            if active {
                 Sense::click()
+            } else {
+                Sense::hover()
             },
         );
         let selected = app.chat_search_day == Some(date);
         // Reachable and announced like every other button: the keyboard walks
         // to each day and a screen reader reads the date it picks.
         theme::reveal_focus(&response);
-        theme::focus_outline(ui, response.id, cell.shrink(1.0), CELL / 2.0);
+        theme::focus_outline(ui, response.id, cell.shrink(1.0), radius);
         let label = util::long_date(app.locale, date);
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, !future, selected, &label)
+            egui::WidgetInfo::selected(egui::Role::Button, active, selected, &label)
         });
-        let radius = CELL / 2.0 - 1.0;
-        if selected {
-            ui.painter()
-                .circle_filled(cell.center(), radius, palette.accent);
-        } else if response.hovered() && !future {
-            ui.painter()
-                .circle_filled(cell.center(), radius, palette.surface_hover);
-        } else if date == today {
-            ui.painter().circle_stroke(
-                cell.center(),
-                radius,
-                Stroke::new(1.0, palette.surface_active),
-            );
-        }
-        let colour = if selected {
-            palette.on_accent
+        // The picked day is the filled disc; a day to come is dimmed, and
+        // today beside a pick keeps a ring.
+        let (disc, ink, font) = if selected {
+            (
+                Some(palette.accent),
+                palette.on_accent,
+                theme::regular(13.0),
+            )
+        } else if response.hovered() && active {
+            (Some(palette.surface_hover), palette.text, theme::bold(13.0))
         } else if future {
-            palette.dim
+            (None, palette.dim, theme::regular(13.0))
         } else {
-            palette.text
+            (None, palette.text, theme::bold(13.0))
         };
+        if let Some(disc) = disc {
+            ui.painter().circle_filled(cell.center(), radius, disc);
+        }
         ui.painter().text(
             cell.center(),
             Align2::CENTER_CENTER,
-            day.to_string(),
-            theme::regular(13.0),
-            colour,
+            date.day().to_string(),
+            font,
+            ink,
         );
         if response.clicked() {
             // A second click on the picked day clears it.
             let next = if selected { None } else { Some(date) };
             app.actions.push(Action::SetChatSearchDay(next));
         }
-        if !future {
+        if active {
             response.on_hover_cursor(egui::CursorIcon::PointingHand);
         }
     }

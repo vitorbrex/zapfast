@@ -253,19 +253,9 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
         &group.sender,
         picture.as_deref(),
     );
-    // The ring stands clear of the picture, inside the row's highlight.
-    ui.painter().circle_stroke(
-        avatar_rect.center(),
-        layout::AVATAR / 2.0 + RING_GAP + RING_WIDTH / 2.0,
-        (
-            RING_WIDTH,
-            if unseen {
-                palette.accent
-            } else {
-                palette.outline
-            },
-        ),
-    );
+    // One segment per post, as the chat list draws it.
+    let seen: Vec<bool> = group.statuses.iter().map(|status| status.viewed).collect();
+    widgets::paint_status_ring(ui, &palette, avatar_rect, palette.panel, &seen);
     let left = rect.left() + layout::TEXT_LEFT;
     let right = rect.right() - layout::RIGHT_INSET;
     let (stamp_color, line_color) = if unseen {
@@ -275,7 +265,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     };
     let stamp = ui
         .painter()
-        .layout_no_wrap(stamp, theme::regular(layout::STAMP_SIZE), stamp_color);
+        .layout_no_wrap(stamp, layout::STAMP.font(), stamp_color);
     let name_top = rect.top() + layout::NAME_TOP;
     ui.painter().galley(
         pos2(right - stamp.size().x, name_top + 1.0),
@@ -283,9 +273,9 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
         stamp_color,
     );
     let name_font = if unseen {
-        theme::semibold(layout::NAME_SIZE)
+        layout::NAME_UNREAD.font()
     } else {
-        theme::medium(layout::NAME_SIZE)
+        layout::NAME.font()
     };
     let name_width = (right - stamp.size().x - 8.0 - left).max(0.0);
     widgets::line(ui, &name, name_font, palette.text, name_width, 1).paint(
@@ -296,7 +286,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     widgets::line(
         ui,
         &summary,
-        theme::regular(layout::LINE_SIZE),
+        layout::LINE.font(),
         line_color,
         (right - left).max(0.0),
         1,
@@ -304,9 +294,18 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     .paint(ui, pos2(left, rect.top() + layout::LINE_TOP), line_color);
 }
 
-/// The ring around a poster's picture: its width, and its gap to the picture.
-const RING_WIDTH: f32 = 2.0;
-const RING_GAP: f32 = 2.0;
+/// A contact's live statuses for the ring on their picture, oldest first:
+/// whether each was seen. Empty when they posted nothing in 24 hours, and
+/// for our own posts.
+pub fn ring(statuses: &[StatusUpdate], sender: &str) -> Vec<bool> {
+    let now = crate::util::now();
+    let mut posts: Vec<&StatusUpdate> = statuses
+        .iter()
+        .filter(|status| status.sender == sender && !status.from_me && status.is_live(now))
+        .collect();
+    posts.sort_by_key(|status| status.timestamp);
+    posts.iter().map(|status| status.viewed).collect()
+}
 
 /// The pane beside the list: the viewer, the composer, or what Updates is.
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -352,7 +351,7 @@ fn header(
     let mut close = false;
     let rect = Frame::new()
         .fill(palette.panel)
-        .inner_margin(Margin::symmetric(14, 8))
+        .inner_margin(Margin::symmetric(16, 10))
         .show(ui, |ui| {
             let room = super::pane::caption_header(ui, vec2(14.0, 8.0));
             ui.horizontal(|ui| {
@@ -389,14 +388,14 @@ fn header(
                                     widgets::rich_text(
                                         ui,
                                         title,
-                                        theme::semibold(15.0),
+                                        theme::TextStyle::TitleCard.font(),
                                         palette.text,
                                     );
                                     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                                         widgets::rich_text(
                                             ui,
                                             subtitle,
-                                            theme::regular(12.5),
+                                            theme::TextStyle::Caption.font(),
                                             palette.secondary,
                                         );
                                     });
@@ -405,7 +404,7 @@ fn header(
                                     widgets::rich_text(
                                         ui,
                                         title,
-                                        theme::semibold(17.0),
+                                        theme::TextStyle::TitleHeader.font(),
                                         palette.text,
                                     );
                                 }
@@ -488,7 +487,8 @@ fn viewer(app: &mut App, ui: &mut egui::Ui, sender: &str) {
     }
     let mut actions = Vec::new();
     body(&palette, ui, |ui| {
-        progress(ui, &palette, group.statuses.len(), index);
+        let seen = seen_fraction(app, &status);
+        progress(ui, &palette, group.statuses.len(), index, seen);
         ui.add_space(GAP);
         let (card, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         ui.ctx()
@@ -585,7 +585,7 @@ fn post(
             let laid = widgets::paragraph(
                 ui,
                 text,
-                theme::semibold(22.0),
+                theme::TextStyle::TitlePage.font(),
                 Color32::WHITE,
                 inner.width(),
                 Align::Center,
@@ -721,7 +721,7 @@ fn post(
             theme::text(
                 ui,
                 other.summary_in(locale).as_str(),
-                theme::regular(14.0),
+                theme::TextStyle::Body.font(),
                 palette.secondary,
             );
         }
@@ -734,7 +734,7 @@ fn caption_text(ui: &egui::Ui, palette: &Palette, inner: Rect, caption: &str) ->
     widgets::paragraph(
         ui,
         caption,
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.text,
         inner.width(),
         Align::Center,
@@ -792,7 +792,7 @@ fn missing(
     theme::text(
         &mut middle,
         message.as_ref(),
-        theme::regular(14.0),
+        theme::TextStyle::Body.font(),
         palette.secondary,
     );
     if texts.failed {
@@ -813,8 +813,8 @@ fn missing(
     }
 }
 
-/// The narrowest bar that holds the video's play button, time, seek track,
-/// speed and sound without overlapping.
+/// The narrowest bar that holds the video's play button, times and seek track
+/// without overlapping.
 const CONTROLS_MIN_WIDTH: f32 = 240.0;
 
 /// Where a status clip's controls go: along the clip's foot, but at least
@@ -840,9 +840,9 @@ struct ClipArea {
     controls: Rect,
 }
 
-/// A downloaded video status, played by the chats' video player: it starts
-/// on its own when its post is reached, a click on it pauses or plays it,
-/// and the chats' controls run along its bottom.
+/// A downloaded video status, played by the video player: it starts on its
+/// own when its post is reached, a click on it pauses or plays it, and the
+/// viewer's controls (`image_preview::video_overlay`) lie over it.
 fn clip(
     app: &App,
     ui: &mut egui::Ui,
@@ -902,19 +902,16 @@ fn clip(
             if frame.is_none() {
                 theme::paint_spinner(ui, disc, 28.0, palette.text);
             }
-            crate::ui::conversation::video_controls(
+            // The viewer's own controls, so a status plays like a message.
+            crate::ui::image_preview::video_overlay(
+                app,
+                palette.accent,
                 ui,
-                &crate::ui::conversation::VideoControls {
-                    player: &app.video,
-                    locale: app.locale,
-                    accent: palette.accent,
-                    expanded: false,
-                    window: false,
-                },
                 &status.id,
                 path,
                 controls,
                 &playing,
+                false,
                 actions,
             );
         }
@@ -926,8 +923,32 @@ fn clip(
     }
 }
 
-/// One bar per post in the run: filled for what has been shown.
-fn progress(ui: &mut egui::Ui, palette: &Palette, count: usize, index: usize) {
+/// How much of the open post has been shown, from 0 to 1: a clip fills with
+/// its playback, and a picture or a text, which have no timer, are whole.
+fn seen_fraction(app: &App, status: &StatusUpdate) -> f32 {
+    match &status.content {
+        Content::Video { .. } => app
+            .video
+            .status(&status.id)
+            .map_or(0.0, |playing| playing.fraction()),
+        _ => 1.0,
+    }
+}
+
+/// How full a post's bar is: whole for a post already shown, none for one to
+/// come, and `current` for the open post.
+fn segment_fill(position: usize, index: usize, current: f32) -> f32 {
+    match position.cmp(&index) {
+        std::cmp::Ordering::Less => 1.0,
+        std::cmp::Ordering::Equal => current.clamp(0.0, 1.0),
+        std::cmp::Ordering::Greater => 0.0,
+    }
+}
+
+/// One bar per post in the run: full for the posts already shown, empty for
+/// the ones to come, and the open post filled by `current`, how much of it
+/// has played, so a lone clip is not a full line while it runs.
+fn progress(ui: &mut egui::Ui, palette: &Palette, count: usize, index: usize, current: f32) {
     let count = count.max(1);
     let spacing = 4.0;
     let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 3.0), Sense::hover());
@@ -935,12 +956,12 @@ fn progress(ui: &mut egui::Ui, palette: &Palette, count: usize, index: usize) {
     for position in 0..count {
         let left = strip.left() + position as f32 * (width + spacing);
         let bar = Rect::from_min_size(pos2(left, strip.top()), vec2(width, strip.height()));
-        let fill = if position <= index {
-            palette.accent
-        } else {
-            palette.outline
-        };
-        ui.painter().rect_filled(bar, 1.5, fill);
+        ui.painter().rect_filled(bar, 1.5, palette.outline);
+        let done = segment_fill(position, index, current);
+        if done > 0.0 {
+            let filled = Rect::from_min_size(bar.min, vec2(bar.width() * done, bar.height()));
+            ui.painter().rect_filled(filled, 1.5, palette.accent);
+        }
     }
 }
 
@@ -1023,7 +1044,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
                         .color(Color32::from_white_alpha(160)),
                 )
                 .text_color(Color32::WHITE)
-                .font(theme::semibold(18.0))
+                .font(theme::TextStyle::TitleHeader.font())
                 .align(egui::Align2::CENTER_TOP)
                 .min_size(card.shrink(PAD).size())
                 .desired_width(f32::INFINITY)
@@ -1033,7 +1054,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
             vec2(ui.available_width(), CONTROLS),
             Layout::left_to_right(Align::Center),
             |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().item_spacing.x = 8.0;
                 for background in BACKGROUNDS {
                     swatch(app, ui, background);
                 }
@@ -1125,6 +1146,19 @@ mod tests {
         // A wide clip's controls are its own width.
         let picture = Rect::from_center_size(room.center(), vec2(320.0, 180.0));
         assert_eq!(controls_area(picture, room), picture);
+    }
+
+    /// The open post's bar follows the clip: a lone clip that has just
+    /// started is not a full line.
+    #[test]
+    fn the_open_posts_bar_fills_with_the_clip() {
+        use super::segment_fill;
+        assert_eq!(segment_fill(0, 0, 0.0), 0.0);
+        assert_eq!(segment_fill(0, 0, 0.25), 0.25);
+        assert_eq!(segment_fill(0, 0, 3.0), 1.0);
+        // Posts before it are whole, the ones after it are empty.
+        assert_eq!(segment_fill(0, 1, 0.25), 1.0);
+        assert_eq!(segment_fill(2, 1, 0.25), 0.0);
     }
 
     use super::*;

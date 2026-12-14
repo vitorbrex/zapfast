@@ -89,6 +89,9 @@ pub struct Account {
     /// How far each downloading attachment has got, by chat and message, as
     /// the worker last said.
     pub download_progress: HashMap<ChatId, HashMap<String, u8>>,
+    /// Downloads the reader asked for by hand, by chat and message: only they
+    /// end with a toast that says where the file went.
+    pub manual_downloads: HashSet<(ChatId, String)>,
     /// Files going out, oldest first, for the strip above the composer.
     pub uploads: Vec<crate::model::Upload>,
     pub stickers: Vec<PathBuf>,
@@ -285,6 +288,7 @@ impl Account {
             avatar_revalidations: HashMap::new(),
             played_told: HashSet::new(),
             download_progress: HashMap::new(),
+            manual_downloads: HashSet::new(),
             uploads: Vec::new(),
             stickers: Vec::new(),
             stickers_received: Vec::new(),
@@ -506,26 +510,81 @@ impl Account {
     }
 }
 
-fn resolve_wallpaper_path(dirs: &AccountDirs, settings: &mut AccountSettings) {
-    if settings
-        .wallpaper_image
-        .as_ref()
-        .is_some_and(|path| path.exists())
-    {
-        return;
-    }
-    for extension in ["jpg", "png", "webp", "gif"] {
-        let path = dirs.wallpaper_file(extension);
-        if path.exists() {
-            settings.wallpaper_image = Some(path);
-            return;
-        }
-    }
+/// Brings the account's wallpaper images in line with the disk: the one-image
+/// file of older versions joins the list (and stays the chosen image), and a
+/// file that has gone is dropped from it.
+pub(crate) fn resolve_wallpaper_path(dirs: &AccountDirs, settings: &mut AccountSettings) {
     if settings
         .wallpaper_image
         .as_ref()
         .is_some_and(|path| !path.exists())
     {
         settings.wallpaper_image = None;
+    }
+    if settings.wallpaper_image.is_none() {
+        for extension in ["jpg", "png", "webp", "gif"] {
+            let path = dirs.wallpaper_file(extension);
+            if path.exists() {
+                settings.wallpaper_image = Some(path);
+                break;
+            }
+        }
+    }
+    settings.wallpaper_images.retain(|path| path.exists());
+    if let Some(chosen) = settings.wallpaper_image.clone()
+        && !settings.wallpaper_images.contains(&chosen)
+    {
+        settings.wallpaper_images.insert(0, chosen);
+    }
+}
+
+#[cfg(test)]
+mod wallpaper_migration_tests {
+    use super::*;
+
+    fn dirs(root: &std::path::Path) -> AccountDirs {
+        let dirs = AccountDirs {
+            id: AccountId::first(),
+            state: root.join("state"),
+            cache: root.join("cache"),
+        };
+        dirs.ensure().unwrap();
+        dirs
+    }
+
+    /// A settings file written before the list existed keeps its image, which
+    /// stays the chosen one and becomes the only entry of the list.
+    #[test]
+    fn the_one_image_of_older_settings_joins_the_list_and_stays_chosen() {
+        let root = tempfile::tempdir().unwrap();
+        let dirs = dirs(root.path());
+        let old = dirs.wallpaper_file("png");
+        std::fs::write(&old, b"x").unwrap();
+        let json = serde_json::json!({ "wallpaper_image": old }).to_string();
+        let mut settings: AccountSettings = serde_json::from_str(&json).unwrap();
+        assert!(settings.wallpaper_images.is_empty());
+
+        resolve_wallpaper_path(&dirs, &mut settings);
+        assert_eq!(settings.wallpaper_image, Some(old.clone()));
+        assert_eq!(settings.wallpaper_images, vec![old]);
+    }
+
+    /// With no setting at all, the legacy file on disk is found; a file that
+    /// has gone is dropped from the list and from the choice.
+    #[test]
+    fn a_missing_file_leaves_the_list_and_the_choice() {
+        let root = tempfile::tempdir().unwrap();
+        let dirs = dirs(root.path());
+        let kept = dirs.state.join("wallpaper-1.png");
+        let gone = dirs.state.join("wallpaper-2.png");
+        std::fs::write(&kept, b"x").unwrap();
+        let mut settings = AccountSettings {
+            wallpaper_images: vec![kept.clone(), gone.clone()],
+            wallpaper_image: Some(gone),
+            ..AccountSettings::default()
+        };
+        resolve_wallpaper_path(&dirs, &mut settings);
+        assert_eq!(settings.wallpaper_images, vec![kept]);
+        assert_eq!(settings.wallpaper_image, None);
     }
 }

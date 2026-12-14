@@ -60,9 +60,41 @@ pub fn item_focusable(
     enabled: bool,
     focusable: bool,
 ) -> Response {
+    row(menu, icon, label, accessible, enabled, focusable, false)
+}
+
+/// A row that deletes, leaves or blocks, in the danger colour; whether it
+/// was chosen.
+pub fn item_danger(menu: &mut MenuUi<'_>, icon: Option<Icon>, label: &str) -> bool {
+    item_danger_enabled(menu, icon, label, true)
+}
+
+/// [`item_danger`], greyed out and not chosen unless `enabled`.
+pub fn item_danger_enabled(
+    menu: &mut MenuUi<'_>,
+    icon: Option<Icon>,
+    label: &str,
+    enabled: bool,
+) -> bool {
+    let response = row(menu, icon, label, label, enabled, enabled, true);
+    enabled && response.clicked()
+}
+
+fn row(
+    menu: &mut MenuUi<'_>,
+    icon: Option<Icon>,
+    label: &str,
+    accessible: &str,
+    enabled: bool,
+    focusable: bool,
+    danger: bool,
+) -> Response {
     let mut row = MenuItem::new(label)
         .disabled(!enabled)
         .focusable(focusable && !enabled);
+    if danger {
+        row = row.destructive();
+    }
     if accessible != label {
         row = row.accessibility_label(accessible);
     }
@@ -72,6 +104,26 @@ pub fn item_focusable(
     let response = menu.add(row);
     theme::no_focus_ring_in_layer(menu.ui());
     response
+}
+
+/// A row of a selection menu: one value among several, or a set it belongs
+/// to. The design system's checked row (`MenuItem::checked`): every row of
+/// the menu keeps the check column on the left, so all labels line up, and
+/// only a checked row shows the check, with no fill or edge of its own.
+pub fn check_item(menu: &mut MenuUi<'_>, label: &str, checked: bool) -> bool {
+    check_item_enabled(menu, label, checked, true)
+}
+
+/// [`check_item`] greyed out and not choosable unless `enabled`.
+pub fn check_item_enabled(
+    menu: &mut MenuUi<'_>,
+    label: &str,
+    checked: bool,
+    enabled: bool,
+) -> bool {
+    let response = menu.add(MenuItem::new(label).checked(checked).disabled(!enabled));
+    theme::no_focus_ring_in_layer(menu.ui());
+    enabled && response.clicked()
 }
 
 /// A row that opens a submenu of the rows `add` adds.
