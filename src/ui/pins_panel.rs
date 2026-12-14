@@ -13,15 +13,15 @@ use crate::theme::{self, Icon, Palette};
 use super::widgets;
 use crate::app::App;
 
-/// Width of the popover, and the room it keeps from the window's edge.
-const PANEL_WIDTH: f32 = 460.0;
+/// The popover takes half the window's width, kept between these two
+/// widths, and the room it keeps from the window's edge.
+const PANEL_MIN_WIDTH: f32 = 480.0;
+const PANEL_MAX_WIDTH: f32 = 720.0;
 const PANEL_EDGE: f32 = 12.0;
 /// Space between the header button and the popover.
 const PANEL_GAP: f32 = 8.0;
 /// The popover's title row.
 const TITLE_HEIGHT: f32 = 52.0;
-/// The tallest the list grows before it scrolls.
-const LIST_MAX_HEIGHT: f32 = 420.0;
 /// Card padding and the avatar's column.
 const CARD_PAD: f32 = 16.0;
 const CARD_AVATAR: f32 = widgets::avatar_size::MD;
@@ -92,8 +92,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     let anchor = ctx
         .data(|data| data.get_temp::<Rect>(anchor_id()))
         .unwrap_or_else(|| Rect::from_min_size(pos2(screen.right() - 120.0, 64.0), Vec2::ZERO));
-    let width = PANEL_WIDTH.min(screen.width() - 2.0 * PANEL_EDGE);
     let right = anchor.right().min(screen.right() - PANEL_EDGE);
+    // Wider in a wide window, never past the window's left edge.
+    let width = (screen.width() * 0.5)
+        .clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
+        .min(right - screen.left() - PANEL_EDGE);
     let room = (screen.bottom() - anchor.bottom() - PANEL_GAP - PANEL_EDGE).max(160.0);
     let mut close = false;
     let area = egui::Area::new(egui::Id::unique(("pins-panel", chat.id.as_str())))
@@ -110,7 +113,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     title_row(app, ui, &palette, width, &mut close);
                     egui::ScrollArea::vertical()
-                        .max_height((room - TITLE_HEIGHT).min(LIST_MAX_HEIGHT))
+                        // The list grows down to the window's bottom edge and
+                        // scrolls only past it.
+                        .max_height(room - TITLE_HEIGHT)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
                             ui.set_width(width);
