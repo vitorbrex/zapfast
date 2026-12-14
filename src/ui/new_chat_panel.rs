@@ -791,7 +791,7 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &Draft) -> bool {
     // A window that shrinks under the focused field would hide it: bring it
     // back into view once per size change, so scrolling stays free.
     let now = ui.ctx().content_rect().height().round() as i32;
-    let seen = egui::Id::new("new-group-name-window-height");
+    let seen = egui::Id::unique("new-group-name-window-height");
     let changed = ui.ctx().data_mut(|data| {
         let last = data.get_temp::<i32>(seen);
         data.insert_temp(seen, now);

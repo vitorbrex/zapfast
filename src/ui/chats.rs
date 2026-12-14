@@ -108,13 +108,13 @@ fn resize_handle(app: &mut App, ui: &mut egui::Ui, panel: egui::Rect, cards: boo
             color,
         );
     }
-    if response.dragged() {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let width = (pointer.x - panel.left() + gutter).clamp(LIST_RANGE.0, LIST_RANGE.1);
-            if (width - app.settings.sidebar_width).abs() > 0.5 {
-                app.settings.sidebar_width = width;
-                ui.ctx().request_discard("chat list width dragged");
-            }
+    if response.dragged()
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let width = (pointer.x - panel.left() + gutter).clamp(LIST_RANGE.0, LIST_RANGE.1);
+        if (width - app.settings.sidebar_width).abs() > 0.5 {
+            app.settings.sidebar_width = width;
+            ui.ctx().request_discard("chat list width dragged");
         }
     }
     if response.drag_stopped() {
