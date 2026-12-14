@@ -33,9 +33,38 @@ Dutch, French, German, Indonesian, Italian, Javanese, Polish, Portuguese
 (Brazil and Portugal), Russian, Spanish, Sundanese, and Turkish.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.png">
-  <img src="docs/screenshot.png" alt="ZapFast showing a conversation with an attachment, voice messages, reactions, a quoted reply, and a link preview">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/02-chat-claro.png">
+  <img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/01-chat-escuro.png" alt="ZapFast with the new design: chat list, side rail, bubbles, reactions, voice messages, a document and a link preview">
 </picture>
+
+## What's new in this redesign
+
+This branch gives ZapFast a new look. The whole app now runs on one design system: colours, type, spacing and components come from `src/theme.rs` and `src/ui/widgets.rs`, so every screen looks and behaves the same way, in dark and in light. It is still the same native Rust app, with the same features.
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/89-tema-personalizado-escuro.png" alt="Chat with a custom picture as the background"><br><strong>Your own chat theme</strong><br>Use any picture as the chat background. Bubble text keeps its contrast.</td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/90-todas-as-contas-claro.png" alt="Unread chats from every linked number in one list"><br><strong>Unread from every number</strong><br>One list with the unread chats of all your numbers. A small badge shows which number each message came in on.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/49-chamada-flutuante-escuro.png" alt="Floating call window"><br><strong>Floating call window</strong><br>Close the main window and the call goes on in a small window that stays on top.</td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/77-visor-video-claro.png" alt="Video open in the media viewer"><br><strong>Photo and video viewer</strong><br>Pictures and videos open in the same viewer, with one control bar.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/86-grupo-info-escuro.png" alt="Group info with the member list"><br><strong>Group and contact info</strong><br>Members, media and actions in one panel.</td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/28-configuracoes-claro.png" alt="Settings with search"><br><strong>Settings</strong><br>One list style, search, and the same inputs, buttons and dialogs everywhere.</td>
+  </tr>
+</table>
+
+- **Dark and light from one layout.** Themes, bubble colour and wallpaper change colours only, never the layout.
+- **Readable.** Text keeps a contrast of at least 4.5:1 and icons at least 3:1, in both modes.
+- **Narrow windows too.** The layout still works at 480x720.
+- **Made-up data.** Every screenshot comes from the built-in demo mode, so all names and pictures are fake.
+
+**[See all the screenshots, dark and light →](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots)**
+Click the link to open the folder with every screen of the redesign. The design rules are in [DESIGN.md](DESIGN.md).
+
+This is still work in progress. Some parts still need work, and I will keep sending updates. Feedback is welcome in [crmne/zapfast#1455](https://github.com/crmne/zapfast/issues/1455).
 
 <details>
 <summary><strong>Watch ZapFast in action</strong></summary>
