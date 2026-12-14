@@ -67,6 +67,20 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
 - **Narrow windows too.** The layout still works at 480x720.
 - **Made-up data.** Every screenshot comes from the built-in demo mode, so all names and pictures are fake.
 
+### Latest fixes
+
+Issues reported on the main project, fixed in this branch:
+
+- **Group photo** ([#1451](https://github.com/crmne/zapfast/issues/1451)): a click opens it full size; change or remove it from the right-click menu.
+- **Pin duration** ([#1453](https://github.com/crmne/zapfast/issues/1453)): choose 24 hours, 7 days or 30 days when you pin a message.
+- **Message any number** ([#1462](https://github.com/crmne/zapfast/issues/1462)): New chat offers to message a phone number that is not in your contacts.
+- **Copy** ([#1462](https://github.com/crmne/zapfast/issues/1462)): when part of a message's text is selected, Copy takes only that text.
+- **No accidental selection**: selecting messages starts only from an explicit action, never from a drag.
+- **Save as** ([#1435](https://github.com/crmne/zapfast/issues/1435)): the dialog reopens in the folder you saved to last.
+- **No double downloads** ([#1464](https://github.com/crmne/zapfast/issues/1464)): an attachment already saved is reused instead of downloaded again.
+- **Back from the tray on Windows** ([#1459](https://github.com/crmne/zapfast/issues/1459)): a second launch can bring the window waiting in the tray to the front.
+- **Call icons**: calls in the chat list show a phone or camera icon, red when missed.
+
 **[See all the screenshots, dark and light →](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots)**
 Click the link to open the folder with every screen of the redesign. The design rules are in [DESIGN.md](DESIGN.md).
 

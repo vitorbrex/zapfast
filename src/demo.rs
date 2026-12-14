@@ -2684,6 +2684,24 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
     for part in page.split(',').map(str::trim) {
         match part {
             "history-date" => history_date_sample(app),
+            // Calls as the last message of three rows, so the list shows the
+            // phone, video and missed icons before their previews.
+            "call-previews" => {
+                for (index, from_me, summary) in [
+                    (2, true, "Voice call (1:05)"),
+                    (4, false, "Missed voice call"),
+                    (6, false, "Video call"),
+                ] {
+                    if let Some(last) = app.chats.get_mut(index).and_then(|chat| chat.last.as_mut())
+                    {
+                        last.from_me = from_me;
+                        last.sender_name = None;
+                        last.summary = summary.to_owned();
+                        last.full = summary.to_owned();
+                        last.labelled = true;
+                    }
+                }
+            }
             "chat" | "" => {}
             "blocked" | "blocked-contacts" | "block-confirm" => {
                 app.blocklist.ids = Some(if part == "block-confirm" {
