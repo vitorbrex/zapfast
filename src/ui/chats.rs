@@ -3208,7 +3208,11 @@ mod tests {
         assert!(!summary_is_missed_call("Voice call"));
         assert!(!summary_is_missed_call("Video call"));
         for palette in [Palette::dark(), Palette::light()] {
-            for under in [palette.sidebar(), palette.list_selected(), palette.list_hover()] {
+            for under in [
+                palette.sidebar(),
+                palette.list_selected(),
+                palette.list_hover(),
+            ] {
                 let ratio = crate::theme::contrast(palette.danger, under);
                 assert!(
                     ratio >= 3.0,
