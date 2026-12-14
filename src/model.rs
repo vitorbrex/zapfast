@@ -2928,6 +2928,11 @@ pub enum Dialog {
     },
     /// Confirms deleting a list (a local label), which takes it off its chats.
     ConfirmDeleteList(String),
+    /// Confirms unpinning one message from a chat's pinned list.
+    ConfirmUnpinMessage {
+        chat: ChatId,
+        message: String,
+    },
     /// Confirms deleting a chat, which cannot be undone.
     ConfirmDeleteChat(ChatId),
     /// Confirms clearing a chat's messages, which cannot be undone.

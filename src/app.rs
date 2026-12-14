@@ -703,6 +703,8 @@ pub struct App {
     /// Demo/test: keep the open chat's header menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_header_menu: Option<ChatId>,
+    /// The chat whose pinned-messages list is open under its header.
+    pub pins_panel: Option<ChatId>,
     /// Demo/test: open the showcase chat list's menu.
     #[cfg(any(test, feature = "demo"))]
     pub open_list_header_menu: bool,
@@ -907,6 +909,8 @@ pub struct App {
     /// under the pointer or lose Alt+Up/Down's place.
     all_unread_kept: HashSet<(AccountId, ChatId)>,
     pub toasts: Vec<Toast>,
+    /// Frame of the last "Copied" toast, so one copy never shows two.
+    copied_frame: Option<u64>,
     pub actions: Vec<Action>,
     /// Invalidates editor history when a composer closes and reopens before
     /// another frame, including a new session reusing the same account id.
@@ -1838,6 +1842,7 @@ impl App {
             open_chat_menu: None,
             #[cfg(any(test, feature = "demo"))]
             open_header_menu: None,
+            pins_panel: None,
             #[cfg(any(test, feature = "demo"))]
             open_list_header_menu: false,
             #[cfg(any(test, feature = "demo"))]
@@ -1934,6 +1939,7 @@ impl App {
             all_unread_stale: true,
             all_unread_kept: HashSet::new(),
             toasts: Vec::new(),
+            copied_frame: None,
             actions: Vec::new(),
             composer_undo_epoch: 0,
             prefilled: None,
@@ -9378,7 +9384,7 @@ impl App {
             }
             Action::CopyText(text) => {
                 ctx.copy_text(text);
-                self.toast(crate::i18n::gettext(self.locale, "Copied"));
+                self.toast_copied(ctx);
             }
             Action::CopyNumber(text) => {
                 ctx.copy_text(text);
@@ -11857,6 +11863,44 @@ impl App {
         }
     }
 
+    /// Tells the reader that message text reached the clipboard, once per
+    /// frame however many paths copied it.
+    fn toast_copied(&mut self, ctx: &egui::Context) {
+        let frame = ctx.cumulative_frame_nr();
+        if self.copied_frame == Some(frame) {
+            return;
+        }
+        self.copied_frame = Some(frame);
+        self.toast(crate::i18n::gettext(self.locale, "Copied"));
+    }
+
+    /// Toasts when Copy took text selected inside message bodies. Fields
+    /// keep their own quiet copy, and selected whole messages copy through
+    /// `Action::CopyText`, which consumed the event before this runs.
+    fn toast_label_copy(&mut self, ctx: &egui::Context) {
+        let copied = ctx.input(|input| input.events.iter().any(|e| matches!(e, egui::Event::Copy)))
+            && self.copy_belongs_to_messages(ctx)
+            && ctx
+                .plugin_opt::<egui::text_selection::LabelSelectionState>()
+                .is_some_and(|plugin| plugin.lock().has_selection());
+        if copied {
+            self.toast_copied(ctx);
+        }
+    }
+
+    /// Whether Copy reaches message text rather than a focused field: no
+    /// field has focus, or it is the composer with nothing selected in it.
+    fn copy_belongs_to_messages(&self, ctx: &egui::Context) -> bool {
+        if !ctx.text_edit_focused() {
+            return true;
+        }
+        let id = egui::Id::unique("composer-text");
+        ctx.memory(|memory| memory.has_focus(id))
+            && egui::TextEdit::load_state(ctx, id)
+                .and_then(|state| state.cursor.char_range())
+                .is_none_or(|range| range.primary == range.secondary)
+    }
+
     pub fn toast(&mut self, message: impl Into<String>) {
         let message = message.into();
         let said = self.toast_said(&message);
@@ -13205,6 +13249,7 @@ impl App {
             ctx.request_repaint_after(wait);
         }
         crate::ui::overlay::settle(self, ctx);
+        self.toast_label_copy(ctx);
         // The old colours, if a change is being revealed, go over everything.
         self.theme_transition.paint(ctx);
         // Release the image caches of everything that scrolled away.

@@ -34,6 +34,7 @@ pub mod new_group;
 pub(crate) mod overlay;
 pub mod pane;
 pub mod picker;
+pub mod pins_panel;
 pub mod polls;
 pub mod rail;
 pub mod settings;

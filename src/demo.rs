@@ -4278,6 +4278,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.open_chat = Some(channel.clone());
                 app.dialog = Some(Dialog::ConfirmLeaveGroup(channel));
             }
+            // The info toast a copy leaves.
+            "toast-copied" => app.toast("Copied"),
             "toasts" => {
                 app.toast("History loaded");
                 app.toast_error(
@@ -4552,6 +4554,28 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // One pinned message: its line under the chat header and its mark
             // on the bubble.
             "pinned" => pin_sample(app),
+            // The pinned-messages list open under the header, with a document
+            // among the pins; `pins-confirm` adds the unpin confirmation.
+            "pins-panel" | "pins-confirm" => {
+                pin_sample(app);
+                let chat = SAMPLES[0].id;
+                if let Some(row) = app.chat_pins.get_mut(chat).and_then(|rows| rows.last_mut()) {
+                    row.id = "ada-doc".into();
+                    row.text = "Notes on the Engine.pdf".into();
+                    row.from_me = false;
+                }
+                app.pins
+                    .entry(chat.into())
+                    .or_default()
+                    .insert("ada-doc".into());
+                app.pins_panel = Some(chat.into());
+                if part == "pins-confirm" {
+                    app.dialog = Some(Dialog::ConfirmUnpinMessage {
+                        chat: chat.into(),
+                        message: "ada-link".into(),
+                    });
+                }
+            }
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
             }
@@ -24867,6 +24891,105 @@ mod tests {
         }
         let copied = copied.expect("the sweep put text on the clipboard");
         assert!(!copied.trim().is_empty(), "{copied:?}");
+    }
+
+    /// Runs frames of events and returns how many "Copied" toasts they made.
+    fn copied_toasts(app: &mut App, ctx: &egui::Context, frames: Vec<Vec<egui::Event>>) -> usize {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1180.0, 780.0));
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let ctx = ui.ctx().clone();
+                app.background_frame(&ctx);
+                app.frame_ui(ui);
+            });
+            output.textures_delta.clear();
+        }
+        app.toasts
+            .iter()
+            .filter(|toast| toast.message == "Copied")
+            .count()
+    }
+
+    /// Sweeps a visible message body, as the pointer would.
+    fn sweep_visible_body(app: &mut App, ctx: &egui::Context) {
+        render(app, ctx);
+        render(app, ctx);
+        let chat = sample_ids()[0].to_owned();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1180.0, 780.0));
+        let rect = ["ada-format", "ada-link", "ada-reply", "ada-tall"]
+            .iter()
+            .find_map(|id| {
+                let key = crate::ui::conversation::bubble_id(&chat, id).with("body");
+                ctx.data(|data| data.get_temp::<egui::Rect>(key))
+                    .filter(|rect| screen.contains_rect(*rect))
+            })
+            .expect("a text body on screen");
+        let from = egui::pos2(rect.left() + 2.0, rect.center().y);
+        let to = egui::pos2(rect.center().x, rect.center().y);
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        copied_toasts(
+            app,
+            ctx,
+            vec![
+                vec![egui::Event::PointerMoved(from), press(from, true)],
+                vec![egui::Event::PointerMoved(to)],
+                vec![press(to, false)],
+            ],
+        );
+    }
+
+    /// Copying text selected in a message says "Copied" once.
+    #[test]
+    fn keyboard_copy_of_message_text_toasts_once() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        sweep_visible_body(&mut app, &ctx);
+        assert_eq!(
+            copied_toasts(
+                &mut app,
+                &ctx,
+                vec![vec![egui::Event::Copy], vec![], vec![]]
+            ),
+            1
+        );
+    }
+
+    /// A copy inside the composer stays quiet, even beside a selection.
+    #[test]
+    fn composer_copy_makes_no_copied_toast() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        sweep_visible_body(&mut app, &ctx);
+        app.composer = "draft words".into();
+        app.focus_composer = true;
+        render(&mut app, &ctx);
+        render(&mut app, &ctx);
+        let id = egui::Id::unique("composer-text");
+        let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                egui::text::CCursor::new(5),
+            )));
+        state.store(&ctx, id);
+        app.toasts.clear();
+        assert_eq!(
+            copied_toasts(&mut app, &ctx, vec![vec![egui::Event::Copy], vec![]]),
+            0
+        );
     }
 
     /// Seeding a selection turns on full layout for the virtualized row

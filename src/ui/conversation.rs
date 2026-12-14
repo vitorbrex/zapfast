@@ -21,6 +21,7 @@ use crate::theme::{self, Icon, Palette};
 use crate::wallpaper;
 
 use super::focus::{self, Stop, TabStop};
+use super::pins_panel;
 use super::widgets;
 
 /// Group-message avatar size.
@@ -101,6 +102,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
             messages(app, ui, &chat, bar.height());
         });
+        pins_panel::show(app, ui, &chat);
         // A vibrant window is flat, as Messages is: no shadows over the chat.
         return;
     }
@@ -108,6 +110,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     super::banner(app, ui);
     super::voice_bar::show(app, ui);
     pin_banner(app, ui, &chat);
+    pins_panel::show(app, ui, &chat);
     let review = attachment_review(app, ui, &chat);
     composer(app, ui, &chat, review);
     if review.is_some() {
@@ -131,7 +134,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
 /// Height of the pinned-message line under the header. It is one line
 /// whatever the number of pins, as on WhatsApp: it shows one pin at a time.
-const PIN_ROW_HEIGHT: f32 = 44.0;
+const PIN_ROW_HEIGHT: f32 = 52.0;
 /// Gap between the banner edge and the pin count bar, and the icon's own box.
 const PIN_ROW_INSET: f32 = 12.0;
 const PIN_ICON: f32 = 16.0;
@@ -145,12 +148,6 @@ fn shown_pin(rows: &[crate::archive::Pinned], cursor: Option<&str>) -> usize {
     cursor
         .and_then(|id| rows.iter().position(|row| row.id == id))
         .unwrap_or(0)
-}
-
-/// The pin a click leaves on the line: the next older one, back to the
-/// newest after the oldest, so repeated clicks walk every pin.
-fn next_pin(rows: usize, shown: usize) -> usize {
-    if rows == 0 { 0 } else { (shown + 1) % rows }
 }
 
 /// Where each segment of the pin count bar goes, top to bottom, for `count`
@@ -233,7 +230,25 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     );
     theme::paint_icon(ui, Icon::Pin, icon, 16.0, palette.accent);
     let text_left = icon_left + PIN_ICON + 8.0;
-    let text_width = (bar.right() - PIN_ROW_INSET - text_left).max(1.0);
+    let list_icon = Rect::from_center_size(
+        pos2(bar.right() - PIN_ROW_INSET - PIN_ICON / 2.0, bar.center().y),
+        Vec2::splat(PIN_ICON),
+    );
+    theme::paint_icon(ui, Icon::ChevronRight, list_icon, 16.0, palette.secondary);
+    let text_width = (list_icon.left() - 8.0 - text_left).max(1.0);
+    let caption = widgets::line(
+        ui,
+        &crate::markup::plain(
+            &crate::i18n::gettext(app.locale, "Pinned message {index} of {count}")
+                .replace("{index}", &(shown + 1).to_string())
+                .replace("{count}", &rows.len().to_string()),
+            &[],
+        ),
+        theme::TextStyle::Caption.font(),
+        palette.accent,
+        text_width,
+        1,
+    );
     let label = widgets::line(
         ui,
         &crate::markup::plain(&app.resolve_mention_tokens(&row.text), &[]),
@@ -242,9 +257,12 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
         text_width,
         1,
     );
+    let block = caption.size().y + 2.0 + label.size().y;
+    let top = bar.center().y - block / 2.0;
+    caption.paint(ui, pos2(text_left, top), palette.accent);
     label.paint(
         ui,
-        pos2(text_left, bar.center().y - label.size().y / 2.0),
+        pos2(text_left, top + caption.size().y + 2.0),
         palette.text,
     );
     theme::reveal_focus(&response);
@@ -255,12 +273,13 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &described));
     if response.clicked() {
-        app.actions.push(Action::OpenMessage {
-            chat: chat.id.clone(),
-            message: row.id.clone(),
-        });
-        let next = rows[next_pin(rows.len(), shown)].id.clone();
-        ui.ctx().data_mut(|data| data.insert_temp(cursor_id, next));
+        app.pins_panel = if app.pins_panel.as_ref() == Some(&chat.id) {
+            None
+        } else {
+            Some(chat.id.clone())
+        };
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(pins_panel::anchor_id(), bar));
     }
 }
 
@@ -668,7 +687,14 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 let community = app.community_of_chat(chat).cloned();
                 let community_button = if community.is_some() { 1.0 } else { 0.0 };
                 let extra = room.right + caption_gap(room.right);
-                let buttons = if narrow { 3.0 } else { 2.0 } + call_buttons + community_button;
+                let pin_count = live_pins(
+                    app.chat_pins.get(&chat.id).map_or(&[][..], Vec::as_slice),
+                    crate::util::now(),
+                )
+                .len();
+                let pin_button = if pin_count > 0 { 1.0 } else { 0.0 };
+                let buttons =
+                    if narrow { 3.0 } else { 2.0 } + call_buttons + community_button + pin_button;
                 // In a narrow pane, or on vibrant glass, which takes more room,
                 // Search and the call buttons go into More rather than push
                 // the name under them.
@@ -1095,9 +1121,14 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                     // calls, so the calls lead on the left.
                     let searching = app.chat_search_open;
                     let order: &[HeaderSlot] = if palette.vibrant() {
-                        &[HeaderSlot::Calls, HeaderSlot::Search]
+                        &[HeaderSlot::Calls, HeaderSlot::Search, HeaderSlot::Pins]
                     } else {
-                        &[HeaderSlot::Search, HeaderSlot::Divider, HeaderSlot::Calls]
+                        &[
+                            HeaderSlot::Search,
+                            HeaderSlot::Pins,
+                            HeaderSlot::Divider,
+                            HeaderSlot::Calls,
+                        ]
                     };
                     for slot in order {
                         match slot {
@@ -1116,6 +1147,48 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         0.0,
                                         palette.pane_edge(),
                                     );
+                                }
+                            }
+                            HeaderSlot::Pins => {
+                                if pin_count > 0 {
+                                    let tip = crate::i18n::gettext(app.locale, "Pinned messages");
+                                    if palette.vibrant() {
+                                        ui.add_space(BUTTON_GAP);
+                                    }
+                                    let pin_glass = ui.painter().add(egui::Shape::Noop);
+                                    let open = app.pins_panel.as_ref() == Some(&chat.id);
+                                    let pins = theme::icon_button_sized(
+                                        ui,
+                                        Icon::Pin,
+                                        theme::button::ICON_MD,
+                                        theme::button::GLYPH_LG,
+                                        if open { palette.accent } else { header_icon },
+                                        palette.text,
+                                        &tip,
+                                    );
+                                    if palette.vibrant() {
+                                        ui.painter()
+                                            .set(pin_glass, glass_button(&palette, pins.rect));
+                                    }
+                                    let glyph = Rect::from_center_size(
+                                        pins.rect.center(),
+                                        Vec2::splat(theme::button::GLYPH_LG),
+                                    );
+                                    widgets::icon_badge(
+                                        ui,
+                                        &palette,
+                                        glyph,
+                                        pin_count as u32,
+                                        Some(header_icon),
+                                        pins.rect.right(),
+                                    );
+                                    ui.ctx().data_mut(|data| {
+                                        data.insert_temp(pins_panel::anchor_id(), pins.rect)
+                                    });
+                                    if pins.clicked() {
+                                        app.pins_panel =
+                                            if open { None } else { Some(chat.id.clone()) };
+                                    }
                                 }
                             }
                             HeaderSlot::Calls => {
@@ -1336,6 +1409,8 @@ const HEADER_DIVIDER_HEIGHT: f32 = 20.0;
 enum HeaderSlot {
     /// Search messages, and the community's button beside it.
     Search,
+    /// The pinned messages' button, with the count of pins.
+    Pins,
     /// The thin line between the calls and Search on a plain header.
     Divider,
     /// Voice and video calls, or Hang up.
@@ -14248,7 +14323,7 @@ fn selection_bar(app: &mut App, ui: &mut egui::Ui, chat: &str, selected: &[Strin
 /// documents, the cached file's name otherwise. Path separators are dropped so
 /// a crafted name cannot point the dialog somewhere else, and invisible
 /// controls so it cannot disguise its extension.
-fn attachment_name(content: &Content, path: &Path) -> String {
+pub(super) fn attachment_name(content: &Content, path: &Path) -> String {
     let name = match content {
         Content::Document { file_name, .. } if !file_name.trim().is_empty() => file_name.clone(),
         _ => path
@@ -15205,7 +15280,7 @@ END:VCARD"
     }
 
     #[test]
-    fn the_pin_line_shows_the_newest_pin_and_a_click_walks_the_rest() {
+    fn the_pin_line_shows_the_newest_pin_or_the_one_it_showed_last() {
         let rows = vec![
             pinned("1@s.whatsapp.net", "newest"),
             pinned("1@s.whatsapp.net", "middle"),
@@ -15215,12 +15290,6 @@ END:VCARD"
         assert_eq!(shown_pin(&rows, None), 0);
         assert_eq!(shown_pin(&rows, Some("unpinned")), 0);
         assert_eq!(shown_pin(&rows, Some("middle")), 1);
-        // Each click moves on to the next older pin and wraps to the newest.
-        assert_eq!(next_pin(3, 0), 1);
-        assert_eq!(next_pin(3, 1), 2);
-        assert_eq!(next_pin(3, 2), 0);
-        // One pin is its own next pin.
-        assert_eq!(next_pin(1, 0), 0);
     }
 
     #[test]
@@ -15237,7 +15306,7 @@ END:VCARD"
     }
 
     #[test]
-    fn a_click_on_the_pin_line_opens_the_pin_and_shows_the_next() {
+    fn a_click_on_the_pin_line_toggles_the_pinned_messages_panel() {
         let directory = tempfile::tempdir().unwrap();
         let (mut app, _) = App::headless(
             crate::paths::AppDirs::under(directory.path()),
@@ -15275,7 +15344,7 @@ END:VCARD"
         };
         // The line has to be laid out once before it can take a click.
         frame(vec![egui::Event::PointerMoved(at)], &mut app, 1.0);
-        let mut opened = Vec::new();
+        let mut states = Vec::new();
         for _ in 0..3 {
             frame(
                 vec![egui::Event::PointerMoved(at), press(true)],
@@ -15283,13 +15352,15 @@ END:VCARD"
                 1.0,
             );
             frame(vec![press(false)], &mut app, 0.05);
-            for action in app.actions.drain(..) {
-                if let Action::OpenMessage { message, .. } = action {
-                    opened.push(message);
-                }
-            }
+            // The click never walks the pins or opens a message itself.
+            assert!(
+                app.actions
+                    .drain(..)
+                    .all(|action| !matches!(action, Action::OpenMessage { .. }))
+            );
+            states.push(app.pins_panel.is_some());
         }
-        assert_eq!(opened, ["newest", "older", "newest"]);
+        assert_eq!(states, [true, false, true]);
     }
 
     #[test]

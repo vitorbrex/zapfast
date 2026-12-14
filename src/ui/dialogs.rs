@@ -178,6 +178,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
                 Dialog::AddGroupMembers(_) => 420.0,
                 Dialog::ConfirmDeleteList(_)
+                | Dialog::ConfirmUnpinMessage { .. }
                 | Dialog::ConfirmResetInviteLink(_)
                 | Dialog::ConfirmRemoveMember { .. }
                 | Dialog::ConfirmJoinCallLink { .. } => 380.0,
@@ -196,6 +197,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
                 Dialog::ConfirmDeleteList(id) => confirm_delete_list(app, ui, &id),
+                Dialog::ConfirmUnpinMessage { chat, message } => {
+                    confirm_unpin_message(app, ui, &chat, &message);
+                }
                 Dialog::Shortcuts if showcase_plain => shortcuts_showcase(app, ui),
                 Dialog::MediaGallery => {}
                 Dialog::Shortcuts => shortcuts(app, ui),
@@ -1425,6 +1429,7 @@ fn plain_in_showcase(dialog: &Dialog) -> bool {
             | Dialog::ConfirmRemoveWallpaperImage(_)
             | Dialog::ConfirmStartOver
             | Dialog::ConfirmDeleteList(_)
+            | Dialog::ConfirmUnpinMessage { .. }
             | Dialog::ConfirmResetInviteLink(_)
             | Dialog::ConfirmRemoveMember { .. }
             | Dialog::ConfirmJoinCallLink { .. }
@@ -2288,6 +2293,31 @@ fn confirm_delete_list(app: &mut App, ui: &mut egui::Ui, id: &str) {
         &[&body],
         &button,
         [Action::DeleteLabel(id.to_owned())],
+    );
+}
+
+/// Asks before a message leaves the chat's pinned list. The message itself
+/// stays in the chat; only its pin goes.
+fn confirm_unpin_message(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str) {
+    let locale = app.locale;
+    let heading = crate::i18n::gettext(locale, "Unpin this message?");
+    let body = crate::i18n::gettext(
+        locale,
+        "It leaves the pinned messages of this chat for everyone. The message stays in the chat.",
+    );
+    let button = crate::i18n::gettext(locale, "Unpin");
+    confirm_destructive(
+        app,
+        ui,
+        &heading,
+        &[&body],
+        &button,
+        [Action::SetMessagePinned {
+            chat: chat.to_owned(),
+            message: message.to_owned(),
+            pinned: false,
+            secs: 0,
+        }],
     );
 }
 
