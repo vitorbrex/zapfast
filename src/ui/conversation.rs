@@ -3823,6 +3823,20 @@ fn sticky_date<R>(
     );
 }
 
+/// Where the text selection taken at a right-click waits while its menu is
+/// open (see `messages`).
+fn kept_text_selection_id() -> egui::Id {
+    egui::Id::unique("kept-text-selection")
+}
+
+/// Set by the menu's Copy item: copy the kept selection on the next pass.
+fn kept_copy_pending_id() -> egui::Id {
+    egui::Id::unique("kept-text-copy-pending")
+}
+fn kept_text_selection(ctx: &egui::Context) -> Option<egui::text_selection::LabelSelectionState> {
+    ctx.data(|data| data.get_temp(kept_text_selection_id()))
+}
+
 /// Message endpoints whose text must remain registered while it is selected.
 /// Stable message ids survive older-page insertion and row-height changes.
 #[derive(Clone)]
@@ -4070,6 +4084,41 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     // selection does not remeasure distant rows and move the view.
     let text_selection_id =
         ui.make_persistent_id(("message-text-selection", &app.account().id, &chat.id));
+    // A right-click inside selected text keeps the selection, as on Windows
+    // and Linux, so the menu can copy it. egui drops a label selection on any
+    // press, so the selection taken when the right button went down comes
+    // back each frame until the button is up and the menu has closed.
+    let (right_down, right_up) = ui.input(|input| {
+        (
+            input.pointer.button_down(egui::PointerButton::Secondary),
+            input
+                .pointer
+                .button_released(egui::PointerButton::Secondary),
+        )
+    });
+    let right_pressed =
+        ui.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary));
+    let copy_pending = ui
+        .ctx()
+        .data_mut(|data| data.remove_temp::<bool>(kept_copy_pending_id()))
+        .unwrap_or(false);
+    if !right_pressed && let Some(kept) = kept_text_selection(ui.ctx()) {
+        if right_down || right_up || copy_pending || egui::Popup::is_any_open(ui.ctx()) {
+            *ui.ctx()
+                .plugin::<egui::text_selection::LabelSelectionState>()
+                .lock() = kept;
+            if copy_pending {
+                // egui gathers the selected text while it paints the labels,
+                // so the Copy event must be in the input before they paint.
+                ui.ctx()
+                    .input_mut(|input| input.events.push(egui::Event::Copy));
+            }
+        } else {
+            ui.ctx().data_mut(|data| {
+                data.remove::<egui::text_selection::LabelSelectionState>(kept_text_selection_id())
+            });
+        }
+    }
     let has_text_selection = ui
         .ctx()
         .plugin_opt::<egui::text_selection::LabelSelectionState>()
@@ -4121,6 +4170,34 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
     });
     if selected_rows.is_none() {
         text_selection = None;
+    }
+    if right_pressed {
+        let pointer = ui.input(|input| input.pointer.interact_pos());
+        let inside = has_text_selection
+            && pointer
+                .zip(selected_rows.as_ref())
+                .is_some_and(|(pos, (_, range))| {
+                    conversation.messages[range.clone()].iter().any(|row| {
+                        ui.ctx().data(|data| {
+                            data.get_temp::<Rect>(text_selection_id.with(&row.id))
+                                .is_some_and(|rect| rect.contains(pos))
+                        })
+                    })
+                });
+        let kept = inside
+            .then(|| {
+                ui.ctx()
+                    .plugin_opt::<egui::text_selection::LabelSelectionState>()
+                    .map(|plugin| plugin.lock().clone())
+            })
+            .flatten();
+        ui.ctx().data_mut(|data| {
+            if let Some(kept) = kept {
+                data.insert_temp(kept_text_selection_id(), kept);
+            } else {
+                data.remove::<egui::text_selection::LabelSelectionState>(kept_text_selection_id());
+            }
+        });
     }
     // Jumps and first unread-divider placement need exact absolute positions.
     // Normal reading and text selection retain virtualization.
@@ -9178,7 +9255,21 @@ fn context_menu(
     {
         actions.push(Action::CopyText(url));
     }
-    if let Some(text) = copyable_text(&message.content)
+    if kept_text_selection(ui.ctx()).is_some() {
+        // A right-click inside selected text: Copy takes that text, as the
+        // desktop menus do. egui copies a label selection on a Copy event.
+        if widgets::menu_item(
+            ui,
+            &palette,
+            Some(Icon::Copy),
+            &crate::i18n::gettext(view.locale, "Copy"),
+        ) {
+            // Copy on the next pass: see `messages`.
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(kept_copy_pending_id(), true));
+            ui.ctx().request_repaint();
+        }
+    } else if let Some(text) = copyable_text(&message.content)
         && widgets::menu_item(
             ui,
             &palette,

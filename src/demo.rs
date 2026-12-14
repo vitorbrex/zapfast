@@ -12325,6 +12325,118 @@ mod tests {
         assert!(copied[0].ends_with("message number 1"), "{copied:?}");
     }
 
+    /// A right-click inside selected text keeps the selection and its menu
+    /// copies just that text, as on Windows and Linux.
+    #[test]
+    fn right_click_keeps_a_text_selection_and_copies_it() {
+        let (mut app, ctx, chat) = sweep_chat(8);
+        ctx.enable_accesskit();
+        let text = drawn_rect(&ctx, &chat, "m002", "body");
+        let (start, end) = (
+            egui::pos2(text.left() + 2.0, text.center().y),
+            text.center(),
+        );
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), primary(start, true)],
+        );
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        frame_with(&mut app, &ctx, vec![primary(end, false)]);
+        assert!(text_selected(&ctx), "the drag over the text selects text");
+        let inside = egui::pos2(text.left() + 6.0, text.center().y);
+        let right = |pressed| egui::Event::PointerButton {
+            pos: inside,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(inside), right(true)],
+        );
+        frame_with(&mut app, &ctx, vec![right(false)]);
+        let popup = crate::ui::conversation::bubble_id(&chat, "m002").with("popup");
+        assert!(egui::Popup::is_id_open(&ctx, popup), "the menu opens");
+        let run = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 780.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let output = run(&mut app, Vec::new());
+        assert!(text_selected(&ctx), "the right-click keeps the selection");
+        let labels: Vec<_> = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .map(|tree| {
+                tree.nodes
+                    .iter()
+                    .filter_map(|(_, node)| node.label())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            !labels.contains(&"Copy text"),
+            "the whole-message item gives way to Copy: {labels:?}"
+        );
+        let copy = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .and_then(|tree| {
+                tree.nodes.iter().find_map(|(_, node)| {
+                    (node.label() == Some("Copy"))
+                        .then(|| node.bounds())
+                        .flatten()
+                })
+            })
+            .expect("the menu offers Copy");
+        let at = egui::pos2(
+            ((copy.x0 + copy.x1) / 2.0) as f32,
+            ((copy.y0 + copy.y1) / 2.0) as f32,
+        );
+        run(
+            &mut app,
+            vec![egui::Event::PointerMoved(at), primary(at, true)],
+        );
+        // The item copies on the pass after the click.
+        let click = run(&mut app, vec![primary(at, false)]);
+        let next = run(&mut app, Vec::new());
+        let copied: Vec<String> = click
+            .platform_output
+            .commands
+            .into_iter()
+            .chain(next.platform_output.commands)
+            .filter_map(|command| match command {
+                egui::OutputCommand::CopyText(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(copied.len(), 1, "one clipboard write: {copied:?}");
+        assert!(
+            !copied[0].is_empty() && "message number 2".contains(copied[0].as_str()),
+            "only the selected part is copied: {copied:?}"
+        );
+        assert_ne!(copied[0], "message number 2", "not the whole message");
+    }
+
     /// Whole-message exports resolve mentions and retain captions and media labels.
     #[test]
     fn selected_messages_copy_mentions_captions_and_media_labels() {

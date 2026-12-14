@@ -2231,7 +2231,9 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             )
         } else if let Some(last) = &chat.last {
             let mut prefix = String::new();
-            if last.from_me {
+            // A call has no delivery ticks, so its icon starts under the
+            // name like every other row.
+            if last.from_me && !is_call_summary(&last.summary) {
                 let tick_rect =
                     Rect::from_center_size(pos2(x + 8.0, line_y + 8.0), Vec2::splat(16.0));
                 widgets::ticks(
@@ -2516,6 +2518,18 @@ fn summary_icon(summary: &str) -> Option<Icon> {
         .into_iter()
         .find(|(label, _)| summary.starts_with(label))
         .map(|(_, icon)| icon)
+}
+
+/// Whether a chat row's preview is a call, which carries no delivery ticks.
+fn is_call_summary(summary: &str) -> bool {
+    [
+        "Missed voice call",
+        "Missed video call",
+        "Voice call",
+        "Video call",
+    ]
+    .iter()
+    .any(|label| summary.starts_with(label))
 }
 
 /// The colour of a preview's icon: the danger colour for a missed call, so it
@@ -3195,6 +3209,23 @@ fn voice_speed_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call row keeps no room for delivery ticks, so its icon lines up
+    /// under the chat's name; a message of one's own still gets them.
+    #[test]
+    fn a_call_preview_has_no_tick_room() {
+        for call in [
+            "Voice call",
+            "Video call",
+            "Missed voice call",
+            "Missed video call",
+        ] {
+            assert!(is_call_summary(call), "{call}");
+        }
+        for other in ["Photo", "Voice message", "hello", "Video"] {
+            assert!(!is_call_summary(other), "{other}");
+        }
+    }
 
     /// A call's preview starts with its own icon, a handset for a voice call
     /// and a camera for a video one, and a missed call's reads in the danger
