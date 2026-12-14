@@ -98,6 +98,13 @@ fn slot(dir: &Path) -> fastframe_instance::Slot {
 /// runs beside it on the same archive and linked device: a copy too old to
 /// know the verb is asked to show its window instead.
 pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome {
+    // A running copy that shows its window for this launch needs the system's
+    // leave to bring it forward: Windows lets only the process that has the
+    // user's latest input do that, and a copy waiting in the tray is not it.
+    // Without the leave its new window opens behind the others (#1459).
+    if shows_a_window(verb) {
+        allow_running_copy_to_take_focus();
+    }
     let commands = Queue::default();
     let claim = match claim(dir, verb, &commands, waker) {
         fastframe_instance::Claim::First(claim) => claim,
@@ -128,6 +135,26 @@ pub fn acquire(dir: &Path, waker: &crate::backend::Waker, verb: &str) -> Outcome
         _claim: claim,
     })
 }
+
+/// Whether handing `verb` over asks the running copy for a window the person
+/// is meant to see, not for a quiet check or a background action.
+fn shows_a_window(verb: &str) -> bool {
+    matches!(verb, "show") || verb.starts_with("open ") || verb.starts_with("invite ")
+}
+
+/// Lets any process bring its window to the front until the next input: the
+/// copy waiting in the tray, which this launch cannot name before it holds
+/// the slot's answer.
+#[cfg(windows)]
+fn allow_running_copy_to_take_focus() {
+    use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+    // SAFETY: a plain call with no pointers; it fails harmlessly when this
+    // process has no foreground right to hand on.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+#[cfg(not(windows))]
+fn allow_running_copy_to_take_focus() {}
 
 /// What a launch reports when the copy holding the slot did not take `verb`.
 /// A request beyond showing the window is retried as `show`, which every
@@ -376,6 +403,18 @@ fn read_legacy_line(stream: &mut TcpStream) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A launch that asks a copy in the tray for a window lets it take focus;
+    /// a quiet check or a quit does not (#1459).
+    #[test]
+    fn only_launches_that_show_a_window_hand_over_focus() {
+        for verb in ["show", "open 5511999999999", "invite ABC123"] {
+            assert!(shows_a_window(verb), "{verb}");
+        }
+        for verb in ["ping", "quit", "reload-themes"] {
+            assert!(!shows_a_window(verb), "{verb}");
+        }
+    }
 
     #[test]
     fn only_our_own_verbs_are_understood() {
