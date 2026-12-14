@@ -2269,7 +2269,12 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             {
                 let icon_rect =
                     Rect::from_center_size(pos2(x + 8.0, line_y + 8.0), Vec2::splat(16.0));
-                icon.image(preview_color, 16.0).paint_at(ui, icon_rect);
+                let tint = if summary_is_missed_call(&last.summary) {
+                    palette.danger
+                } else {
+                    preview_color
+                };
+                icon.image(tint, 16.0).paint_at(ui, icon_rect);
                 x += 20.0;
             }
             // The row runs the message's lines together, as WhatsApp and
@@ -2489,9 +2494,19 @@ fn paint_row_head(
     }
 }
 
+/// Whether a preview summarises a call nobody answered, which the list draws
+/// in the danger colour.
+fn summary_is_missed_call(summary: &str) -> bool {
+    summary.starts_with("Missed voice call") || summary.starts_with("Missed video call")
+}
+
 /// The icon a labelled preview starts with, by the label it opens with.
 fn summary_icon(summary: &str) -> Option<Icon> {
     let kinds = [
+        ("Missed voice call", Icon::PhoneMissed),
+        ("Missed video call", Icon::Video),
+        ("Voice call", Icon::Phone),
+        ("Video call", Icon::Video),
         ("Voice message", Icon::Mic),
         ("Video message", Icon::Video),
         ("Live location", Icon::MapPin),
@@ -3177,6 +3192,31 @@ fn voice_speed_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call's preview opens with its icon, as WhatsApp's does, and a missed
+    /// call is told apart by the danger colour, readable in light and dark.
+    #[test]
+    fn a_call_preview_starts_with_its_icon_and_a_missed_one_in_danger() {
+        assert_eq!(summary_icon("Voice call"), Some(Icon::Phone));
+        assert_eq!(summary_icon("Voice call (0:32)"), Some(Icon::Phone));
+        assert_eq!(summary_icon("Video call"), Some(Icon::Video));
+        assert_eq!(summary_icon("Missed voice call"), Some(Icon::PhoneMissed));
+        assert_eq!(summary_icon("Missed video call"), Some(Icon::Video));
+        assert_eq!(summary_icon("Voice message"), Some(Icon::Mic));
+        assert!(summary_is_missed_call("Missed voice call"));
+        assert!(summary_is_missed_call("Missed video call"));
+        assert!(!summary_is_missed_call("Voice call"));
+        assert!(!summary_is_missed_call("Video call"));
+        for palette in [Palette::dark(), Palette::light()] {
+            for under in [palette.sidebar(), palette.list_selected(), palette.list_hover()] {
+                let ratio = crate::theme::contrast(palette.danger, under);
+                assert!(
+                    ratio >= 3.0,
+                    "the missed-call icon reads at {ratio:.2}:1 on {under:?}"
+                );
+            }
+        }
+    }
 
     /// The list's title is asked for by itself, in the reader's language: a
     /// name chosen first and translated after is one the template never
