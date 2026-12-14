@@ -25,6 +25,8 @@ All screenshots come from the built-in demo mode, so every name, number and pict
 | Replying to your own message | Replying to your own message |
 | ![Unread from every number in one list](90-todas-as-contas-escuro.png) | ![Unread from every number in one list](90-todas-as-contas-claro.png) |
 | Unread from every number in one list | Unread from every number in one list |
+| ![Call icons in the chat list](92-icone-chamada-escuro.png) | ![Call icons in the chat list](92-icone-chamada-claro.png) |
+| Call icons in the chat list | Call icons in the chat list |
 | ![Location with a map](81-localizacao-escuro.png) | ![Location with a map](81-localizacao-claro.png) |
 | Location with a map | Location with a map |
 | ![Recording a voice message](83-gravando-audio-escuro.png) | ![Recording a voice message](83-gravando-audio-claro.png) |
