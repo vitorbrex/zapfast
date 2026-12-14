@@ -1400,11 +1400,11 @@ pub(crate) fn clear_chat_subject(app: &App, id: &str) -> Option<String> {
 }
 
 /// The radius, inner margin and width of the showcase's plain dialogs.
-const SHOWCASE_DIALOG_RADIUS: u8 = 16;
-const SHOWCASE_DIALOG_MARGIN: f32 = 24.0;
+pub(super) const SHOWCASE_DIALOG_RADIUS: u8 = 16;
+pub(super) const SHOWCASE_DIALOG_MARGIN: f32 = 24.0;
 /// The least room between a dialog card and the window edge.
-const WINDOW_GAP: f32 = 16.0;
-const SHOWCASE_CLEAR_WIDTH: f32 = 432.0;
+pub(super) const WINDOW_GAP: f32 = 16.0;
+pub(super) const SHOWCASE_CLEAR_WIDTH: f32 = 432.0;
 
 /// The dialogs the showcase draws as a plain card: the shortcuts and every
 /// destructive confirmation.
