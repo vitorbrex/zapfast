@@ -168,3 +168,5 @@ Inside the app the call stays in the bar at the bottom of the chat list. The flo
 | Collapsed side rail | Collapsed side rail |
 | ![Custom list colour](98-lista-cor-livre-escuro.png) | ![Custom list colour](98-lista-cor-livre-claro.png) |
 | Custom list colour | Custom list colour |
+| ![Pinned messages panel](96-fixadas-midia-escuro.png) | ![Pinned messages panel](96-fixadas-midia-claro.png) |
+| Pinned messages panel | Pinned messages panel |
