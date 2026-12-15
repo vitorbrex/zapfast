@@ -2663,6 +2663,16 @@ pub fn compact_width(_ctx: &egui::Context) -> f32 {
 /// would show right now, under the same filter, search, archive, and
 /// locked-folder state.
 pub(super) fn compact_list(app: &mut App, ui: &mut egui::Ui) {
+    // The theme's floating bar keeps a lane of its own beside the content;
+    // here it would shift every avatar off the rail's centre. The bar floats
+    // over the circles' edge instead and takes no width.
+    ui.scope(|ui| {
+        ui.spacing_mut().scroll.floating_allocated_width = 0.0;
+        compact_list_in(app, ui);
+    });
+}
+
+fn compact_list_in(app: &mut App, ui: &mut egui::Ui) {
     // The copies a narrow window's slide draws show the real column's
     // offset, and leave its requests and carried scroll to it.
     let copy = ui

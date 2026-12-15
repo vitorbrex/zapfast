@@ -18,8 +18,6 @@ use super::widgets;
 
 /// Width of the rail, on every platform.
 pub const WIDTH: f32 = 64.0;
-/// Height of the cell that holds the button bringing the chat list back.
-const CELL: f32 = 48.0;
 /// The lit square behind a destination's icon.
 const PLATE: f32 = 40.0;
 /// A destination's icon.
@@ -305,7 +303,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             + if folders.is_empty() { 0.0 } else { GAP }
             + foot
             + if hidden {
-                CELL + GAP + MIN_AVATARS
+                // The toggle's cell and its gap on top, the line before the avatars.
+                PLATE + GAP + GAP + MIN_AVATARS
             } else {
                 0.0
             };
@@ -330,6 +329,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             // the content keeps its minimum height and scrolls instead
             // of leaving the bottom buttons beyond the window.
             ui.set_height(height);
+            if hidden {
+                // The toggle sits first, above Chats, where the list's own
+                // header keeps it while the list is shown.
+                show_list_button(app, ui, &palette);
+                ui.add_space(GAP);
+            }
             for (index, destination) in top.into_iter().enumerate() {
                 if index > 0 {
                     ui.add_space(GAP);
@@ -348,9 +353,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
                 destination_button(app, ui, &palette, destination, PLATE);
             }
             if hidden {
-                // A cell of its own under the top buttons: nothing above it moves
-                // when the list comes and goes.
-                show_list_button(app, ui, &palette);
                 ui.add_space(GAP / 2.0);
                 divider(ui, &palette, width);
                 ui.add_space(GAP / 2.0);
@@ -395,7 +397,7 @@ fn divider(ui: &egui::Ui, palette: &Palette, width: f32) {
 /// The button that brings the hidden chat list back.
 fn show_list_button(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), CELL),
+        vec2(ui.available_width(), PLATE),
         egui::Layout::centered_and_justified(egui::Direction::TopDown),
         |ui| {
             if theme::icon_button_sized(

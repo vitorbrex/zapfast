@@ -32219,24 +32219,19 @@ mod rail_tests {
             let settings = destination_rect(&ctx, Destination::Settings);
             let calls = destination_rect(&ctx, Destination::Calls);
             let show = stop_rect(&ctx, Stop::Sidebar).expect("Show the chat list");
-            assert!(rail.contains_rect(show) && show.top() >= calls.bottom());
-            // Nothing the list's toggle leaves in place moves. On macOS the
-            // top group follows the lights' strip up when the list goes, as
-            // it sits under the title bar beside the list.
-            if crate::theme::macos_chrome(&ctx) {
-                assert_eq!(chats.left(), top[0].left(), "Chats stays in its column");
-                assert!(chats.top() < top[0].top(), "Chats follows the strip up");
-                assert_eq!(calls.top() - chats.top(), top[1].top() - top[0].top());
-                assert_eq!(
-                    starred.top() - chats.top(),
-                    shown_starred.top() - top[0].top(),
-                    "Starred follows the strip with Chats"
-                );
-            } else {
-                assert_eq!(chats, top[0], "{macos}: Chats stays put");
-                assert_eq!(calls, top[1], "{macos}: Calls stays put");
-                assert_eq!(starred, shown_starred, "{macos}: Starred stays put");
-            }
+            // The toggle takes the first slot, above Chats, as the list's
+            // own header keeps it; the pages and folders sit one cell lower.
+            assert!(rail.contains_rect(show) && show.bottom() <= chats.top());
+            assert_eq!(show.center().x, rail.left() + rail::WIDTH / 2.0);
+            let shift = chats.top() - top[0].top();
+            assert!(shift > 0.0, "{macos}: Chats sits under the toggle");
+            assert_eq!(chats.left(), top[0].left(), "Chats stays in its column");
+            assert_eq!(calls.top() - chats.top(), top[1].top() - top[0].top());
+            assert_eq!(
+                starred.top() - chats.top(),
+                shown_starred.top() - top[0].top(),
+                "Starred follows Chats"
+            );
             assert_eq!(settings, shown_settings, "{macos}: Settings stays put");
             let first = app.visible_chats()[0].id.clone();
             let avatar = recorded(&ctx, crate::ui::chats::compact_chat_id(&first))
@@ -32251,6 +32246,16 @@ mod rail_tests {
             );
             // Under Show the chat list, which takes a cell of its own.
             assert!(avatar.top() >= show.bottom());
+            // The avatars sit on the rail's centre line, as the icons above
+            // them do: the scroll bar's lane takes no width from them.
+            let middle = rail.left() + rail::WIDTH / 2.0;
+            for (name, rect) in [("avatar", avatar), ("Calls icon", calls), ("toggle", show)] {
+                assert!(
+                    (rect.center().x - middle).abs() < 0.5,
+                    "{macos}: {name} centre {} is not the rail's {middle}",
+                    rect.center().x
+                );
+            }
             if crate::theme::macos_chrome(&ctx) {
                 // Over the rail alone the lights get a strip of their own,
                 // and the rail and the open chat's header start under it.
@@ -32431,7 +32436,18 @@ mod rail_tests {
             let case = format!("macOS={macos}, {footprint:?}, hidden={hidden}");
             assert!(Destination::Chats.lit(&app), "{case}");
             let rail = rail_rect(&ctx).expect("the rail is drawn");
-            let chats = destination_rect(&ctx, Destination::Chats);
+            // With the list hidden, the toggle is the rail's first plate; its
+            // stop spans the rail's width, so the plate is the centred square.
+            let chats = if hidden {
+                egui::Rect::from_center_size(
+                    stop_rect(&ctx, Stop::Sidebar)
+                        .expect("the toggle tops the hidden rail")
+                        .center(),
+                    egui::Vec2::splat(40.0),
+                )
+            } else {
+                destination_rect(&ctx, Destination::Chats)
+            };
             let edge = match above {
                 Above::Rail => rail.top(),
                 Above::Header => recorded(&ctx, crate::ui::conversation::header_rect_id())
