@@ -3603,6 +3603,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     call.muted = part == "call-float-muted";
                 }
             }
+            // The small window on a ringing call, and on a video call: the
+            // compact window with the tile (the thin bar is `call-float`).
+            "call-float-incoming" | "call-float-video" => {
+                let incoming = part == "call-float-incoming";
+                call_sample(app, incoming, true);
+                app.call_float_open = true;
+                app.call_surface_hidden = true;
+            }
             // The menu of more options, open over the bar.
             "call-more" => {
                 call_sample(app, false, false);
@@ -31227,6 +31235,25 @@ mod call_surface_tests {
         );
     }
 
+    /// "Devices" in the card's menu is not a dead item: the call screen comes
+    /// back with the pickers up, since the card has no room for them.
+    #[test]
+    fn devices_in_the_card_menu_opens_the_call_screen_with_the_pickers() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.actions.push(Action::LeaveCallSurface);
+        // One frame takes the call aside; only then is the card what is shown.
+        let _ = labels(&mut app, &ctx);
+        assert!(app.call_surface_hidden, "the call is put aside");
+        // The menu is opened by state: the item is what this test is about.
+        app.call_more_open = true;
+        let devices = centre_of(&mut app, &ctx, "Devices");
+        click_at(&mut app, &ctx, devices);
+        assert!(!app.call_more_open, "the menu closes on a pick");
+        assert!(app.call_devices_open, "the pickers are asked for");
+        assert!(!app.call_surface_hidden, "and the call screen is back");
+    }
+
     /// Hanging up from the card ends the call, and the card goes with it.
     #[test]
     fn the_card_hangs_up_the_call() {
@@ -31257,11 +31284,12 @@ mod call_surface_tests {
         events: Vec<egui::Event>,
     ) -> (egui::FullOutput, crate::ui::call_float::Outcome) {
         let mut outcome = crate::ui::call_float::Outcome::Stay;
+        let size = crate::ui::call_float::current_form(app).size();
         let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(440.0, 72.0),
+                    egui::vec2(size[0], size[1]),
                 )),
                 time: Some(time),
                 events,
@@ -31345,6 +31373,203 @@ mod call_surface_tests {
         assert_eq!(
             float_click_outcome(&mut app, &ctx, 2.0, back),
             crate::ui::call_float::Outcome::Back
+        );
+    }
+
+    fn float_form_of(
+        video: bool,
+        remote_video: bool,
+        incoming: bool,
+    ) -> crate::ui::call_float::Form {
+        let (mut app, _ctx) = on_a_call();
+        call_sample(&mut app, incoming, video);
+        let call = app.call.as_mut().expect("a call");
+        call.remote_video = remote_video;
+        crate::ui::call_float::automatic(call)
+    }
+
+    /// Which form a call has on its own: the window for a ringing call and for the other side's
+    /// video, the bar for audio alone (and for a video call whose other side shows nothing).
+    #[test]
+    fn the_floating_window_form_follows_the_state_of_the_call() {
+        use crate::ui::call_float::Form;
+        assert_eq!(float_form_of(false, false, false), Form::Bar, "audio only");
+        assert_eq!(
+            float_form_of(true, false, false),
+            Form::Bar,
+            "video, but theirs is off"
+        );
+        assert_eq!(
+            float_form_of(true, true, false),
+            Form::Window,
+            "their video is on"
+        );
+        assert_eq!(float_form_of(true, false, true), Form::Window, "ringing");
+        assert_eq!(
+            float_form_of(false, false, true),
+            Form::Window,
+            "ringing, audio"
+        );
+    }
+
+    /// The reader folds the window to the bar and opens it again; the pick holds for this call
+    /// and gives way when the call changes what it wants.
+    #[test]
+    fn the_bar_has_equal_padding_at_both_ends_and_even_buttons() {
+        use crate::ui::call_float::{BAR_PADDING, bar_slots, current_form};
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        let size = current_form(&app).size();
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let bounds = |label: &str| {
+            let (_, node) = output
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .expect("accessibility tree")
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .unwrap_or_else(|| panic!("{label} is not in the bar"));
+            let b = node.bounds().expect("bounds");
+            (b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32)
+        };
+        let order = [
+            "Mute",
+            "Audio settings",
+            "Hang up",
+            "Expand the call window",
+            "Open the app",
+            "Close window (the call goes on)",
+        ];
+        let boxes: Vec<_> = order.iter().map(|label| bounds(label)).collect();
+        let last = boxes.last().expect("a last button");
+        let right = size[0] - last.2;
+        let (left_slot, _) = bar_slots(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(size[0], size[1]),
+        ));
+        assert!(
+            (left_slot.left() - right).abs() <= 0.5,
+            "padding before the picture {} equals the padding after the last button {right}",
+            left_slot.left()
+        );
+        assert!(
+            (right - BAR_PADDING).abs() <= 0.5,
+            "the padding token is used"
+        );
+        for (label, b) in order.iter().zip(&boxes) {
+            assert!(
+                ((b.1 + b.3) / 2.0 - size[1] / 2.0).abs() <= 0.5,
+                "{label} is centred vertically"
+            );
+        }
+        // Equal gaps; the rule between the call's buttons and the window's makes one wider.
+        let gaps: Vec<f32> = boxes.windows(2).map(|w| w[1].0 - w[0].2).collect();
+        for (i, gap) in gaps.iter().enumerate() {
+            let expected = if i == 2 { 4.0 + 1.0 + 4.0 } else { 4.0 };
+            assert!(
+                (gap - expected).abs() <= 0.5,
+                "gap {i} is {gap}, expected {expected}"
+            );
+        }
+        // The small buttons share one size.
+        for (i, b) in boxes.iter().enumerate().filter(|(i, _)| *i != 2) {
+            assert!(
+                ((b.2 - b.0) - 26.0).abs() <= 0.5 && ((b.3 - b.1) - 26.0).abs() <= 0.5,
+                "button {i} is 26x26, got {:?}",
+                (b.2 - b.0, b.3 - b.1)
+            );
+        }
+    }
+
+    #[test]
+    fn the_floating_window_switches_between_the_bar_and_the_window() {
+        use crate::ui::call_float::{Form, current_form};
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        assert_eq!(
+            current_form(&app),
+            Form::Bar,
+            "audio only starts as the bar"
+        );
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let expand = float_centre(&output, "Expand the call window");
+        float_click_outcome(&mut app, &ctx, 1.0, expand);
+        assert_eq!(
+            current_form(&app),
+            Form::Window,
+            "the button opens the window"
+        );
+
+        let mut output = float_frame(&mut app, &ctx, 2.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 2.1, Vec::new()).0;
+        }
+        for label in ["Hang up", "Mute", "Audio settings", "Minimize to a bar"] {
+            float_centre(&output, label);
+        }
+        let fold = float_centre(&output, "Minimize to a bar");
+        float_click_outcome(&mut app, &ctx, 3.0, fold);
+        assert_eq!(
+            current_form(&app),
+            Form::Bar,
+            "and the same button folds it"
+        );
+
+        // The other side turns video on: the call wants the window again.
+        let call = app.call.as_mut().expect("a call");
+        call.video = true;
+        call.remote_video = true;
+        assert_eq!(
+            current_form(&app),
+            Form::Window,
+            "video overrides an old pick"
+        );
+    }
+
+    /// A ringing call is always the window, with Accept and Decline, and no way to fold it.
+    #[test]
+    fn a_ringing_call_is_the_window_with_accept_and_decline() {
+        use crate::ui::call_float::{Choice, Form, current_form};
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        call_sample(&mut app, true, false);
+        app.call_float_open = true;
+        let generation = app.call.as_ref().map_or(0, |call| call.generation);
+        app.call_float_choice = Some(Choice {
+            generation,
+            automatic: Form::Window,
+            pick: Form::Bar,
+        });
+        assert_eq!(current_form(&app), Form::Window, "the bar cannot answer");
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let accept = float_centre(&output, "Accept");
+        float_click_outcome(&mut app, &ctx, 1.0, accept);
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::AnswerCall)),
+            "accept answers"
+        );
+        let decline = float_centre(&output, "Decline");
+        float_click_outcome(&mut app, &ctx, 2.0, decline);
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::DeclineCall)),
+            "decline declines"
         );
     }
 

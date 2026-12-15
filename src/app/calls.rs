@@ -860,6 +860,32 @@ mod tests {
     }
 
     #[test]
+    fn a_call_with_the_window_hidden_asks_for_the_small_window_not_the_app() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _) = app(directory.path());
+        app.window_gone();
+        assert!(app.window_hidden);
+        assert!(!app.open_float_for_hidden_call(), "nothing rings yet");
+        app.handle_call_update(update(1, CallPhase::Incoming));
+        assert!(app.open_float_for_hidden_call(), "a window is asked for");
+        assert!(app.call_float_open, "and the small window is the one shown");
+        assert!(app.call_float_from_hidden);
+        assert_eq!(
+            app.call_float_minimize_in, 3,
+            "the app is put away behind it"
+        );
+        assert_eq!(
+            crate::ui::call_float::current_form(&app),
+            crate::ui::call_float::Form::Window,
+            "a ringing call is the small window with accept and decline"
+        );
+        // Closed on purpose, the window is not asked for again.
+        app.wants_show = false;
+        app.call_float_dismissed = true;
+        assert!(!app.open_float_for_hidden_call());
+    }
+
+    #[test]
     fn a_ringing_call_takes_the_screen_and_is_announced_once() {
         let directory = tempfile::tempdir().unwrap();
         let (mut app, _) = app(directory.path());
