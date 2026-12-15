@@ -175,24 +175,70 @@ fn label_chips(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     }
 }
 
+/// A label's row in the chat menu: its colour dot where an icon goes, the
+/// name, and a check at the end while the chat wears it. The dot is the one
+/// the Lists panel draws.
+fn label_item(
+    menu: &mut fastframe_ui::MenuUi<'_>,
+    palette: &Palette,
+    name: &str,
+    hex: &str,
+    worn: bool,
+) -> bool {
+    // The swatch reserves the icon column and keeps the row a check item for
+    // screen readers; it is clear, and the dot is painted over it.
+    let response = menu.add(
+        fastframe_ui::MenuItem::new(name)
+            .checked(worn)
+            .swatch(Color32::TRANSPARENT),
+    );
+    theme::no_focus_ring_in_layer(menu.ui());
+    let metrics = fastframe_ui::tokens(menu.ui().ctx()).shape.metrics.menu;
+    let rect = response.rect;
+    let centre = egui::pos2(
+        rect.left() + metrics.inset + metrics.icon / 2.0,
+        rect.center().y,
+    );
+    super::lists_panel::paint_dot(
+        menu.ui().painter(),
+        palette,
+        centre,
+        7.0,
+        color_of(palette, hex),
+    );
+    if worn {
+        let slot = egui::Rect::from_center_size(
+            egui::pos2(
+                rect.right() - metrics.inset - metrics.icon / 2.0,
+                rect.center().y,
+            ),
+            egui::Vec2::splat(metrics.icon),
+        );
+        theme::paint_icon(menu.ui(), Icon::Check, slot, metrics.icon, palette.text);
+    }
+    response.clicked()
+}
+
 /// The labels a chat wears, as a submenu of the chat's context menu.
 pub fn chat_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     let locale = app.locale;
     let manage = gettext(locale, "Manage labels…");
     super::menu::submenu(ui, Icon::Tag, &gettext(locale, "Labels"), |ui| {
-        let labels: Vec<(String, String, bool)> = app
+        let palette = app.palette;
+        let labels: Vec<(String, String, String, bool)> = app
             .labels
             .iter()
             .map(|label| {
                 (
                     label.id.clone(),
                     label.name.clone(),
+                    label.color_hex.clone(),
                     app.chat_wears(chat, &label.id),
                 )
             })
             .collect();
-        for (id, name, worn) in labels {
-            if super::menu::check_item(ui, &name, worn) {
+        for (id, name, hex, worn) in labels {
+            if label_item(ui, &palette, &name, &hex, worn) {
                 let mut next: Vec<String> = chat.labels.clone();
                 if worn {
                     next.retain(|label| label != &id);
@@ -331,6 +377,66 @@ mod tests {
     fn every_preset_colour_has_a_name() {
         for hex in PRESET_COLORS {
             assert_ne!(color_name(Locale::English, hex), "Colour", "{hex}");
+        }
+    }
+
+    fn circles(shape: &egui::Shape, out: &mut Vec<Color32>) {
+        match shape {
+            egui::Shape::Circle(circle) => out.push(circle.fill),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| circles(shape, out)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn a_label_row_in_the_chat_menu_paints_the_label_colour() {
+        for palette in [Palette::dark(), Palette::light()] {
+            for worn in [false, true] {
+                let ctx = egui::Context::default();
+                let directory = tempfile::tempdir().unwrap();
+                let (mut app, _events) =
+                    App::headless(AppDirs::under(directory.path()), Settings::default());
+                app.palette = palette;
+                app.attach(&ctx);
+                let id = egui::Id::unique("label-row-menu");
+                let want = color_of(&palette, "#22c55e");
+                let mut seen = Vec::new();
+                for frame in 0..4 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(420.0, 300.0),
+                        )),
+                        time: Some(f64::from(frame)),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let trigger = ui.allocate_response(vec2(40.0, 20.0), egui::Sense::click());
+                        if frame == 0 {
+                            fastframe_ui::Menu::open_at(ui.ctx(), id, trigger.rect.left_bottom());
+                        }
+                        fastframe_ui::Menu::new()
+                            .id(id)
+                            .show_context(&trigger, |menu| {
+                                label_item(menu, &palette, "Paid", "#22c55e", worn);
+                            });
+                    });
+                    output.textures_delta.clear();
+                    seen.clear();
+                    for clipped in &output.shapes {
+                        circles(&clipped.shape, &mut seen);
+                    }
+                }
+                assert!(
+                    seen.contains(&want),
+                    "the row paints the label's dot (dark: {}, worn: {worn})",
+                    palette.dark
+                );
+                assert!(
+                    theme::contrast(want, palette.popover()) >= 3.0,
+                    "the dot reads on the menu"
+                );
+            }
         }
     }
 }

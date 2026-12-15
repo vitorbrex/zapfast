@@ -2723,6 +2723,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "phone-menu" => phone_menu_sample(app),
             "short-chat" => short_chat_sample(app),
             "chat-menu" => app.open_chat_menu = Some(app.chats[0].id.clone()),
+            // The same menu with local labels, for its Labels submenu.
+            "chat-menu-labels" => {
+                labels_sample(app);
+                app.open_chat_menu = Some(app.chats[0].id.clone());
+            }
             "archive-failed" => {
                 let (backend, events) = crate::backend::Backend::detached();
                 app.backend = backend;
