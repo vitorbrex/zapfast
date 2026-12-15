@@ -540,29 +540,15 @@ fn paint_card(
     let sender_id = card.sender_id.as_str();
     let name = card.name.as_str();
     // Avatar, name and time.
-    let picture = app.avatar(if row.from_me || sender_id.is_empty() {
-        &chat.id
-    } else {
-        sender_id
-    });
+    let person = pictured(row.from_me, app.me.as_deref(), sender_id, &chat.id).to_owned();
+    let picture = app.avatar(&person);
     let avatar = Rect::from_min_size(
         rect.left_top() + vec2(CARD_PAD, CARD_PAD),
         Vec2::splat(CARD_AVATAR),
     );
     {
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(avatar));
-        widgets::avatar(
-            ui,
-            palette,
-            name,
-            if sender_id.is_empty() {
-                &chat.id
-            } else {
-                sender_id
-            },
-            CARD_AVATAR,
-            picture.as_deref(),
-        );
+        widgets::avatar(ui, palette, name, &person, CARD_AVATAR, picture.as_deref());
     }
     let name_galley = ui.painter().layout_no_wrap(
         name.to_owned(),
@@ -870,6 +856,16 @@ fn file_strip(
     }
 }
 
+/// Whose picture a card shows: ours on our own message, never the contact's,
+/// and the chat's while the sender of someone else's is not known.
+fn pictured<'a>(from_me: bool, me: Option<&'a str>, sender: &'a str, chat: &'a str) -> &'a str {
+    match (from_me, sender.is_empty()) {
+        (true, _) => me.unwrap_or(sender),
+        (false, true) => chat,
+        (false, false) => sender,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -898,6 +894,16 @@ mod tests {
         ];
         let ids: Vec<_> = listed(&rows, 100).into_iter().map(|row| row.id).collect();
         assert_eq!(ids, ["new", "old"]);
+    }
+
+    /// A card marked You carries our picture, also before its message loads.
+    #[test]
+    fn our_own_pin_never_shows_the_contacts_picture() {
+        assert_eq!(pictured(true, Some("me"), "", "chat"), "me");
+        assert_eq!(pictured(true, Some("me"), "alias", "chat"), "me");
+        assert_eq!(pictured(true, None, "", "chat"), "");
+        assert_eq!(pictured(false, Some("me"), "", "chat"), "chat");
+        assert_eq!(pictured(false, Some("me"), "ada", "chat"), "ada");
     }
 
     /// Go to message opens that message; the X asks before it unpins.
