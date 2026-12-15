@@ -464,7 +464,11 @@ fn colour_popup(app: &App, anchor: &egui::Response, id: egui::Id, current: &str)
     let palette = app.palette;
     let locale = app.locale;
     let mut picked = None;
+    // Opened only with `Popup::open_id`/`toggle_id`: the anchor's own click is
+    // taken (the chevron opens a menu first, the disc toggles it itself), and
+    // letting the popup toggle on it too would open it twice or cover the menu.
     egui::Popup::menu(anchor)
+        .open_memory(None)
         .id(id)
         .width(PER_LINE as f32 * SWATCH + 16.0)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -1950,6 +1954,78 @@ mod tests {
         draw(&mut app, 480.0);
     }
 
+    #[test]
+    fn clicking_the_chevron_opens_the_menu_and_not_the_colours() {
+        let (mut app, _directory) = app_with_chats();
+        app.lists = Some(ListsView::Index);
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 800.0));
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| show(app, ui));
+            output.textures_delta.clear();
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        let row = ctx
+            .data(|data| data.get_temp::<Rect>(row_id("label-1")))
+            .expect("the row was drawn");
+        let at = pos2(row.right() - 24.0, row.center().y);
+        let button = egui::PointerButton::Primary;
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut app, vec![click(true)]);
+        frame(&mut app, vec![click(false)]);
+        frame(&mut app, vec![]);
+        assert!(egui::Popup::is_id_open(&ctx, menu_id("label-1")));
+        assert!(!egui::Popup::is_id_open(&ctx, colours_id("label-1")));
+    }
+
+    #[test]
+    fn clicking_the_colour_disc_opens_the_colours() {
+        let (mut app, _directory) = app_with_chats();
+        app.lists = Some(ListsView::Form(ListDraft::new(DEFAULT_COLOR)));
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 800.0));
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| show(app, ui));
+            output.textures_delta.clear();
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        let at = ctx
+            .read_response(disc_id())
+            .expect("the disc was drawn")
+            .rect
+            .center();
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+        frame(&mut app, vec![click(true)]);
+        frame(&mut app, vec![click(false)]);
+        frame(&mut app, vec![]);
+        assert!(egui::Popup::is_id_open(&ctx, colours_id("form")));
+    }
     #[test]
     fn the_custom_colour_picker_opens_in_both_themes() {
         for dark in [true, false] {
