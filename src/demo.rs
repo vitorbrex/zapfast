@@ -3434,6 +3434,26 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     other_bytes: 4_187_339_520,
                 });
             }
+            // Settings' Audio and video page, with a microphone picked and a
+            // camera that is not plugged in now.
+            "settings-devices" => {
+                use crate::ui::settings_list::Category;
+                app.page = Page::Settings;
+                app.settings_category = Some(Category::Devices);
+                app.call_devices = sample_devices();
+                // Windows names are often longer than the menu is wide.
+                for (id, name) in [("array-1", "Realtek"), ("array-2", "Intel")] {
+                    app.call_devices
+                        .microphones
+                        .push(crate::calls::AudioDevice {
+                            id: id.into(),
+                            label: format!("Microphone Array for Digital Microphones ({name})"),
+                        });
+                }
+                app.settings.devices.microphone = Some("studio-mic".into());
+                app.settings.devices.camera = Some("usb-webcam".into());
+                app.settings.devices.camera_name = Some("USB Webcam".into());
+            }
             choice if choice.starts_with("settings-search=") => {
                 app.page = Page::Settings;
                 app.settings_search = choice["settings-search=".len()..].to_owned();
@@ -3623,20 +3643,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             "call-devices" | "call-devices-open" => {
                 call_sample(app, false, false);
-                app.call_devices = crate::calls::DeviceList {
-                    microphones: vec![crate::calls::AudioDevice {
-                        id: "studio-mic".into(),
-                        label: "Studio Microphone".into(),
-                    }],
-                    speakers: vec![crate::calls::AudioDevice {
-                        id: "desk-speakers".into(),
-                        label: "Desk Speakers".into(),
-                    }],
-                    cameras: vec![crate::calls::CameraDevice {
-                        id: "0".into(),
-                        label: "Integrated Camera".into(),
-                    }],
-                };
+                app.call_devices = sample_devices();
                 app.call_devices_open = true;
                 if part == "call-devices-open" {
                     app.call_picker_open = Some("call-microphone".into());
@@ -6029,6 +6036,30 @@ fn call_bubbles_sample(app: &mut App) {
     app.scroll_to_bottom = true;
 }
 
+/// The microphones, speakers and cameras the device pickers offer in the demo.
+fn sample_devices() -> crate::calls::DeviceList {
+    crate::calls::DeviceList {
+        microphones: vec![
+            crate::calls::AudioDevice {
+                id: "studio-mic".into(),
+                label: "Studio Microphone".into(),
+            },
+            crate::calls::AudioDevice {
+                id: "laptop-mic".into(),
+                label: "Built-in Microphone".into(),
+            },
+        ],
+        speakers: vec![crate::calls::AudioDevice {
+            id: "desk-speakers".into(),
+            label: "Desk Speakers".into(),
+        }],
+        cameras: vec![crate::calls::CameraDevice {
+            id: "0".into(),
+            label: "Integrated Camera".into(),
+        }],
+    }
+}
+
 pub fn call_sample(app: &mut App, incoming: bool, video: bool) {
     let chat = SAMPLES[0].id;
     app.call = Some(CallUpdate {
@@ -6051,6 +6082,7 @@ pub fn call_sample(app: &mut App, incoming: bool, video: bool) {
             .then(|| std::time::Instant::now() - std::time::Duration::from_secs(221)),
         muted: false,
         camera_on: video,
+        speaker_muted: false,
         remote_video: video && !incoming,
         video_requested: false,
         outcome: None,
@@ -11838,6 +11870,7 @@ mod tests {
             "call-failed",
             "call-devices",
             "call-devices-open",
+            "settings-devices",
             "call-ended",
             "call-strip",
             "call-group",

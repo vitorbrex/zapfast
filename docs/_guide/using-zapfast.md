@@ -649,28 +649,32 @@ the other side can rebuild a lost packet instead of freezing until the next
 full picture; it comes out of the same budget, so the call uses no more of your
 connection.
 
-Calls open the system's default microphone and speaker, and the first camera.
-The pickers move a call to another device while it runs without changing your
-system's defaults; a device that goes away falls back to the default, and the
-call screen says so. Cameras come through Video4Linux on Linux, AVFoundation on
-macOS (which asks once for permission), and Media Foundation on Windows. The
-Flatpak is allowed its devices for this, since Flatpak has no narrower
-permission for cameras. On Linux, YU12 (I420) cameras, including Iriun Webcam,
-are read natively without an external converter. Start Iriun on the computer
-and connect the phone before selecting its camera in a call.
-Calls use your platform's own audio (PipeWire, PulseAudio or ALSA on Linux, Core Audio on
-macOS, WASAPI on Windows). ZapFast cancels echo itself, with the echo canceller
-browsers use (WebRTC's), so you can call with speakers and a microphone and the
-other side does not hear themselves: what the speaker plays is taken back out of
-what the microphone picks up before it is sent, including the room's
-reverberation, which in a bare room with desk speakers is most of the echo. The
-first moments of a call, or of a new device, may let a little echo through while
-it learns the room, and while both of you talk at once your voice may come
-through a little quieter in a very reverberant room. It
-also turns down steady background noise, such as a fan, and raises a quiet
-microphone (by at most the same amount voice messages are raised), but it never
-changes your system's microphone volume. With headphones there is no echo to
-take out and your voice goes out as it is; there is nothing to switch.
+Calls open the microphone, speaker and camera picked in **Settings > Audio and
+video**, or the system's default microphone and speaker and the first camera
+when nothing is picked there. A call that rings here is answered on the devices
+picked when it began to ring, and turning video on in a voice call opens the
+picked camera. The call screen's pickers move a call to another device while it
+runs, without changing Settings or your system's defaults; a device that goes
+away falls back to the default, and the call screen says so. Cameras come
+through Video4Linux on Linux, AVFoundation on macOS (which asks once for
+permission), and Media Foundation on Windows. The Flatpak is allowed its
+devices for this, since Flatpak has no narrower permission for cameras. On
+Linux, YU12 (I420) cameras, including Iriun Webcam, are read natively without
+an external converter. Start Iriun on the computer and connect the phone before
+selecting its camera in a call. Calls use your platform's own audio (PipeWire,
+PulseAudio or ALSA on Linux, Core Audio on macOS, WASAPI on Windows). ZapFast
+cancels echo itself, with the echo canceller browsers use (WebRTC's), so you
+can call with speakers and a microphone and the other side does not hear
+themselves: what the speaker plays is taken back out of what the microphone
+picks up before it is sent, including the room's reverberation, which in a bare
+room with desk speakers is most of the echo. The first moments of a call, or of
+a new device, may let a little echo through while it learns the room, and while
+both of you talk at once your voice may come through a little quieter in a very
+reverberant room. It also turns down steady background noise, such as a fan,
+and raises a quiet microphone (by at most the same amount voice messages are
+raised), but it never changes your system's microphone volume. With headphones
+there is no echo to take out and your voice goes out as it is; there is nothing
+to switch.
 
 ### Group calls
 

@@ -17,6 +17,7 @@ pub enum Category {
     Privacy,
     Chats,
     Notifications,
+    Devices,
     Appearance,
     Storage,
     System,
@@ -25,11 +26,12 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::Account,
         Category::Privacy,
         Category::Chats,
         Category::Notifications,
+        Category::Devices,
         Category::Appearance,
         Category::Storage,
         Category::System,
@@ -43,6 +45,7 @@ impl Category {
             Category::Privacy => Icon::Lock,
             Category::Chats => Icon::MessageCircle,
             Category::Notifications => Icon::Bell,
+            Category::Devices => Icon::Mic,
             Category::Appearance => Icon::Sun,
             Category::Storage => Icon::Download,
             Category::System => Icon::Settings,
@@ -57,6 +60,7 @@ impl Category {
             Category::Privacy => "Privacy",
             Category::Chats => "Chats",
             Category::Notifications => "Notifications",
+            Category::Devices => "Audio and video",
             Category::Appearance => "Appearance",
             Category::Storage => "Storage and files",
             Category::System => "System",
@@ -71,6 +75,7 @@ impl Category {
             Category::Privacy => "Last seen, read receipts, blocked contacts",
             Category::Chats => "Sending, archived chats, history, media",
             Category::Notifications => "Alerts and sounds",
+            Category::Devices => "Microphone, speaker, camera",
             Category::Appearance => "Theme, font, wallpaper, zoom, language",
             Category::Storage => "Automatic downloads, folders, space used",
             Category::System => "Background, start-up, updates, network",

@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use egui::{Align, Color32, Layout, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::App;
+use crate::calls::DeviceKind;
 use crate::i18n::Locale;
 use crate::model::{Action, Dialog, Page};
 use crate::privacy::{PrivacyChoice, PrivacyKind};
@@ -88,6 +89,10 @@ fn row_icon(source: &str) -> Option<Icon> {
         "Show message content in notifications" => Icon::ViewOnce,
         "Limit repeat notifications" => Icon::BellOff,
         "Play sounds for group messages" => Icon::Music,
+        // Audio and video
+        "Microphone" => Icon::Mic,
+        "Speaker" => Icon::Volume2,
+        "Camera" => Icon::Video,
         // Privacy
         "Last seen" => Icon::Clock,
         "Online" => Icon::CircleDashed,
@@ -651,6 +656,24 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// The index of a category's card in [`sections`].
+fn section_index(category: super::settings_list::Category) -> usize {
+    use super::settings_list::Category;
+    match category {
+        Category::Appearance => 0,
+        Category::Chats => 1,
+        Category::Notifications => 2,
+        Category::Devices => 3,
+        Category::Privacy => 4,
+        Category::System => 5,
+        Category::Account => 6,
+        Category::Storage => 7,
+        // Searching from the shortcuts' row shows every match from the top.
+        Category::Shortcuts => 0,
+        Category::Help => 8,
+    }
+}
+
 /// The showcase's pane beside the settings list: the placeholder until a
 /// category is picked, that category's page, or, while the search has
 /// text, every setting it finds.
@@ -673,19 +696,7 @@ fn showcase_page(app: &mut App, ui: &mut egui::Ui) {
             return;
         }
     };
-    // The index of each category's card in `sections`.
-    let index = match category {
-        Category::Appearance => 0,
-        Category::Chats => 1,
-        Category::Notifications => 2,
-        Category::Privacy => 3,
-        Category::System => 4,
-        Category::Account => 5,
-        Category::Storage => 6,
-        // Searching from the shortcuts' row shows every match from the top.
-        Category::Shortcuts => 0,
-        Category::Help => 7,
-    };
+    let index = section_index(category);
     egui::ScrollArea::vertical()
         .id_salt("settings")
         .auto_shrink([false, false])
@@ -1134,6 +1145,33 @@ fn sections(app: &App) -> Vec<Section> {
         sound_choice(&mut notifications, app, true);
     }
 
+    let mut devices = Section::new(translated(locale, "Audio and video"));
+    device_choice(
+        &mut devices,
+        app,
+        DeviceKind::Microphone,
+        translated(locale, "Microphone"),
+        translated(locale, "For voice messages and calls."),
+    );
+    device_choice(
+        &mut devices,
+        app,
+        DeviceKind::Speaker,
+        translated(locale, "Speaker"),
+        translated(locale, "For voice messages, videos, sounds and calls."),
+    );
+    device_choice(
+        &mut devices,
+        app,
+        DeviceKind::Camera,
+        translated(locale, "Camera"),
+        translated(locale, "For video calls."),
+    );
+    devices.note(translated(
+        locale,
+        "A sound already playing finishes where it started. During a call you can still switch devices, for that call only.",
+    ));
+
     let mut privacy = Section::new(translated(locale, "Privacy"));
     // Short groups by subject, each row one line with its value and the
     // longer words in the note under the card, as iOS and WhatsApp lay out
@@ -1570,6 +1608,7 @@ fn sections(app: &App) -> Vec<Section> {
         appearance,
         chats,
         notifications,
+        devices,
         privacy,
         system,
         account_section,
@@ -2401,9 +2440,246 @@ fn sound_choice(section: &mut Section, app: &App, mention: bool) {
     );
 }
 
+/// The devices of one kind the machine reports, as `(id, name)`.
+fn listed_devices(app: &App, kind: DeviceKind) -> Vec<(String, String)> {
+    let list = &app.call_devices;
+    match kind {
+        DeviceKind::Microphone => list
+            .microphones
+            .iter()
+            .map(|device| (device.id.clone(), device.label.clone()))
+            .collect(),
+        DeviceKind::Speaker => list
+            .speakers
+            .iter()
+            .map(|device| (device.id.clone(), device.label.clone()))
+            .collect(),
+        DeviceKind::Camera => list
+            .cameras
+            .iter()
+            .map(|device| (device.id.clone(), device.label.clone()))
+            .collect(),
+    }
+}
+
+/// What a device picker shows for the current choice: the device's name, the
+/// default, or, for a device that is not plugged in now, the name saved when
+/// it was picked or last seen (its id, for a choice saved before names were)
+/// and that it is not connected.
+fn device_label(
+    locale: Locale,
+    devices: &crate::settings::DevicePreferences,
+    kind: DeviceKind,
+    listed: &[(String, String)],
+) -> String {
+    let Some(id) = devices.get(kind) else {
+        return default_device_label(locale, kind);
+    };
+    if let Some((_, name)) = listed.iter().find(|(known, _)| known == id) {
+        return name.clone();
+    }
+    let saved = devices.name(kind).unwrap_or(id).to_owned();
+    // An empty list means discovery has not answered yet, not that nothing is
+    // plugged in.
+    if listed.is_empty() {
+        return saved;
+    }
+    format!(
+        "{saved} ({})",
+        crate::i18n::gettext(locale, "not connected")
+    )
+}
+
+/// The picker's first entry: the system default for sound, the first camera
+/// for video, since a camera has no system default.
+fn default_device_label(locale: Locale, kind: DeviceKind) -> String {
+    match kind {
+        DeviceKind::Camera => crate::i18n::gettext(locale, "First camera").into_owned(),
+        DeviceKind::Microphone | DeviceKind::Speaker => {
+            crate::i18n::gettext(locale, "System default").into_owned()
+        }
+    }
+}
+
+/// The row that picks the microphone, speaker or camera every recording,
+/// sound and call uses: the default first, then what the machine reports. A
+/// picked device that is not plugged in stays in the list, checked, so the
+/// menu never looks as if nothing were chosen.
+fn device_choice(
+    section: &mut Section,
+    app: &App,
+    kind: DeviceKind,
+    title: Text,
+    description: Text,
+) {
+    let listed = listed_devices(app, kind);
+    let current = app.settings.devices.get(kind);
+    let selected = device_label(app.locale, &app.settings.devices, kind, &listed);
+    let mut options = vec![(default_device_label(app.locale, kind), current.is_none())];
+    let mut ids = vec![None];
+    for (id, name) in &listed {
+        options.push((name.clone(), current == Some(id.as_str())));
+        ids.push(Some(id.clone()));
+    }
+    if let Some(id) = current
+        && !listed.iter().any(|(known, _)| known == id)
+    {
+        options.push((selected.clone(), true));
+        ids.push(Some(id.to_owned()));
+    }
+    section.choice(
+        title,
+        description,
+        selected,
+        options,
+        true,
+        move |index, app| {
+            if let Some(id) = ids.into_iter().nth(index) {
+                app.actions.push(Action::SetPreferredDevice(kind, id));
+            }
+        },
+        None,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A picked device that is not plugged in shows the name saved for it,
+    /// or its id when it was picked before names were saved; one that is
+    /// listed shows its name now, and before the list arrives nothing is
+    /// called unplugged.
+    #[test]
+    fn an_unplugged_device_is_shown_by_its_saved_name() {
+        let locale = Locale::English;
+        let listed = vec![("0".to_owned(), "Integrated Camera".to_owned())];
+        let mut devices = crate::settings::DevicePreferences {
+            camera: Some("usb-webcam".into()),
+            camera_name: Some("USB Webcam".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            device_label(locale, &devices, DeviceKind::Camera, &listed),
+            "USB Webcam (not connected)"
+        );
+        assert_eq!(
+            device_label(locale, &devices, DeviceKind::Camera, &[]),
+            "USB Webcam"
+        );
+        devices.camera_name = None;
+        assert_eq!(
+            device_label(locale, &devices, DeviceKind::Camera, &listed),
+            "usb-webcam (not connected)"
+        );
+        devices.camera = Some("0".into());
+        assert_eq!(
+            device_label(locale, &devices, DeviceKind::Camera, &listed),
+            "Integrated Camera"
+        );
+    }
+
+    fn app(directory: &std::path::Path) -> App {
+        App::headless(
+            crate::paths::AppDirs::under(directory),
+            crate::settings::Settings::default(),
+        )
+        .0
+    }
+
+    /// Each category of the list opens its own card, whatever is added
+    /// between them: a row only that card has is in it.
+    #[test]
+    fn every_category_opens_its_own_page() {
+        use crate::ui::settings_list::Category;
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let app = app(root.path());
+        for (category, row) in [
+            (Category::Appearance, "Wallpaper"),
+            (Category::Chats, "Enter sends"),
+            (Category::Notifications, "Desktop notifications"),
+            (Category::Devices, "Microphone"),
+            (Category::Privacy, "App lock"),
+            (Category::System, "Check for updates"),
+            (Category::Storage, "Log"),
+        ] {
+            let section = sections(&app)
+                .into_iter()
+                .nth(section_index(category))
+                .expect("a card for every category");
+            let sources: Vec<_> = section
+                .entries
+                .iter()
+                .map(|(row, _)| row.title.source.to_string())
+                .collect();
+            assert!(
+                sources.iter().any(|source| source == row),
+                "{category:?} has no {row}: {sources:?}"
+            );
+        }
+    }
+
+    /// The options of a device row: the default, what is plugged in, and a
+    /// picked device that is not, still checked. Picking one asks for it.
+    #[test]
+    fn a_device_row_keeps_an_unplugged_choice_and_saves_a_pick() {
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let mut app = app(root.path());
+        app.call_devices.cameras = vec![crate::calls::CameraDevice {
+            id: "0".into(),
+            label: "Integrated Camera".into(),
+        }];
+        app.settings.devices.camera = Some("usb-webcam".into());
+        app.settings.devices.camera_name = Some("USB Webcam".into());
+        let row = |app: &App| {
+            let mut section = Section::new("Audio and video".into());
+            device_choice(
+                &mut section,
+                app,
+                DeviceKind::Camera,
+                "Camera".into(),
+                "".into(),
+            );
+            match section.entries.pop() {
+                Some((
+                    _,
+                    Control::Choice {
+                        selected,
+                        options,
+                        pick,
+                        ..
+                    },
+                )) => (selected, options, pick),
+                _ => panic!("a device is picked from a menu"),
+            }
+        };
+        let (selected, options, pick) = row(&app);
+        assert_eq!(selected, "USB Webcam (not connected)");
+        assert_eq!(
+            options,
+            [
+                ("First camera".to_owned(), false),
+                ("Integrated Camera".to_owned(), false),
+                ("USB Webcam (not connected)".to_owned(), true),
+            ]
+        );
+        app.actions.clear();
+        pick(1, &mut app);
+        assert!(matches!(
+            app.actions.last(),
+            Some(Action::SetPreferredDevice(DeviceKind::Camera, Some(id))) if id == "0"
+        ));
+        app.settings.devices.camera = None;
+        let (selected, options, pick) = row(&app);
+        assert_eq!(selected, "First camera");
+        assert_eq!(options.len(), 2);
+        assert!(options[0].1);
+        pick(0, &mut app);
+        assert!(matches!(
+            app.actions.last(),
+            Some(Action::SetPreferredDevice(DeviceKind::Camera, None))
+        ));
+    }
 
     fn titles(section: Section, filter: &Filter) -> Vec<String> {
         let (_, rows) = section.visible(filter);

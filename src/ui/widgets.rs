@@ -1336,6 +1336,8 @@ fn menu_item_row(
     if focusable {
         note_menu_row(ui, response.id, label);
     }
+    // Set when the label is cut: two long device names can start alike.
+    let mut cut = false;
     if ui.is_rect_visible(rect) {
         // The showcase's rows, measured: an 18 px icon in the label's
         // colour 11 px in, the 14 px label 40 px in.
@@ -1404,6 +1406,7 @@ fn menu_item_row(
             overflow_character: Some('\u{2026}'),
         };
         let galley = crate::bidi::layout_job(ui, job);
+        cut = galley.elided;
         ui.painter().galley(
             pos2(x, rect.center().y - galley.size().y / 2.0),
             galley,
@@ -1413,6 +1416,11 @@ fn menu_item_row(
     if enabled && response.clicked() {
         ui.close();
     }
+    let response = if cut {
+        response.on_hover_text(label)
+    } else {
+        response
+    };
     if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -3589,6 +3597,46 @@ fn unread_chats_label(locale: crate::i18n::Locale, label: &str, count: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A menu row cut to fit says its whole label on hover, since two long
+    /// device names can start alike; one that fits says nothing more.
+    #[test]
+    fn a_cut_menu_row_says_its_whole_label_on_hover() {
+        let tip = |label: &str| {
+            let ctx = egui::Context::default();
+            ctx.global_style_mut(|style| style.interaction.tooltip_delay = 0.0);
+            let row = std::cell::Cell::new(Rect::NOTHING);
+            for pass in 0..6 {
+                let mut input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+                    time: Some(f64::from(pass)),
+                    ..Default::default()
+                };
+                if pass > 0 {
+                    let at = row.get().center() + vec2(f32::from(u8::from(pass == 1)), 0.0);
+                    input.events.push(egui::Event::PointerMoved(at));
+                }
+                let mut output = ctx.run_ui(input, |ui| {
+                    ui.set_max_width(CHOICE_MENU_WIDTH);
+                    let top = ui.cursor().min;
+                    menu_check_item(ui, &Palette::dark(), label, false);
+                    row.set(Rect::from_min_size(
+                        top,
+                        vec2(CHOICE_MENU_WIDTH, MENU_ROW_HEIGHT),
+                    ));
+                });
+                output.textures_delta.clear();
+            }
+            ctx.memory(|memory| {
+                memory
+                    .layer_ids()
+                    .any(|layer| layer.order == egui::Order::Tooltip)
+            })
+        };
+        assert!(tip("Microphone Array for Digital Microphones (Realtek)"));
+        assert!(!tip("Headset"));
+    }
+
     /// A picture that is not square is cut to its middle square, never
     /// stretched: a community's wide cover keeps its proportions.
     #[test]
