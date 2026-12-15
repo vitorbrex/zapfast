@@ -891,6 +891,9 @@ pub struct App {
     /// Demo/test: keep the colour popup of the list form open.
     #[cfg(any(test, feature = "demo"))]
     pub open_lists_colours: bool,
+    /// Demo and tests: also open the custom colour section of that popover.
+    #[cfg(any(test, feature = "demo"))]
+    pub open_lists_custom: bool,
     /// Demo/test: keep the chat header's list menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_list_pill: bool,
@@ -1943,6 +1946,8 @@ impl App {
             open_lists_menu: None,
             #[cfg(any(test, feature = "demo"))]
             open_lists_colours: false,
+            #[cfg(any(test, feature = "demo"))]
+            open_lists_custom: false,
             #[cfg(any(test, feature = "demo"))]
             open_list_pill: false,
             label_filter: None,
