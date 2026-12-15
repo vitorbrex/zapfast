@@ -149,3 +149,20 @@ Inside the app the call stays in the bar at the bottom of the chat list. The flo
 | Contact info | Contact info |
 | ![Stickers](65-figurinhas-estreito-escuro.png) | ![Stickers](66-figurinhas-estreito-claro.png) |
 | Stickers | Stickers |
+
+## redesign-v0.22.1-6
+
+| Dark | Light |
+| --- | --- |
+| ![Call bar](93-chamada-barra-escuro.png) | ![Call bar](93-chamada-barra-claro.png) |
+| Call bar | Call bar |
+| ![Small video call window](94-chamada-video-escuro.png) | ![Small video call window](94-chamada-video-claro.png) |
+| Small video call window | Small video call window |
+| ![Incoming call in the small window](95-chamada-entrante-escuro.png) | ![Incoming call in the small window](95-chamada-entrante-claro.png) |
+| Incoming call in the small window | Incoming call in the small window |
+| ![Edit a list](97-lista-editar-escuro.png) | ![Edit a list](97-lista-editar-claro.png) |
+| Edit a list | Edit a list |
+| ![Labels menu with colours](99-menu-labels-cor-escuro.png) | ![Labels menu with colours](99-menu-labels-cor-claro.png) |
+| Labels menu with colours | Labels menu with colours |
+| ![Collapsed side rail](100-trilho-recolhido-escuro.png) | ![Collapsed side rail](100-trilho-recolhido-claro.png) |
+| Collapsed side rail | Collapsed side rail |
