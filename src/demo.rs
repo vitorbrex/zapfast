@@ -4576,6 +4576,12 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     });
                 }
             }
+            // The pinned-messages list with many pins of every kind: words, a
+            // photo, a voice note, a clip, a document and a long text.
+            "pins-many" => {
+                pin_many(app);
+                app.pins_panel = Some(SAMPLES[0].id.into());
+            }
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
             }
@@ -5712,6 +5718,55 @@ fn pin_sample(app: &mut App) {
         });
     }
     app.chat_pins.insert(chat.into(), rows);
+}
+
+/// Many pins in the first chat, one of each kind of message.
+fn pin_many(app: &mut App) {
+    pin_sample(app);
+    let chat = SAMPLES[0].id;
+    let now = crate::util::now();
+    let extra = [
+        (
+            "ada-photo",
+            "The difference engine, finally assembled",
+            false,
+        ),
+        ("ada-voice", "", false),
+        ("ada-video", "", true),
+        ("ada-doc", "Notes on the Engine.pdf", false),
+        (
+            "ada-format",
+            "A long note to keep close: the engine needs the cards punched in order, the \
+             annotations checked twice, and the notes sent before the end of the week, \
+             otherwise the whole schedule slips by another month.",
+            false,
+        ),
+        ("ada-tall", "", false),
+    ];
+    for (id, text, from_me) in extra {
+        let sent_at = app
+            .conversations
+            .get(chat)
+            .and_then(|conversation| conversation.message(id))
+            .map_or(now, |message| message.timestamp);
+        app.pins.entry(chat.into()).or_default().insert(id.into());
+        let row = crate::archive::Pinned {
+            chat: chat.into(),
+            id: id.into(),
+            pinned_at: sent_at + 2,
+            expires_at: sent_at + 7 * 24 * 60 * 60,
+            text: text.into(),
+            from_me,
+            sent_at,
+            pinner: crate::archive::Pinner {
+                by_me: true,
+                sender: String::new(),
+            },
+        };
+        if let Some(rows) = app.chat_pins.get_mut(chat) {
+            rows.push(row);
+        }
+    }
 }
 
 /// A request to open `message`'s menu, in the chat that holds it.
