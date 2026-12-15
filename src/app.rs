@@ -1023,6 +1023,19 @@ pub struct App {
     /// The main window has been seen minimized since the floating window
     /// opened, so seeing it back means the call should return to it.
     pub call_float_seen_minimized: bool,
+    /// What the reader picked for the floating window (the thin bar or the
+    /// compact window), kept while the automatic form stays what it was.
+    pub call_float_choice: Option<crate::ui::call_float::Choice>,
+    /// The form the floating window's native window was last sized for, so a
+    /// change of form resizes it once. `None` while no such window is up.
+    pub call_float_sized_for: Option<crate::ui::call_float::Form>,
+    /// Where the small window opened (its top-left corner, in points): the
+    /// bottom-right corner of the screen, with a margin. Chosen once per
+    /// window, so a drag is not undone.
+    pub call_float_origin: Option<egui::Pos2>,
+    /// The main window was only opened to show a call that rang while the
+    /// app was hidden in the tray: it goes back there when the call ends.
+    pub call_float_from_hidden: bool,
     /// Whether the call surface has taken the whole screen. A window state:
     /// leaving it never touches the call, and a call that ends puts the
     /// window back itself.
@@ -1414,7 +1427,7 @@ impl fastframe_shell::Resident for App {
         }
         if self.quit_requested {
             fastframe_shell::Headless::Quit
-        } else if self.wants_show {
+        } else if self.open_float_for_hidden_call() || self.wants_show {
             fastframe_shell::Headless::Show
         } else {
             fastframe_shell::Headless::Wait
@@ -1987,6 +2000,10 @@ impl App {
             call_float_dismissed: false,
             call_float_minimize_in: 0,
             call_float_seen_minimized: false,
+            call_float_choice: None,
+            call_float_sized_for: None,
+            call_float_origin: None,
+            call_float_from_hidden: false,
             call_fullscreen: false,
             call_notified: None,
             call_rings: None,
@@ -8276,7 +8293,32 @@ impl App {
             self.call_float_open = false;
             self.call_float_minimize_in = 0;
             self.call_float_seen_minimized = false;
+            if std::mem::take(&mut self.call_float_from_hidden) && self.tray_shown() {
+                // The window was made only for this call: back to the tray.
+                self.hide_intent = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
+    }
+
+    /// A call rings while the app has no window (hidden in the tray): the
+    /// shell is asked for one, and it is put away behind the call's small
+    /// window as soon as that exists, so the reader sees the small window and
+    /// not the app. Returns whether a window was asked for.
+    pub fn open_float_for_hidden_call(&mut self) -> bool {
+        let ringing = self
+            .call
+            .as_ref()
+            .is_some_and(|call| call.phase == crate::calls::CallPhase::Incoming);
+        if !ringing || !self.window_hidden || self.wants_show || self.call_float_dismissed {
+            return false;
+        }
+        self.call_float_from_hidden = true;
+        self.call_float_open = true;
+        self.call_float_seen_minimized = false;
+        self.call_float_minimize_in = 3;
+        self.wants_show = true;
+        true
     }
 
     /// Opens the call's small window now and minimizes the main one two
