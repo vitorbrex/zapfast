@@ -5322,8 +5322,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The Lists panel: every list, a row's menu, the colour popup,
             // the form for a new list and for one that exists, and the picker.
-            "lists" | "lists-menu" | "lists-colours" | "lists-create" | "lists-edit"
-            | "lists-pick" | "lists-long" | "lists-solo" | "lists-create-solo"
+            "lists" | "lists-menu" | "lists-colours" | "lists-custom" | "lists-create"
+            | "lists-edit" | "lists-pick" | "lists-long" | "lists-solo" | "lists-create-solo"
             | "lists-edit-solo" | "lists-pick-solo" | "lists-long-solo" => {
                 labels_sample(app);
                 // `-solo`: no chat open, so a narrow window shows the panel.
@@ -5346,6 +5346,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     "lists-colours" => {
                         view = ListsView::Form(ListDraft::new("#2f9a8f"));
                         app.open_lists_colours = true;
+                    }
+                    "lists-custom" => {
+                        view = ListsView::Form(ListDraft::new("#2f9a8f"));
+                        app.open_lists_colours = true;
+                        app.open_lists_custom = true;
                     }
                     "lists-long" => {
                         let mut draft = ListDraft::new("#9d71ff");

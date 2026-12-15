@@ -46,6 +46,10 @@ const SWATCH: f32 = 36.0;
 const DISC: f32 = 24.0;
 /// The colours in a row of the popup.
 const PER_LINE: usize = 5;
+/// Space between a swatch cell's edge and its dot.
+const DOT_INSET: f32 = SWATCH / 2.0 - DOT_RADIUS;
+/// Radius of a colour dot in the popup.
+const DOT_RADIUS: f32 = 11.0;
 
 /// The names the form suggests, each with the colour it brings.
 const SUGGESTIONS: [(&str, &str); 8] = [
@@ -479,7 +483,7 @@ fn colour_popup(app: &App, anchor: &egui::Response, id: egui::Id, current: &str)
                         });
                         let dot = color_of(&palette, hex);
                         let chosen = hex.eq_ignore_ascii_case(current);
-                        paint_dot(ui.painter(), &palette, rect.center(), 11.0, dot);
+                        paint_dot(ui.painter(), &palette, rect.center(), DOT_RADIUS, dot);
                         if chosen {
                             ui.painter().circle_stroke(
                                 rect.center(),
@@ -580,6 +584,7 @@ fn custom_colour(
     let open_id = popup.with("custom-open");
     let value_id = popup.with("custom-value");
     let text_id = popup.with("custom-hex");
+    let hsva_id = popup.with("custom-hsva");
     let open = ui
         .data(|data| data.get_temp::<bool>(open_id))
         .unwrap_or(false);
@@ -634,43 +639,54 @@ fn custom_colour(
     let mut text: String = ui.data(|data| data.get_temp(text_id)).unwrap_or_default();
     ui.add_space(8.0);
     let mut result = None;
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        ui.spacing_mut().slider_width = PER_LINE as f32 * SWATCH - 24.0;
-        if egui::color_picker::color_picker_color32(
-            ui,
-            &mut colour,
-            egui::color_picker::Alpha::Opaque,
-        ) {
-            text = hex_of(colour);
-        }
-        let hex_label = gettext(locale, "Hex");
-        let field = widgets::form_field(
-            ui,
-            palette,
-            widgets::Field {
-                label: &hex_label,
-                ..widgets::Field::default()
-            },
-            egui::TextEdit::singleline(&mut text)
-                .id(text_id.with("field"))
-                .char_limit(7),
-            None,
-        );
-        if field.changed()
-            && let Some(parsed) = parse_hex(&text)
-        {
-            colour = parsed;
-        }
-        let valid = parse_hex(&text).is_some();
-        let apply = ui
-            .add_enabled_ui(valid, |ui| {
-                widgets::text_pill(ui, palette, &gettext(locale, "Use colour"), true)
-            })
-            .inner;
-        if apply.clicked() && valid {
-            result = Some(hex_of(colour));
-        }
+    // On the margins of the dots above: from the first dot's left edge to the
+    // last one's right edge.
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(DOT_INSET);
+        ui.vertical(|ui| {
+            ui.set_width(PER_LINE as f32 * SWATCH - 2.0 * DOT_INSET);
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            let mut hsva: egui::ecolor::Hsva = ui
+                .data(|data| data.get_temp(hsva_id))
+                .filter(|hsva: &egui::ecolor::Hsva| Color32::from(*hsva) == colour)
+                .unwrap_or_else(|| egui::ecolor::Hsva::from(colour));
+            if colour_plane(ui, palette, locale, &mut hsva) {
+                colour = Color32::from(hsva);
+                text = hex_of(colour);
+            }
+            let hex_label = gettext(locale, "Hex");
+            let field = widgets::form_field(
+                ui,
+                palette,
+                widgets::Field {
+                    label: &hex_label,
+                    ..widgets::Field::default()
+                },
+                egui::TextEdit::singleline(&mut text)
+                    .id(text_id.with("field"))
+                    .char_limit(7),
+                None,
+            );
+            if field.changed()
+                && let Some(parsed) = parse_hex(&text)
+            {
+                colour = parsed;
+                hsva = egui::ecolor::Hsva::from(colour);
+            }
+            ui.data_mut(|data| data.insert_temp(hsva_id, hsva));
+            // The hex line is the field's underline; keep it a full step off the pill.
+            ui.add_space(8.0);
+            let valid = parse_hex(&text).is_some();
+            let apply = ui
+                .add_enabled_ui(valid, |ui| {
+                    widgets::text_pill(ui, palette, &gettext(locale, "Use colour"), true)
+                })
+                .inner;
+            if apply.clicked() && valid {
+                result = Some(hex_of(colour));
+            }
+        });
     });
     ui.data_mut(|data| {
         data.insert_temp(value_id, colour);
@@ -680,6 +696,114 @@ fn custom_colour(
         ui.data_mut(|data| data.insert_temp(open_id, false));
     }
     result
+}
+
+/// Saturation/brightness square over a hue bar, as wide as the popover's
+/// content so both sit on its margins. Returns true when either moved.
+fn colour_plane(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    locale: Locale,
+    hsva: &mut egui::ecolor::Hsva,
+) -> bool {
+    use egui::ecolor::Hsva;
+    const CELLS: usize = 12;
+    const PLANE_HEIGHT: f32 = 148.0;
+    const BAR_HEIGHT: f32 = 20.0;
+    let width = ui.available_width();
+    let mut changed = false;
+
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, PLANE_HEIGHT), Sense::click_and_drag());
+    if let Some(at) = response.interact_pointer_pos()
+        && (response.dragged() || response.clicked())
+    {
+        hsva.s = ((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+        hsva.v = (1.0 - (at.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let tip = gettext(locale, "Saturation and brightness");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tip.as_ref()));
+    let mut mesh = egui::Mesh::default();
+    for row in 0..=CELLS {
+        for col in 0..=CELLS {
+            let (s, v) = (col as f32 / CELLS as f32, 1.0 - row as f32 / CELLS as f32);
+            let at = Pos2::new(
+                rect.left() + rect.width() * s,
+                rect.top() + rect.height() * (1.0 - v),
+            );
+            mesh.colored_vertex(at, Color32::from(Hsva::new(hsva.h, s, v, 1.0)));
+        }
+    }
+    let stride = (CELLS + 1) as u32;
+    for row in 0..CELLS as u32 {
+        for col in 0..CELLS as u32 {
+            let a = row * stride + col;
+            mesh.add_triangle(a, a + 1, a + stride);
+            mesh.add_triangle(a + 1, a + stride + 1, a + stride);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, palette.outline),
+        egui::StrokeKind::Inside,
+    );
+    let knob = Pos2::new(
+        rect.left() + rect.width() * hsva.s,
+        rect.top() + rect.height() * (1.0 - hsva.v),
+    );
+    ui.painter().circle_filled(
+        knob,
+        7.0,
+        Color32::from(Hsva::new(hsva.h, hsva.s, hsva.v, 1.0)),
+    );
+    ui.painter()
+        .circle_stroke(knob, 8.5, Stroke::new(1.0, Color32::from_black_alpha(110)));
+    ui.painter()
+        .circle_stroke(knob, 7.0, Stroke::new(2.0, Color32::WHITE));
+
+    let (bar, response) = ui.allocate_exact_size(vec2(width, BAR_HEIGHT), Sense::click_and_drag());
+    let reach = BAR_HEIGHT / 2.0;
+    if let Some(at) = response.interact_pointer_pos()
+        && (response.dragged() || response.clicked())
+    {
+        hsva.h = ((at.x - bar.left() - reach) / (bar.width() - 2.0 * reach)).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let tip = gettext(locale, "Hue");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tip.as_ref()));
+    let mut mesh = egui::Mesh::default();
+    for stop in 0..=6 {
+        let x = bar.left() + bar.width() * stop as f32 / 6.0;
+        let colour = Color32::from(Hsva::new(stop as f32 / 6.0, 1.0, 1.0, 1.0));
+        mesh.colored_vertex(Pos2::new(x, bar.top()), colour);
+        mesh.colored_vertex(Pos2::new(x, bar.bottom()), colour);
+    }
+    for stop in 0..6u32 {
+        let a = stop * 2;
+        mesh.add_triangle(a, a + 1, a + 2);
+        mesh.add_triangle(a + 1, a + 3, a + 2);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    let thumb = Pos2::new(
+        bar.left() + reach + (bar.width() - 2.0 * reach) * hsva.h,
+        bar.center().y,
+    );
+    ui.painter().circle_filled(
+        thumb,
+        reach - 2.0,
+        Color32::from(Hsva::new(hsva.h, 1.0, 1.0, 1.0)),
+    );
+    ui.painter().circle_stroke(
+        thumb,
+        reach - 1.0,
+        Stroke::new(1.0, Color32::from_black_alpha(110)),
+    );
+    ui.painter()
+        .circle_stroke(thumb, reach - 2.0, Stroke::new(2.0, Color32::WHITE));
+    changed
 }
 
 // -- Form -------------------------------------------------------------
@@ -808,6 +932,16 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &mut ListDraft) -> bool {
         #[cfg(any(test, feature = "demo"))]
         if std::mem::take(&mut app.open_lists_colours) {
             egui::Popup::open_id(ui.ctx(), colours_id("form"));
+        }
+        #[cfg(any(test, feature = "demo"))]
+        if std::mem::take(&mut app.open_lists_custom) {
+            let popup = colours_id("form");
+            let start = parse_hex(&draft.color_hex).unwrap_or(palette.accent);
+            ui.data_mut(|data| {
+                data.insert_temp(popup.with("custom-open"), true);
+                data.insert_temp(popup.with("custom-value"), start);
+                data.insert_temp(popup.with("custom-hex"), hex_of(start));
+            });
         }
         if disc.clicked() {
             egui::Popup::toggle_id(ui.ctx(), colours_id("form"));
