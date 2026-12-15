@@ -6,13 +6,13 @@
 //! draws in every theme, with the design system's widgets only.
 
 use egui::{
-    Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, UiBuilder, Vec2,
-    pos2, vec2,
+    Align, Color32, CornerRadius, Frame, Layout, Margin, Pos2, Rect, Sense, Stroke, UiBuilder,
+    Vec2, pos2, vec2,
 };
 
 use crate::app::App;
 use crate::archive::{DEFAULT_COLOR, NAME_LIMIT};
-use crate::i18n::{gettext, ngettext};
+use crate::i18n::{Locale, gettext, ngettext};
 use crate::model::{Action, Dialog, ListDraft, ListsView};
 use crate::theme::{self, Icon, Palette};
 
@@ -36,6 +36,8 @@ const LIST_ROW: f32 = 64.0;
 const CARD_RADIUS: u8 = 24;
 /// The dot that marks a list.
 const DOT: f32 = 14.0;
+/// A suggestion's row: its dot and name.
+const SUGGESTION_ROW: f32 = 56.0;
 /// The band under a step's list, round its button.
 const FOOTER: f32 = 80.0;
 /// A colour in the popup, with the room around it.
@@ -44,6 +46,10 @@ const SWATCH: f32 = 36.0;
 const DISC: f32 = 24.0;
 /// The colours in a row of the popup.
 const PER_LINE: usize = 5;
+/// Space between a swatch cell's edge and its dot.
+const DOT_INSET: f32 = SWATCH / 2.0 - DOT_RADIUS;
+/// Radius of a colour dot in the popup.
+const DOT_RADIUS: f32 = 11.0;
 
 /// The names the form suggests, each with the colour it brings.
 const SUGGESTIONS: [(&str, &str); 8] = [
@@ -334,7 +340,9 @@ fn list_row(
     let mut chevron = Rect::NOTHING;
     let response = row(ui, palette, name, LIST_ROW, pointer, |ui, content| {
         let lead = DOT + GAP;
-        ui.painter().circle_filled(
+        paint_dot(
+            ui.painter(),
+            palette,
             pos2(content.left() + DOT / 2.0, content.center().y),
             DOT / 2.0,
             colour,
@@ -449,8 +457,9 @@ enum Choice {
 
 // -- Colours ----------------------------------------------------------
 
-/// The popup of 20 colours, five to a row, anchored on `anchor`. Returns the
-/// colour picked this frame.
+/// The popup of 20 colours, five to a row, then a row that opens the colour
+/// picker for any other. Anchored on `anchor`; returns the colour chosen this
+/// frame.
 fn colour_popup(app: &App, anchor: &egui::Response, id: egui::Id, current: &str) -> Option<String> {
     let palette = app.palette;
     let locale = app.locale;
@@ -458,6 +467,7 @@ fn colour_popup(app: &App, anchor: &egui::Response, id: egui::Id, current: &str)
     egui::Popup::menu(anchor)
         .id(id)
         .width(PER_LINE as f32 * SWATCH + 16.0)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .frame(widgets::menu_frame(&palette))
         .show(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -473,7 +483,7 @@ fn colour_popup(app: &App, anchor: &egui::Response, id: egui::Id, current: &str)
                         });
                         let dot = color_of(&palette, hex);
                         let chosen = hex.eq_ignore_ascii_case(current);
-                        ui.painter().circle_filled(rect.center(), 11.0, dot);
+                        paint_dot(ui.painter(), &palette, rect.center(), DOT_RADIUS, dot);
                         if chosen {
                             ui.painter().circle_stroke(
                                 rect.center(),
@@ -496,8 +506,304 @@ fn colour_popup(app: &App, anchor: &egui::Response, id: egui::Id, current: &str)
                     }
                 });
             }
+            if let Some(hex) = custom_colour(ui, &palette, locale, id, current) {
+                picked = Some(hex);
+            }
         });
+    if picked.is_some() {
+        egui::Popup::close_id(&anchor.ctx, id);
+    }
     picked
+}
+
+/// The red of a member's trash: the danger colour, lifted toward the text
+/// colour only as far as 3:1 on every surface a row sits on needs; hovered,
+/// a step further.
+fn trash_tint(palette: &Palette, hovered: bool) -> Color32 {
+    let surfaces = [palette.panel, palette.surface, palette.surface_hover];
+    let reads = |c: Color32| {
+        surfaces
+            .iter()
+            .all(|&surface| theme::contrast(c, surface) >= TRASH_CONTRAST)
+    };
+    let lifted = (0..=20)
+        .map(|step| {
+            palette
+                .danger
+                .lerp_to_gamma(palette.text, step as f32 / 20.0)
+        })
+        .find(|&c| reads(c))
+        .unwrap_or(palette.text);
+    if hovered {
+        lifted.lerp_to_gamma(palette.text, 0.2)
+    } else {
+        lifted
+    }
+}
+
+/// What a member's trash keeps against its surface (icons need 3:1).
+const TRASH_CONTRAST: f32 = 3.2;
+
+/// A dot of `colour`, with a thin outline so a very pale or very dark colour
+/// still shows on its surface.
+pub(super) fn paint_dot(
+    painter: &egui::Painter,
+    palette: &Palette,
+    centre: Pos2,
+    radius: f32,
+    colour: Color32,
+) {
+    painter.circle_filled(centre, radius, colour);
+    painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.outline));
+}
+
+/// The `#rrggbb` of a colour.
+pub fn hex_of(colour: Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", colour.r(), colour.g(), colour.b())
+}
+
+/// Reads `#rrggbb` (the `#` is optional).
+pub fn parse_hex(text: &str) -> Option<Color32> {
+    let digits = text.trim().trim_start_matches('#');
+    if digits.len() != 6 || !digits.is_ascii() {
+        return None;
+    }
+    let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+    Some(Color32::from_rgb(channel(0)?, channel(2)?, channel(4)?))
+}
+
+/// The row under the swatches: a hue ring and "Custom colour". It opens egui's
+/// colour picker and a hex field; "Use colour" returns the colour made there.
+fn custom_colour(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    locale: Locale,
+    popup: egui::Id,
+    current: &str,
+) -> Option<String> {
+    let open_id = popup.with("custom-open");
+    let value_id = popup.with("custom-value");
+    let text_id = popup.with("custom-hex");
+    let hsva_id = popup.with("custom-hsva");
+    let open = ui
+        .data(|data| data.get_temp::<bool>(open_id))
+        .unwrap_or(false);
+    ui.add_space(4.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+    theme::reveal_focus(&response);
+    let label = gettext(locale, "Custom colour");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_ref()));
+    if response.hovered() {
+        ui.painter().rect_filled(
+            rect.shrink2(vec2(4.0, 0.0)),
+            CornerRadius::same(12),
+            palette.surface_hover,
+        );
+    }
+    let ring = Pos2::new(rect.left() + SWATCH / 2.0, rect.center().y);
+    for step in 0..24 {
+        let a0 = step as f32 / 24.0 * std::f32::consts::TAU;
+        let a1 = (step as f32 + 1.5) / 24.0 * std::f32::consts::TAU;
+        let point = |angle: f32| ring + vec2(angle.cos(), angle.sin()) * 11.0;
+        let hue = egui::ecolor::Hsva::new(step as f32 / 24.0, 0.85, 0.95, 1.0);
+        ui.painter()
+            .line_segment([point(a0), point(a1)], Stroke::new(4.0, Color32::from(hue)));
+    }
+    ui.painter().text(
+        Pos2::new(rect.left() + SWATCH + 4.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label.as_ref(),
+        theme::TextStyle::Body.font(),
+        palette.text,
+    );
+    let mut now_open = open;
+    if response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+    {
+        now_open = !open;
+        ui.data_mut(|data| {
+            data.insert_temp(open_id, now_open);
+            // Start from the colour the list has.
+            let start = parse_hex(current).unwrap_or(palette.accent);
+            data.insert_temp(value_id, start);
+            data.insert_temp(text_id, hex_of(start));
+        });
+    }
+    if !now_open {
+        return None;
+    }
+    let mut colour: Color32 = ui
+        .data(|data| data.get_temp(value_id))
+        .unwrap_or(palette.accent);
+    let mut text: String = ui.data(|data| data.get_temp(text_id)).unwrap_or_default();
+    ui.add_space(8.0);
+    let mut result = None;
+    // On the margins of the dots above: from the first dot's left edge to the
+    // last one's right edge.
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(DOT_INSET);
+        ui.vertical(|ui| {
+            ui.set_width(PER_LINE as f32 * SWATCH - 2.0 * DOT_INSET);
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            let mut hsva: egui::ecolor::Hsva = ui
+                .data(|data| data.get_temp(hsva_id))
+                .filter(|hsva: &egui::ecolor::Hsva| Color32::from(*hsva) == colour)
+                .unwrap_or_else(|| egui::ecolor::Hsva::from(colour));
+            if colour_plane(ui, palette, locale, &mut hsva) {
+                colour = Color32::from(hsva);
+                text = hex_of(colour);
+            }
+            let hex_label = gettext(locale, "Hex");
+            let field = widgets::form_field(
+                ui,
+                palette,
+                widgets::Field {
+                    label: &hex_label,
+                    ..widgets::Field::default()
+                },
+                egui::TextEdit::singleline(&mut text)
+                    .id(text_id.with("field"))
+                    .char_limit(7),
+                None,
+            );
+            if field.changed()
+                && let Some(parsed) = parse_hex(&text)
+            {
+                colour = parsed;
+                hsva = egui::ecolor::Hsva::from(colour);
+            }
+            ui.data_mut(|data| data.insert_temp(hsva_id, hsva));
+            // The hex line is the field's underline; keep it a full step off the pill.
+            ui.add_space(8.0);
+            let valid = parse_hex(&text).is_some();
+            let apply = ui
+                .add_enabled_ui(valid, |ui| {
+                    widgets::text_pill(ui, palette, &gettext(locale, "Use colour"), true)
+                })
+                .inner;
+            if apply.clicked() && valid {
+                result = Some(hex_of(colour));
+            }
+        });
+    });
+    ui.data_mut(|data| {
+        data.insert_temp(value_id, colour);
+        data.insert_temp(text_id, text);
+    });
+    if result.is_some() {
+        ui.data_mut(|data| data.insert_temp(open_id, false));
+    }
+    result
+}
+
+/// Saturation/brightness square over a hue bar, as wide as the popover's
+/// content so both sit on its margins. Returns true when either moved.
+fn colour_plane(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    locale: Locale,
+    hsva: &mut egui::ecolor::Hsva,
+) -> bool {
+    use egui::ecolor::Hsva;
+    const CELLS: usize = 12;
+    const PLANE_HEIGHT: f32 = 148.0;
+    const BAR_HEIGHT: f32 = 20.0;
+    let width = ui.available_width();
+    let mut changed = false;
+
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, PLANE_HEIGHT), Sense::click_and_drag());
+    if let Some(at) = response.interact_pointer_pos()
+        && (response.dragged() || response.clicked())
+    {
+        hsva.s = ((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+        hsva.v = (1.0 - (at.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let tip = gettext(locale, "Saturation and brightness");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tip.as_ref()));
+    let mut mesh = egui::Mesh::default();
+    for row in 0..=CELLS {
+        for col in 0..=CELLS {
+            let (s, v) = (col as f32 / CELLS as f32, 1.0 - row as f32 / CELLS as f32);
+            let at = Pos2::new(
+                rect.left() + rect.width() * s,
+                rect.top() + rect.height() * (1.0 - v),
+            );
+            mesh.colored_vertex(at, Color32::from(Hsva::new(hsva.h, s, v, 1.0)));
+        }
+    }
+    let stride = (CELLS + 1) as u32;
+    for row in 0..CELLS as u32 {
+        for col in 0..CELLS as u32 {
+            let a = row * stride + col;
+            mesh.add_triangle(a, a + 1, a + stride);
+            mesh.add_triangle(a + 1, a + stride + 1, a + stride);
+        }
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, palette.outline),
+        egui::StrokeKind::Inside,
+    );
+    let knob = Pos2::new(
+        rect.left() + rect.width() * hsva.s,
+        rect.top() + rect.height() * (1.0 - hsva.v),
+    );
+    ui.painter().circle_filled(
+        knob,
+        7.0,
+        Color32::from(Hsva::new(hsva.h, hsva.s, hsva.v, 1.0)),
+    );
+    ui.painter()
+        .circle_stroke(knob, 8.5, Stroke::new(1.0, Color32::from_black_alpha(110)));
+    ui.painter()
+        .circle_stroke(knob, 7.0, Stroke::new(2.0, Color32::WHITE));
+
+    let (bar, response) = ui.allocate_exact_size(vec2(width, BAR_HEIGHT), Sense::click_and_drag());
+    let reach = BAR_HEIGHT / 2.0;
+    if let Some(at) = response.interact_pointer_pos()
+        && (response.dragged() || response.clicked())
+    {
+        hsva.h = ((at.x - bar.left() - reach) / (bar.width() - 2.0 * reach)).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let tip = gettext(locale, "Hue");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tip.as_ref()));
+    let mut mesh = egui::Mesh::default();
+    for stop in 0..=6 {
+        let x = bar.left() + bar.width() * stop as f32 / 6.0;
+        let colour = Color32::from(Hsva::new(stop as f32 / 6.0, 1.0, 1.0, 1.0));
+        mesh.colored_vertex(Pos2::new(x, bar.top()), colour);
+        mesh.colored_vertex(Pos2::new(x, bar.bottom()), colour);
+    }
+    for stop in 0..6u32 {
+        let a = stop * 2;
+        mesh.add_triangle(a, a + 1, a + 2);
+        mesh.add_triangle(a + 1, a + 3, a + 2);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+    let thumb = Pos2::new(
+        bar.left() + reach + (bar.width() - 2.0 * reach) * hsva.h,
+        bar.center().y,
+    );
+    ui.painter().circle_filled(
+        thumb,
+        reach - 2.0,
+        Color32::from(Hsva::new(hsva.h, 1.0, 1.0, 1.0)),
+    );
+    ui.painter().circle_stroke(
+        thumb,
+        reach - 1.0,
+        Stroke::new(1.0, Color32::from_black_alpha(110)),
+    );
+    ui.painter()
+        .circle_stroke(thumb, reach - 2.0, Stroke::new(2.0, Color32::WHITE));
+    changed
 }
 
 // -- Form -------------------------------------------------------------
@@ -530,9 +836,8 @@ fn form(app: &mut App, ui: &mut egui::Ui, mut draft: ListDraft) {
                 });
             if draft.id.is_none() {
                 section(ui, &palette, &gettext(locale, "Suggestions"));
-                Frame::new()
-                    .inner_margin(Margin::symmetric((INSET + PAD) as i8, 0))
-                    .show(ui, |ui| suggestions(app, ui, &mut draft));
+                let pointer = pointer_inside(ui);
+                suggestions(app, ui, &mut draft, pointer);
             }
             section(ui, &palette, &gettext(locale, "Included chats"));
             let pointer = pointer_inside(ui);
@@ -628,6 +933,16 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &mut ListDraft) -> bool {
         if std::mem::take(&mut app.open_lists_colours) {
             egui::Popup::open_id(ui.ctx(), colours_id("form"));
         }
+        #[cfg(any(test, feature = "demo"))]
+        if std::mem::take(&mut app.open_lists_custom) {
+            let popup = colours_id("form");
+            let start = parse_hex(&draft.color_hex).unwrap_or(palette.accent);
+            ui.data_mut(|data| {
+                data.insert_temp(popup.with("custom-open"), true);
+                data.insert_temp(popup.with("custom-value"), start);
+                data.insert_temp(popup.with("custom-hex"), hex_of(start));
+            });
+        }
         if disc.clicked() {
             egui::Popup::toggle_id(ui.ctx(), colours_id("form"));
         }
@@ -640,28 +955,42 @@ fn name_field(app: &mut App, ui: &mut egui::Ui, draft: &mut ListDraft) -> bool {
         && draft.can_save()
 }
 
-/// The suggested names, each a chip with its colour. One fills the form.
-fn suggestions(app: &App, ui: &mut egui::Ui, draft: &mut ListDraft) {
+/// The suggested names, one row each with its colour. One fills the form.
+fn suggestions(app: &App, ui: &mut egui::Ui, draft: &mut ListDraft, pointer: bool) {
     let palette = app.palette;
-    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-    ui.horizontal_wrapped(|ui| {
-        for (name, hex) in SUGGESTIONS {
-            let text = gettext(app.locale, name);
-            let chip = widgets::unread_chip(
-                ui,
-                app.locale,
-                &palette,
-                Some(color_of(&palette, hex)),
-                &text,
-                0,
-                false,
-            );
-            if chip.clicked() {
-                draft.name = text.into_owned();
-                draft.color_hex = hex.to_owned();
-            }
+    for (name, hex) in SUGGESTIONS {
+        let text = gettext(app.locale, name);
+        let colour = color_of(&palette, hex);
+        let response = row(
+            ui,
+            &palette,
+            &text,
+            SUGGESTION_ROW,
+            pointer,
+            |ui, content| {
+                paint_dot(
+                    ui.painter(),
+                    &palette,
+                    pos2(content.left() + DOT / 2.0, content.center().y),
+                    DOT / 2.0,
+                    colour,
+                );
+                paint_lines(
+                    ui,
+                    &palette,
+                    content,
+                    content.left() + DOT + GAP,
+                    &text,
+                    None,
+                    0.0,
+                );
+            },
+        );
+        if response.clicked() {
+            draft.name = text.into_owned();
+            draft.color_hex = hex.to_owned();
         }
-    });
+    }
 }
 
 // -- Chats ------------------------------------------------------------
@@ -719,12 +1048,13 @@ fn chat_row(app: &mut App, ui: &mut egui::Ui, id: &str, trailing: Trailing, poin
                     egui::WidgetInfo::labeled(egui::Role::Button, true, tip.as_ref())
                 });
                 theme::reveal_focus(&button);
-                let tint = if button.hovered() {
-                    palette.danger
-                } else {
-                    palette.danger.gamma_multiply(0.85)
-                };
-                theme::paint_icon(ui, Icon::Trash, end, 20.0, tint);
+                theme::paint_icon(
+                    ui,
+                    Icon::Trash,
+                    end,
+                    20.0,
+                    trash_tint(&palette, button.hovered()),
+                );
                 toggled = button
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .clicked();
@@ -1390,6 +1720,84 @@ mod tests {
     }
 
     #[test]
+    fn a_member_is_taken_off_the_list_and_saving_waits_for_it() {
+        let (mut app, _directory) = app_with_chats();
+        let ctx = egui::Context::default();
+        app.apply(Action::EditList("label-1".into()), &ctx);
+        let Some(ListsView::Form(mut draft)) = app.lists.clone() else {
+            panic!("the form opens");
+        };
+        let before = draft.chats.len();
+        assert!(before >= 2 && !draft.can_save());
+        let first = draft.chats[0].clone();
+        draft.toggle(&first);
+        assert_eq!(
+            draft.chats.len(),
+            before - 1,
+            "the trash removes the member"
+        );
+        assert!(draft.can_save(), "removing is a change to save");
+        app.lists = Some(ListsView::Form(draft));
+        app.apply(Action::SaveList, &ctx);
+        assert!(
+            commands(&app)
+                .iter()
+                .any(|c| matches!(c, Command::SetChatLabels { chat, .. } if *chat == first)),
+            "the removal reaches the backend"
+        );
+    }
+
+    #[test]
+    fn any_colour_is_read_and_written_as_hex() {
+        assert_eq!(
+            parse_hex("#12ab9f"),
+            Some(Color32::from_rgb(0x12, 0xab, 0x9f))
+        );
+        assert_eq!(
+            parse_hex("12AB9F"),
+            Some(Color32::from_rgb(0x12, 0xab, 0x9f))
+        );
+        assert_eq!(parse_hex("#12ab9"), None);
+        assert_eq!(parse_hex("#zzzzzz"), None);
+        assert_eq!(hex_of(Color32::from_rgb(1, 2, 255)), "#0102ff");
+        let mut draft = ListDraft::of(Some("a".into()), "Work", "#3b82f6", vec![]);
+        assert!(!draft.can_save());
+        draft.color_hex = hex_of(Color32::from_rgb(0x12, 0xab, 0x9f));
+        assert!(draft.can_save(), "a custom colour is a change");
+    }
+
+    #[test]
+    fn a_custom_colour_recolours_the_list_from_the_row_menu() {
+        let (mut app, _directory) = app_with_chats();
+        let ctx = egui::Context::default();
+        app.apply(
+            Action::UpdateLabel {
+                id: "label-1".into(),
+                name: "Work".into(),
+                color_hex: "#12ab9f".into(),
+            },
+            &ctx,
+        );
+        assert!(matches!(
+            commands(&app).as_slice(),
+            [Command::UpdateLabel { color_hex, .. }] if color_hex == "#12ab9f"
+        ));
+    }
+
+    #[test]
+    fn the_trash_reads_on_every_surface_in_both_themes() {
+        for palette in [Palette::dark(), Palette::light()] {
+            for hovered in [false, true] {
+                let tint = trash_tint(&palette, hovered);
+                for surface in [palette.panel, palette.surface, palette.surface_hover] {
+                    let ratio = theme::contrast(tint, surface);
+                    assert!(ratio >= 3.0, "trash {ratio:.2}:1 (dark: {})", palette.dark);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_preset_colour_stays_visible_on_every_surface() {
         let mut worst = f32::MAX;
         for palette in [Palette::light(), Palette::dark()] {
@@ -1540,5 +1948,31 @@ mod tests {
         app.lists = Some(ListsView::Form(ListDraft::new(DEFAULT_COLOR)));
         app.open_lists_colours = true;
         draw(&mut app, 480.0);
+    }
+
+    #[test]
+    fn the_custom_colour_picker_opens_in_both_themes() {
+        for dark in [true, false] {
+            let (mut app, _directory) = app_with_chats();
+            app.palette = if dark {
+                Palette::dark()
+            } else {
+                Palette::light()
+            };
+            app.lists = Some(ListsView::Form(ListDraft::new(DEFAULT_COLOR)));
+            app.open_lists_colours = true;
+            draw(&mut app, 480.0);
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            ctx.data_mut(|data| data.insert_temp(colours_id("form").with("custom-open"), true));
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 800.0))),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| show(&mut app, ui));
+                output.textures_delta.clear();
+            }
+        }
     }
 }

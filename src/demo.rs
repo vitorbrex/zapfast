@@ -2723,6 +2723,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "phone-menu" => phone_menu_sample(app),
             "short-chat" => short_chat_sample(app),
             "chat-menu" => app.open_chat_menu = Some(app.chats[0].id.clone()),
+            // The same menu with local labels, for its Labels submenu.
+            "chat-menu-labels" => {
+                labels_sample(app);
+                app.open_chat_menu = Some(app.chats[0].id.clone());
+            }
             "archive-failed" => {
                 let (backend, events) = crate::backend::Backend::detached();
                 app.backend = backend;
@@ -3602,6 +3607,14 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 if let Some(call) = app.call.as_mut() {
                     call.muted = part == "call-float-muted";
                 }
+            }
+            // The small window on a ringing call, and on a video call: the
+            // compact window with the tile (the thin bar is `call-float`).
+            "call-float-incoming" | "call-float-video" => {
+                let incoming = part == "call-float-incoming";
+                call_sample(app, incoming, true);
+                app.call_float_open = true;
+                app.call_surface_hidden = true;
             }
             // The menu of more options, open over the bar.
             "call-more" => {
@@ -4576,6 +4589,12 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     });
                 }
             }
+            // The pinned-messages list with many pins of every kind: words, a
+            // photo, a voice note, a clip, a document and a long text.
+            "pins-many" => {
+                pin_many(app);
+                app.pins_panel = Some(SAMPLES[0].id.into());
+            }
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
             }
@@ -5317,8 +5336,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The Lists panel: every list, a row's menu, the colour popup,
             // the form for a new list and for one that exists, and the picker.
-            "lists" | "lists-menu" | "lists-colours" | "lists-create" | "lists-edit"
-            | "lists-pick" | "lists-long" | "lists-solo" | "lists-create-solo"
+            "lists" | "lists-menu" | "lists-colours" | "lists-custom" | "lists-create"
+            | "lists-edit" | "lists-pick" | "lists-long" | "lists-solo" | "lists-create-solo"
             | "lists-edit-solo" | "lists-pick-solo" | "lists-long-solo" => {
                 labels_sample(app);
                 // `-solo`: no chat open, so a narrow window shows the panel.
@@ -5341,6 +5360,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     "lists-colours" => {
                         view = ListsView::Form(ListDraft::new("#2f9a8f"));
                         app.open_lists_colours = true;
+                    }
+                    "lists-custom" => {
+                        view = ListsView::Form(ListDraft::new("#2f9a8f"));
+                        app.open_lists_colours = true;
+                        app.open_lists_custom = true;
                     }
                     "lists-long" => {
                         let mut draft = ListDraft::new("#9d71ff");
@@ -5712,6 +5736,55 @@ fn pin_sample(app: &mut App) {
         });
     }
     app.chat_pins.insert(chat.into(), rows);
+}
+
+/// Many pins in the first chat, one of each kind of message.
+fn pin_many(app: &mut App) {
+    pin_sample(app);
+    let chat = SAMPLES[0].id;
+    let now = crate::util::now();
+    let extra = [
+        (
+            "ada-photo",
+            "The difference engine, finally assembled",
+            false,
+        ),
+        ("ada-voice", "", false),
+        ("ada-video", "", true),
+        ("ada-doc", "Notes on the Engine.pdf", false),
+        (
+            "ada-format",
+            "A long note to keep close: the engine needs the cards punched in order, the \
+             annotations checked twice, and the notes sent before the end of the week, \
+             otherwise the whole schedule slips by another month.",
+            false,
+        ),
+        ("ada-tall", "", false),
+    ];
+    for (id, text, from_me) in extra {
+        let sent_at = app
+            .conversations
+            .get(chat)
+            .and_then(|conversation| conversation.message(id))
+            .map_or(now, |message| message.timestamp);
+        app.pins.entry(chat.into()).or_default().insert(id.into());
+        let row = crate::archive::Pinned {
+            chat: chat.into(),
+            id: id.into(),
+            pinned_at: sent_at + 2,
+            expires_at: sent_at + 7 * 24 * 60 * 60,
+            text: text.into(),
+            from_me,
+            sent_at,
+            pinner: crate::archive::Pinner {
+                by_me: true,
+                sender: String::new(),
+            },
+        };
+        if let Some(rows) = app.chat_pins.get_mut(chat) {
+            rows.push(row);
+        }
+    }
 }
 
 /// A request to open `message`'s menu, in the chat that holds it.
@@ -31227,6 +31300,25 @@ mod call_surface_tests {
         );
     }
 
+    /// "Devices" in the card's menu is not a dead item: the call screen comes
+    /// back with the pickers up, since the card has no room for them.
+    #[test]
+    fn devices_in_the_card_menu_opens_the_call_screen_with_the_pickers() {
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.actions.push(Action::LeaveCallSurface);
+        // One frame takes the call aside; only then is the card what is shown.
+        let _ = labels(&mut app, &ctx);
+        assert!(app.call_surface_hidden, "the call is put aside");
+        // The menu is opened by state: the item is what this test is about.
+        app.call_more_open = true;
+        let devices = centre_of(&mut app, &ctx, "Devices");
+        click_at(&mut app, &ctx, devices);
+        assert!(!app.call_more_open, "the menu closes on a pick");
+        assert!(app.call_devices_open, "the pickers are asked for");
+        assert!(!app.call_surface_hidden, "and the call screen is back");
+    }
+
     /// Hanging up from the card ends the call, and the card goes with it.
     #[test]
     fn the_card_hangs_up_the_call() {
@@ -31257,11 +31349,12 @@ mod call_surface_tests {
         events: Vec<egui::Event>,
     ) -> (egui::FullOutput, crate::ui::call_float::Outcome) {
         let mut outcome = crate::ui::call_float::Outcome::Stay;
+        let size = crate::ui::call_float::current_form(app).size();
         let mut output = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(440.0, 72.0),
+                    egui::vec2(size[0], size[1]),
                 )),
                 time: Some(time),
                 events,
@@ -31345,6 +31438,203 @@ mod call_surface_tests {
         assert_eq!(
             float_click_outcome(&mut app, &ctx, 2.0, back),
             crate::ui::call_float::Outcome::Back
+        );
+    }
+
+    fn float_form_of(
+        video: bool,
+        remote_video: bool,
+        incoming: bool,
+    ) -> crate::ui::call_float::Form {
+        let (mut app, _ctx) = on_a_call();
+        call_sample(&mut app, incoming, video);
+        let call = app.call.as_mut().expect("a call");
+        call.remote_video = remote_video;
+        crate::ui::call_float::automatic(call)
+    }
+
+    /// Which form a call has on its own: the window for a ringing call and for the other side's
+    /// video, the bar for audio alone (and for a video call whose other side shows nothing).
+    #[test]
+    fn the_floating_window_form_follows_the_state_of_the_call() {
+        use crate::ui::call_float::Form;
+        assert_eq!(float_form_of(false, false, false), Form::Bar, "audio only");
+        assert_eq!(
+            float_form_of(true, false, false),
+            Form::Bar,
+            "video, but theirs is off"
+        );
+        assert_eq!(
+            float_form_of(true, true, false),
+            Form::Window,
+            "their video is on"
+        );
+        assert_eq!(float_form_of(true, false, true), Form::Window, "ringing");
+        assert_eq!(
+            float_form_of(false, false, true),
+            Form::Window,
+            "ringing, audio"
+        );
+    }
+
+    /// The reader folds the window to the bar and opens it again; the pick holds for this call
+    /// and gives way when the call changes what it wants.
+    #[test]
+    fn the_bar_has_equal_padding_at_both_ends_and_even_buttons() {
+        use crate::ui::call_float::{BAR_PADDING, bar_slots, current_form};
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        let size = current_form(&app).size();
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let bounds = |label: &str| {
+            let (_, node) = output
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .expect("accessibility tree")
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .unwrap_or_else(|| panic!("{label} is not in the bar"));
+            let b = node.bounds().expect("bounds");
+            (b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32)
+        };
+        let order = [
+            "Mute",
+            "Audio settings",
+            "Hang up",
+            "Expand the call window",
+            "Open the app",
+            "Close window (the call goes on)",
+        ];
+        let boxes: Vec<_> = order.iter().map(|label| bounds(label)).collect();
+        let last = boxes.last().expect("a last button");
+        let right = size[0] - last.2;
+        let (left_slot, _) = bar_slots(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(size[0], size[1]),
+        ));
+        assert!(
+            (left_slot.left() - right).abs() <= 0.5,
+            "padding before the picture {} equals the padding after the last button {right}",
+            left_slot.left()
+        );
+        assert!(
+            (right - BAR_PADDING).abs() <= 0.5,
+            "the padding token is used"
+        );
+        for (label, b) in order.iter().zip(&boxes) {
+            assert!(
+                ((b.1 + b.3) / 2.0 - size[1] / 2.0).abs() <= 0.5,
+                "{label} is centred vertically"
+            );
+        }
+        // Equal gaps; the rule between the call's buttons and the window's makes one wider.
+        let gaps: Vec<f32> = boxes.windows(2).map(|w| w[1].0 - w[0].2).collect();
+        for (i, gap) in gaps.iter().enumerate() {
+            let expected = if i == 2 { 4.0 + 1.0 + 4.0 } else { 4.0 };
+            assert!(
+                (gap - expected).abs() <= 0.5,
+                "gap {i} is {gap}, expected {expected}"
+            );
+        }
+        // The small buttons share one size.
+        for (i, b) in boxes.iter().enumerate().filter(|(i, _)| *i != 2) {
+            assert!(
+                ((b.2 - b.0) - 26.0).abs() <= 0.5 && ((b.3 - b.1) - 26.0).abs() <= 0.5,
+                "button {i} is 26x26, got {:?}",
+                (b.2 - b.0, b.3 - b.1)
+            );
+        }
+    }
+
+    #[test]
+    fn the_floating_window_switches_between_the_bar_and_the_window() {
+        use crate::ui::call_float::{Form, current_form};
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        app.call_float_open = true;
+        assert_eq!(
+            current_form(&app),
+            Form::Bar,
+            "audio only starts as the bar"
+        );
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let expand = float_centre(&output, "Expand the call window");
+        float_click_outcome(&mut app, &ctx, 1.0, expand);
+        assert_eq!(
+            current_form(&app),
+            Form::Window,
+            "the button opens the window"
+        );
+
+        let mut output = float_frame(&mut app, &ctx, 2.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 2.1, Vec::new()).0;
+        }
+        for label in ["Hang up", "Mute", "Audio settings", "Minimize to a bar"] {
+            float_centre(&output, label);
+        }
+        let fold = float_centre(&output, "Minimize to a bar");
+        float_click_outcome(&mut app, &ctx, 3.0, fold);
+        assert_eq!(
+            current_form(&app),
+            Form::Bar,
+            "and the same button folds it"
+        );
+
+        // The other side turns video on: the call wants the window again.
+        let call = app.call.as_mut().expect("a call");
+        call.video = true;
+        call.remote_video = true;
+        assert_eq!(
+            current_form(&app),
+            Form::Window,
+            "video overrides an old pick"
+        );
+    }
+
+    /// A ringing call is always the window, with Accept and Decline, and no way to fold it.
+    #[test]
+    fn a_ringing_call_is_the_window_with_accept_and_decline() {
+        use crate::ui::call_float::{Choice, Form, current_form};
+        let (mut app, ctx) = on_a_call();
+        ctx.enable_accesskit();
+        call_sample(&mut app, true, false);
+        app.call_float_open = true;
+        let generation = app.call.as_ref().map_or(0, |call| call.generation);
+        app.call_float_choice = Some(Choice {
+            generation,
+            automatic: Form::Window,
+            pick: Form::Bar,
+        });
+        assert_eq!(current_form(&app), Form::Window, "the bar cannot answer");
+        let mut output = float_frame(&mut app, &ctx, 0.0, Vec::new()).0;
+        for _ in 0..2 {
+            output = float_frame(&mut app, &ctx, 0.1, Vec::new()).0;
+        }
+        let accept = float_centre(&output, "Accept");
+        float_click_outcome(&mut app, &ctx, 1.0, accept);
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::AnswerCall)),
+            "accept answers"
+        );
+        let decline = float_centre(&output, "Decline");
+        float_click_outcome(&mut app, &ctx, 2.0, decline);
+        assert!(
+            app.actions
+                .iter()
+                .any(|action| matches!(action, Action::DeclineCall)),
+            "decline declines"
         );
     }
 
@@ -32219,24 +32509,19 @@ mod rail_tests {
             let settings = destination_rect(&ctx, Destination::Settings);
             let calls = destination_rect(&ctx, Destination::Calls);
             let show = stop_rect(&ctx, Stop::Sidebar).expect("Show the chat list");
-            assert!(rail.contains_rect(show) && show.top() >= calls.bottom());
-            // Nothing the list's toggle leaves in place moves. On macOS the
-            // top group follows the lights' strip up when the list goes, as
-            // it sits under the title bar beside the list.
-            if crate::theme::macos_chrome(&ctx) {
-                assert_eq!(chats.left(), top[0].left(), "Chats stays in its column");
-                assert!(chats.top() < top[0].top(), "Chats follows the strip up");
-                assert_eq!(calls.top() - chats.top(), top[1].top() - top[0].top());
-                assert_eq!(
-                    starred.top() - chats.top(),
-                    shown_starred.top() - top[0].top(),
-                    "Starred follows the strip with Chats"
-                );
-            } else {
-                assert_eq!(chats, top[0], "{macos}: Chats stays put");
-                assert_eq!(calls, top[1], "{macos}: Calls stays put");
-                assert_eq!(starred, shown_starred, "{macos}: Starred stays put");
-            }
+            // The toggle takes the first slot, above Chats, as the list's
+            // own header keeps it; the pages and folders sit one cell lower.
+            assert!(rail.contains_rect(show) && show.bottom() <= chats.top());
+            assert_eq!(show.center().x, rail.left() + rail::WIDTH / 2.0);
+            let shift = chats.top() - top[0].top();
+            assert!(shift > 0.0, "{macos}: Chats sits under the toggle");
+            assert_eq!(chats.left(), top[0].left(), "Chats stays in its column");
+            assert_eq!(calls.top() - chats.top(), top[1].top() - top[0].top());
+            assert_eq!(
+                starred.top() - chats.top(),
+                shown_starred.top() - top[0].top(),
+                "Starred follows Chats"
+            );
             assert_eq!(settings, shown_settings, "{macos}: Settings stays put");
             let first = app.visible_chats()[0].id.clone();
             let avatar = recorded(&ctx, crate::ui::chats::compact_chat_id(&first))
@@ -32251,6 +32536,16 @@ mod rail_tests {
             );
             // Under Show the chat list, which takes a cell of its own.
             assert!(avatar.top() >= show.bottom());
+            // The avatars sit on the rail's centre line, as the icons above
+            // them do: the scroll bar's lane takes no width from them.
+            let middle = rail.left() + rail::WIDTH / 2.0;
+            for (name, rect) in [("avatar", avatar), ("Calls icon", calls), ("toggle", show)] {
+                assert!(
+                    (rect.center().x - middle).abs() < 0.5,
+                    "{macos}: {name} centre {} is not the rail's {middle}",
+                    rect.center().x
+                );
+            }
             if crate::theme::macos_chrome(&ctx) {
                 // Over the rail alone the lights get a strip of their own,
                 // and the rail and the open chat's header start under it.
@@ -32431,7 +32726,18 @@ mod rail_tests {
             let case = format!("macOS={macos}, {footprint:?}, hidden={hidden}");
             assert!(Destination::Chats.lit(&app), "{case}");
             let rail = rail_rect(&ctx).expect("the rail is drawn");
-            let chats = destination_rect(&ctx, Destination::Chats);
+            // With the list hidden, the toggle is the rail's first plate; its
+            // stop spans the rail's width, so the plate is the centred square.
+            let chats = if hidden {
+                egui::Rect::from_center_size(
+                    stop_rect(&ctx, Stop::Sidebar)
+                        .expect("the toggle tops the hidden rail")
+                        .center(),
+                    egui::Vec2::splat(40.0),
+                )
+            } else {
+                destination_rect(&ctx, Destination::Chats)
+            };
             let edge = match above {
                 Above::Rail => rail.top(),
                 Above::Header => recorded(&ctx, crate::ui::conversation::header_rect_id())

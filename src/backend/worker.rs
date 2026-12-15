@@ -1180,6 +1180,20 @@ fn behind_a_search(queued: Vec<Command>) -> BehindASearch {
     sorted
 }
 
+/// Keeps the last download folder and "Keep chats archived" told while the
+/// archive is locked; every other command has no worker to act on yet.
+fn hold_setting(held: &mut Vec<Command>, command: Command) {
+    if !matches!(
+        command,
+        Command::SetDownloadFolder(_) | Command::SetKeepChatsArchived(_)
+    ) {
+        return;
+    }
+    let kind = std::mem::discriminant(&command);
+    held.retain(|kept| std::mem::discriminant(kept) != kind);
+    held.push(command);
+}
+
 /// Runs the protocol worker, receiving commands and waking the interface for emitted events.
 pub async fn run(
     dirs: AccountDirs,
@@ -1192,6 +1206,9 @@ pub async fn run(
     // The interface's language, from before there is a worker to keep it: an
     // archive that will not open is reported in it too.
     let mut locale = locale;
+    // Settings the interface sends once at start, kept while the archive is
+    // locked so a Start over does not leave the worker without them.
+    let mut held_settings: Vec<Command> = Vec::new();
     let archive = loop {
         let path = dirs.archive_db();
         let opened = tokio::task::spawn_blocking(move || Archive::open(&path)).await;
@@ -1236,7 +1253,7 @@ pub async fn run(
                         Some(Command::Shutdown) | None => return,
                         // No worker exists yet to keep it.
                         Some(Command::SetLocale(told)) => locale = told,
-                        _ => {}
+                        Some(command) => hold_setting(&mut held_settings, command),
                     }
                 }
             }
@@ -1430,6 +1447,9 @@ pub async fn run(
         forward_queue: None,
     };
     worker.load_state();
+    for command in held_settings {
+        worker.handle_command(command).await;
+    }
     worker.backfill();
     worker.backfill_wrapped_stickers();
     worker.backfill_extended_polls();
@@ -16703,6 +16723,26 @@ fn remember_save_dir_folder(folder: &Path) {
 
 #[cfg(test)]
 mod tests {
+    /// #1472: a locked archive used to drop the download folder told at
+    /// start, so after Start over attachments went to the media cache.
+    #[test]
+    fn locked_archive_keeps_the_last_download_settings() {
+        let mut held = Vec::new();
+        hold_setting(&mut held, Command::SetDownloadFolder(Some("first".into())));
+        hold_setting(&mut held, Command::SetKeepChatsArchived(false));
+        hold_setting(&mut held, Command::Resumed);
+        hold_setting(&mut held, Command::SetDownloadFolder(Some("second".into())));
+        assert_eq!(held.len(), 2, "one of each setting, nothing else");
+        assert!(held.iter().any(|command| matches!(
+            command,
+            Command::SetDownloadFolder(Some(folder)) if folder == std::path::Path::new("second")
+        )));
+        assert!(
+            held.iter()
+                .any(|command| matches!(command, Command::SetKeepChatsArchived(false)))
+        );
+    }
+
     use super::*;
     use std::io::Cursor;
 

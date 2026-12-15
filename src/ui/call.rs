@@ -1000,6 +1000,11 @@ fn more_menu(ui: &mut egui::Ui, app: &mut App, palette: &Palette, anchor: Rect) 
                         if row.clicked() {
                             if which == 0 {
                                 app.actions.push(Action::ToggleCallFullscreen);
+                            } else if app.call_surface_hidden {
+                                // From the small card the pickers have no room:
+                                // the call screen opens with them up.
+                                app.call_devices_open = true;
+                                app.actions.push(Action::ReturnToCall);
                             } else {
                                 app.call_devices_open = !app.call_devices_open;
                             }
@@ -1079,7 +1084,7 @@ fn outcome_text(locale: Locale, outcome: CallOutcome, phase: CallPhase) -> Strin
     }
 }
 
-fn status_color(call: &CallUpdate, palette: &Palette) -> Color32 {
+pub(super) fn status_color(call: &CallUpdate, palette: &Palette) -> Color32 {
     match call.phase {
         CallPhase::Failed => palette.danger,
         CallPhase::Ended => palette.secondary,
@@ -1877,12 +1882,13 @@ fn video_tile(ui: &mut egui::Ui, name: &str, texture: egui::TextureId, uv: Rect,
 }
 
 /// The texture coordinates of a picture shown whole.
-const WHOLE_PICTURE: Rect = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+pub(super) const WHOLE_PICTURE: Rect =
+    Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
 
 /// `uv` with its left and right swapped: our own camera shows us as a mirror
 /// does, so moving to one side moves the picture to that side. Only what we
 /// see turns; the video sent to the others is never mirrored.
-fn mirrored(uv: Rect) -> Rect {
+pub(super) fn mirrored(uv: Rect) -> Rect {
     Rect::from_min_max(
         egui::pos2(uv.right(), uv.top()),
         egui::pos2(uv.left(), uv.bottom()),
@@ -1891,7 +1897,7 @@ fn mirrored(uv: Rect) -> Rect {
 
 /// The part of a picture of `image` size that covers a tile of `tile` size:
 /// the middle of it, cut down on whichever side is too long.
-fn cover_uv(image: Vec2, tile: Vec2) -> Rect {
+pub(super) fn cover_uv(image: Vec2, tile: Vec2) -> Rect {
     if image.x <= 0.0 || image.y <= 0.0 || tile.x <= 0.0 || tile.y <= 0.0 {
         return WHOLE_PICTURE;
     }
@@ -2002,7 +2008,7 @@ fn answer(
 }
 
 /// A picture's size as a vector.
-fn image_size(image: &egui::ColorImage) -> Vec2 {
+pub(super) fn image_size(image: &egui::ColorImage) -> Vec2 {
     vec2(image.width() as f32, image.height() as f32)
 }
 

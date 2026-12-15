@@ -12259,7 +12259,7 @@ fn paint_map_pin(ui: &egui::Ui, tip: egui::Pos2, size: f32, colour: Color32) {
 /// it and cut to the middle, never stretched to another shape. A video's
 /// poster can have another shape than the video it stands for (#1191).
 /// Until the picture has loaded and its shape is known, nothing is painted.
-fn paint_cover(ui: &egui::Ui, uri: String, rect: Rect, radius: f32) {
+pub(crate) fn paint_cover(ui: &egui::Ui, uri: String, rect: Rect, radius: f32) {
     let image = egui::Image::new(uri);
     let Ok(egui::load::TexturePoll::Ready { texture }) = image.load_for_size(ui.ctx(), rect.size())
     else {
