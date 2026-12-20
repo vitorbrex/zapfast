@@ -11992,6 +11992,71 @@ mod tests {
         press_at(app, ctx, pos);
     }
 
+    /// A call's device picker opens on a click and closes again on a click
+    /// outside it, on Escape and on a pick: it is never left stuck open.
+    #[test]
+    fn a_call_device_menu_closes_on_a_click_outside_escape_and_a_pick() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("call-devices"));
+        for _ in 0..8 {
+            render(&mut app, &ctx);
+        }
+        let open = |app: &mut App, ctx: &egui::Context| {
+            accessible_nodes(app, ctx, Vec::new())
+                .iter()
+                .any(|(name, _, _)| name == "Studio Microphone")
+        };
+        assert!(!open(&mut app, &ctx), "closed at first");
+        press_labelled(
+            &mut app,
+            &ctx,
+            "Microphone",
+            egui::accesskit::Role::ComboBox,
+        );
+        assert!(open(&mut app, &ctx), "a click on the box opens the menu");
+
+        press_at(&mut app, &ctx, egui::pos2(700.0, 120.0));
+        assert!(!open(&mut app, &ctx), "a click outside closes it");
+
+        press_labelled(
+            &mut app,
+            &ctx,
+            "Microphone",
+            egui::accesskit::Role::ComboBox,
+        );
+        assert!(open(&mut app, &ctx), "it opens again");
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert!(!open(&mut app, &ctx), "Escape closes it");
+
+        press_labelled(
+            &mut app,
+            &ctx,
+            "Microphone",
+            egui::accesskit::Role::ComboBox,
+        );
+        let nodes = accessible_nodes(&mut app, &ctx, Vec::new());
+        let pick = nodes
+            .iter()
+            .find(|(name, _, _)| name == "Studio Microphone")
+            .map(|(_, _, pos)| *pos)
+            .expect("the microphone is listed");
+        press_at(&mut app, &ctx, pick);
+        assert!(!open(&mut app, &ctx), "choosing a device closes it");
+    }
+
     fn new_group_dialog() -> (App, egui::Context) {
         let mut app = app();
         app.backend.record_demo_commands();
