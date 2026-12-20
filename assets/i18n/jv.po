@@ -3756,3 +3756,7 @@ msgstr "diputer"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "ora kekirim"
+
+#: src/ui/image_preview.rs
+msgid "More actions"
+msgstr "Tindakan liyane"

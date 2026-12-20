@@ -4003,3 +4003,7 @@ msgstr "tidak terkirim"
 
 #~ msgid "Next pinned message"
 #~ msgstr "{} pesan belum dibaca"
+
+#: src/ui/image_preview.rs
+msgid "More actions"
+msgstr "Tindakan lainnya"

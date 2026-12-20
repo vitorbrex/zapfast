@@ -4067,3 +4067,7 @@ msgstr "gönderilmedi"
 
 #~ msgid "Channel"
 #~ msgstr "Kanal"
+
+#: src/ui/image_preview.rs
+msgid "More actions"
+msgstr "Diğer eylemler"

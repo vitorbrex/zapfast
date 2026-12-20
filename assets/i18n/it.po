@@ -4124,3 +4124,7 @@ msgstr "Invio invia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Messaggio fissato successivo"
+
+#: src/ui/image_preview.rs
+msgid "More actions"
+msgstr "Altre azioni"

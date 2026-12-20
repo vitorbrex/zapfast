@@ -4022,3 +4022,7 @@ msgstr "reproduzida"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "não enviada"
+
+#: src/ui/image_preview.rs
+msgid "More actions"
+msgstr "Mais ações"

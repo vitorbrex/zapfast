@@ -4142,3 +4142,7 @@ msgstr "Entrée envoie"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Message épinglé suivant"
+
+#: src/ui/image_preview.rs
+msgid "More actions"
+msgstr "Plus d'actions"
