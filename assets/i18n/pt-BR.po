@@ -2503,6 +2503,9 @@ msgstr ""
 msgid "Built with love by {name}"
 msgstr "Feito com amor por {name}"
 
+msgid "Redesign by {name}"
+msgstr "Redesign por {name}"
+
 #: src/ui/message_info.rs:44
 msgid "This message is no longer available."
 msgstr "Esta mensagem não está mais disponível."
