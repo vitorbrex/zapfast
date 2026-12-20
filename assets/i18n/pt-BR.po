@@ -4123,3 +4123,9 @@ msgstr "Enter envia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Próxima mensagem fixada"
+
+msgid "Downloaded to {folder}"
+msgstr "Baixado em {folder}"
+
+msgid "Number copied"
+msgstr "Número copiado"
