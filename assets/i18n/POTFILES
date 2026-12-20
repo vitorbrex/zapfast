@@ -55,3 +55,11 @@ src/ui/chat_export.rs
 src/ui/communities.rs
 src/ui/voice_bar.rs
 src/ui/viewfinder.rs
+src/ui/avatar_crop.rs
+src/ui/call_float.rs
+src/ui/lists_panel.rs
+src/ui/loading.rs
+src/ui/media_gallery.rs
+src/ui/new_chat_panel.rs
+src/ui/settings_list.rs
+src/ui/wallpaper.rs
