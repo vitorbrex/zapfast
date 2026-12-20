@@ -4123,3 +4123,15 @@ msgstr "Intro envía"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Siguiente mensaje fijado"
+
+msgid "Drag the image to adjust"
+msgstr "Arrastra la imagen para ajustarla"
+
+msgid "Upload"
+msgstr "Subir"
+
+msgid "Done"
+msgstr "Listo"
+
+msgid "Could not use this picture: {error}"
+msgstr "No se pudo usar esta imagen: {error}"

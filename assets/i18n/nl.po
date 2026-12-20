@@ -4045,3 +4045,15 @@ msgstr "afgespeeld"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "niet verzonden"
+
+msgid "Drag the image to adjust"
+msgstr "Sleep de afbeelding om aan te passen"
+
+msgid "Upload"
+msgstr "Uploaden"
+
+msgid "Done"
+msgstr "Klaar"
+
+msgid "Could not use this picture: {error}"
+msgstr "Kan deze afbeelding niet gebruiken: {error}"

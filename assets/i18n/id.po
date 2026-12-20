@@ -4003,3 +4003,15 @@ msgstr "tidak terkirim"
 
 #~ msgid "Next pinned message"
 #~ msgstr "{} pesan belum dibaca"
+
+msgid "Drag the image to adjust"
+msgstr "Seret gambar untuk menyesuaikan"
+
+msgid "Upload"
+msgstr "Unggah"
+
+msgid "Done"
+msgstr "Selesai"
+
+msgid "Could not use this picture: {error}"
+msgstr "Tidak dapat menggunakan gambar ini: {error}"

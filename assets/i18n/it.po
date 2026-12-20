@@ -4124,3 +4124,15 @@ msgstr "Invio invia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Messaggio fissato successivo"
+
+msgid "Drag the image to adjust"
+msgstr "Trascina l'immagine per regolarla"
+
+msgid "Upload"
+msgstr "Carica"
+
+msgid "Done"
+msgstr "Fine"
+
+msgid "Could not use this picture: {error}"
+msgstr "Impossibile usare questa immagine: {error}"

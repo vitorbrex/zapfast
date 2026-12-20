@@ -4123,3 +4123,15 @@ msgstr "Enter envia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Próxima mensagem fixada"
+
+msgid "Drag the image to adjust"
+msgstr "Arraste a imagem para ajustar"
+
+msgid "Upload"
+msgstr "Carregar"
+
+msgid "Done"
+msgstr "Concluir"
+
+msgid "Could not use this picture: {error}"
+msgstr "Não foi possível usar esta imagem: {error}"

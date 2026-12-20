@@ -4139,3 +4139,15 @@ msgstr "Enter sendet"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Nächste angepinnte Nachricht"
+
+msgid "Drag the image to adjust"
+msgstr "Bild zum Anpassen ziehen"
+
+msgid "Upload"
+msgstr "Hochladen"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Could not use this picture: {error}"
+msgstr "Dieses Bild kann nicht verwendet werden: {error}"

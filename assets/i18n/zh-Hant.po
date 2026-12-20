@@ -4015,3 +4015,15 @@ msgstr "以 Enter 送出"
 #, fuzzy
 #~ msgid "Next pinned message"
 #~ msgstr "{} 則未讀訊息"
+
+msgid "Drag the image to adjust"
+msgstr "拖曳圖片以調整"
+
+msgid "Upload"
+msgstr "上傳"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Could not use this picture: {error}"
+msgstr "無法使用此圖片：{error}"

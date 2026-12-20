@@ -4014,3 +4014,15 @@ msgstr "回车发送"
 
 #~ msgid "Next pinned message"
 #~ msgstr "下一条置顶消息"
+
+msgid "Drag the image to adjust"
+msgstr "拖动图片进行调整"
+
+msgid "Upload"
+msgstr "上传"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Could not use this picture: {error}"
+msgstr "无法使用此图片：{error}"

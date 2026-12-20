@@ -4022,3 +4022,15 @@ msgstr "reproduzida"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "não enviada"
+
+msgid "Drag the image to adjust"
+msgstr "Arraste a imagem para ajustar"
+
+msgid "Upload"
+msgstr "Carregar"
+
+msgid "Done"
+msgstr "Concluir"
+
+msgid "Could not use this picture: {error}"
+msgstr "Não foi possível utilizar esta imagem: {error}"

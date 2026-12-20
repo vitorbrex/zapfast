@@ -4148,3 +4148,15 @@ msgstr "Enter отправляет"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Следующее закреплённое сообщение"
+
+msgid "Drag the image to adjust"
+msgstr "Перетащите изображение для настройки"
+
+msgid "Upload"
+msgstr "Загрузить"
+
+msgid "Done"
+msgstr "Готово"
+
+msgid "Could not use this picture: {error}"
+msgstr "Не удалось использовать это изображение: {error}"

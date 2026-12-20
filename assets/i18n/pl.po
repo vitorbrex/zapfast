@@ -6493,3 +6493,12 @@ msgstr "Zamknij ustawienia (Ctrl+,)"
 #: src/ui/rail.rs:339
 msgid "Settings (Ctrl+,)"
 msgstr "Ustawienia (Ctrl+,)"
+
+msgid "Drag the image to adjust"
+msgstr "Przeciągnij obraz, aby dopasować"
+
+msgid "Upload"
+msgstr "Prześlij"
+
+msgid "Done"
+msgstr "Gotowe"

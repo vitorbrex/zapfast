@@ -4067,3 +4067,15 @@ msgstr "gönderilmedi"
 
 #~ msgid "Channel"
 #~ msgstr "Kanal"
+
+msgid "Drag the image to adjust"
+msgstr "Ayarlamak için görseli sürükleyin"
+
+msgid "Upload"
+msgstr "Yükle"
+
+msgid "Done"
+msgstr "Bitti"
+
+msgid "Could not use this picture: {error}"
+msgstr "Bu görsel kullanılamadı: {error}"
