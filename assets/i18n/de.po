@@ -4139,3 +4139,12 @@ msgstr "Enter sendet"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Nächste angepinnte Nachricht"
+
+msgid "Change download folder…"
+msgstr "Download-Ordner ändern…"
+
+msgid "Restore default folder"
+msgstr "Standardordner wiederherstellen"
+
+msgid "Open download folder"
+msgstr "Download-Ordner öffnen"

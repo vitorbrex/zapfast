@@ -6493,3 +6493,12 @@ msgstr "Zamknij ustawienia (Ctrl+,)"
 #: src/ui/rail.rs:339
 msgid "Settings (Ctrl+,)"
 msgstr "Ustawienia (Ctrl+,)"
+
+msgid "Change download folder…"
+msgstr "Zmień folder pobierania…"
+
+msgid "Restore default folder"
+msgstr "Przywróć domyślny folder"
+
+msgid "Open download folder"
+msgstr "Otwórz folder pobierania"

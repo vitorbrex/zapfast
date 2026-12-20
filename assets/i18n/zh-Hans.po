@@ -4014,3 +4014,12 @@ msgstr "回车发送"
 
 #~ msgid "Next pinned message"
 #~ msgstr "下一条置顶消息"
+
+msgid "Change download folder…"
+msgstr "更改下载文件夹…"
+
+msgid "Restore default folder"
+msgstr "恢复默认文件夹"
+
+msgid "Open download folder"
+msgstr "打开下载文件夹"

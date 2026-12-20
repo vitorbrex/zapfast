@@ -4142,3 +4142,12 @@ msgstr "Entrée envoie"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Message épinglé suivant"
+
+msgid "Change download folder…"
+msgstr "Changer le dossier de téléchargement…"
+
+msgid "Restore default folder"
+msgstr "Restaurer le dossier par défaut"
+
+msgid "Open download folder"
+msgstr "Ouvrir le dossier de téléchargements"

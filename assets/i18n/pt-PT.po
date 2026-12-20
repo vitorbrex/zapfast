@@ -4022,3 +4022,12 @@ msgstr "reproduzida"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "não enviada"
+
+msgid "Change download folder…"
+msgstr "Alterar pasta de transferências…"
+
+msgid "Restore default folder"
+msgstr "Repor pasta predefinida"
+
+msgid "Open download folder"
+msgstr "Abrir pasta de transferências"

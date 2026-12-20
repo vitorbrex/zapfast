@@ -4124,3 +4124,12 @@ msgstr "Invio invia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Messaggio fissato successivo"
+
+msgid "Change download folder…"
+msgstr "Cambia cartella dei download…"
+
+msgid "Restore default folder"
+msgstr "Ripristina cartella predefinita"
+
+msgid "Open download folder"
+msgstr "Apri cartella dei download"

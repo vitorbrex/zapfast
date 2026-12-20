@@ -4015,3 +4015,12 @@ msgstr "以 Enter 送出"
 #, fuzzy
 #~ msgid "Next pinned message"
 #~ msgstr "{} 則未讀訊息"
+
+msgid "Change download folder…"
+msgstr "變更下載資料夾…"
+
+msgid "Restore default folder"
+msgstr "還原預設資料夾"
+
+msgid "Open download folder"
+msgstr "開啟下載資料夾"

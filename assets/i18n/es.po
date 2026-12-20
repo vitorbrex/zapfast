@@ -4123,3 +4123,12 @@ msgstr "Intro envía"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Siguiente mensaje fijado"
+
+msgid "Change download folder…"
+msgstr "Cambiar carpeta de descargas…"
+
+msgid "Restore default folder"
+msgstr "Restaurar carpeta predeterminada"
+
+msgid "Open download folder"
+msgstr "Abrir carpeta de descargas"

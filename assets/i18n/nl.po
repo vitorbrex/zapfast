@@ -4045,3 +4045,12 @@ msgstr "afgespeeld"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "niet verzonden"
+
+msgid "Change download folder…"
+msgstr "Downloadmap wijzigen…"
+
+msgid "Restore default folder"
+msgstr "Standaardmap herstellen"
+
+msgid "Open download folder"
+msgstr "Downloadmap openen"

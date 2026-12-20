@@ -4067,3 +4067,12 @@ msgstr "gönderilmedi"
 
 #~ msgid "Channel"
 #~ msgstr "Kanal"
+
+msgid "Change download folder…"
+msgstr "İndirme klasörünü değiştir…"
+
+msgid "Restore default folder"
+msgstr "Varsayılan klasörü geri yükle"
+
+msgid "Open download folder"
+msgstr "İndirme klasörünü aç"

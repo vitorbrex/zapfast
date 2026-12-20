@@ -4003,3 +4003,12 @@ msgstr "tidak terkirim"
 
 #~ msgid "Next pinned message"
 #~ msgstr "{} pesan belum dibaca"
+
+msgid "Change download folder…"
+msgstr "Ubah folder unduhan…"
+
+msgid "Restore default folder"
+msgstr "Pulihkan folder bawaan"
+
+msgid "Open download folder"
+msgstr "Buka folder unduhan"
