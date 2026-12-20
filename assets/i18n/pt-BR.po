@@ -4097,6 +4097,82 @@ msgstr "Reproduzida"
 msgid "not sent"
 msgstr "Enter envia"
 
+#: src/ui/media_gallery.rs
+msgid "Link"
+msgstr "Link"
+
+#: src/ui/media_gallery.rs
+msgid "Message text"
+msgstr "Texto da mensagem"
+
+#: src/ui/media_gallery.rs
+msgid "Caption"
+msgstr "Legenda"
+
+#: src/ui/media_gallery.rs
+msgid "Sent by"
+msgstr "Enviado por"
+
+#: src/ui/media_gallery.rs
+msgid "No caption"
+msgstr "Sem legenda"
+
+#: src/ui/media_gallery.rs
+msgid "Links from all chats"
+msgstr "Links de todas as conversas"
+
+#: src/ui/media_gallery.rs
+msgid "Documents from all chats"
+msgstr "Documentos de todas as conversas"
+
+#: src/ui/media_gallery.rs
+msgid "Documents"
+msgstr "Documentos"
+
+#: src/ui/media_gallery.rs
+msgid "Photos and videos from all chats"
+msgstr "Fotos e vídeos de todas as conversas"
+
+#: src/ui/media_gallery.rs
+msgid "Phone"
+msgstr "Telefone"
+
+#: src/ui/media_gallery.rs
+msgid "Copy"
+msgstr "Copiar"
+
+#: src/ui/media_gallery.rs
+msgid "Go to message"
+msgstr "Ir para a mensagem"
+
+#: src/ui/media_gallery.rs
+msgid "Filter and sort"
+msgstr "Filtrar e ordenar"
+
+#: src/ui/media_gallery.rs
+msgid "Sort by"
+msgstr "Ordenar por"
+
+#: src/ui/media_gallery.rs
+msgid "This week"
+msgstr "Esta semana"
+
+#: src/ui/media_gallery.rs
+msgid "Last week"
+msgstr "Semana passada"
+
+#: src/ui/media_gallery.rs
+msgid "Older"
+msgstr "Mais antigas"
+
+#: src/ui/media_gallery.rs
+msgid "{} items selected"
+msgstr "{} itens selecionados"
+
+#: src/ui/media_gallery.rs
+msgid "1 item selected"
+msgstr "1 item selecionado"
+
 #~ msgid "Back to the chats"
 #~ msgstr "Voltar para as conversas"
 
