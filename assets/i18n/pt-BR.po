@@ -4123,3 +4123,9 @@ msgstr "Enter envia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Próxima mensagem fixada"
+
+msgid "Remove image?"
+msgstr "Remover imagem?"
+
+msgid "It leaves your list of wallpapers."
+msgstr "Ela sai da sua lista de papéis de parede."
