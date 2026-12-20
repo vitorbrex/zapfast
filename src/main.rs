@@ -758,6 +758,19 @@ impl Shell {
         {
             input.events.push(egui::Event::PointerMoved(pos));
         }
+        // Local print aid (not for commit): one wheel scroll over the hover point.
+        if let (Some(pos), Ok(dy)) = (self.hover, std::env::var("ZF_DEMO_SCROLL"))
+            && ctx.input(|input| input.pointer.latest_pos()) == Some(pos)
+        {
+            static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                input.events.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -dy.parse::<f32>().unwrap_or(0.0)),
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
     }
 
     fn drive_shot(&mut self, ctx: &egui::Context) {
