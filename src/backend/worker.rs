@@ -870,13 +870,24 @@ fn walk_media(
     Ok(())
 }
 
-/// Whether `path` is a download still being written.
+/// Whether `path` is a download still being written. Only a name made by
+/// [`temporary_attachment_path`] counts: a chosen download folder may hold
+/// another program's hidden `.part` files.
 fn is_staging(path: &Path) -> bool {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy())
         .unwrap_or_default();
-    name.starts_with('.') && name.ends_with(".part")
+    name.strip_prefix('.')
+        .and_then(|name| name.strip_suffix(".part"))
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(name, attempt)| {
+            !name.is_empty()
+                && attempt.len() == 16
+                && attempt
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
 }
 
 /// Removes incomplete, unreferenced downloads left by an interrupted process.
@@ -890,10 +901,7 @@ fn discard_attachment_staging(dir: &Path) {
         }
     };
     for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.')
-            && name.ends_with(".part")
+        if is_staging(&entry.path())
             && entry.path().is_file()
             && let Err(_) = std::fs::remove_file(entry.path())
         {
@@ -3929,6 +3937,7 @@ impl Worker {
                     }
                     let _ = std::fs::remove_dir_all(self.dirs.avatar_cache_dir());
                     let _ = std::fs::remove_dir_all(self.dirs.media_cache_dir());
+                    let _ = std::fs::remove_dir_all(self.dirs.sticker_cache_dir());
                     if let Err(error) = self.clear_archive_clear_pending() {
                         log::warn!("could not clear archive cleanup marker: {error}");
                         self.set_status(LinkStatus::Failed(
@@ -5713,6 +5722,7 @@ impl Worker {
         if sentinel_written {
             let _ = std::fs::remove_dir_all(self.dirs.avatar_cache_dir());
             let _ = std::fs::remove_dir_all(self.dirs.media_cache_dir());
+            let _ = std::fs::remove_dir_all(self.dirs.sticker_cache_dir());
         }
         let clear_ok = if sentinel_written && archive_cleared && session_removed {
             if self.batch_depth == 0 {
@@ -6112,7 +6122,9 @@ impl Worker {
                 (Delivery::Read, receipt.read_timestamp),
                 (Delivery::Played, receipt.played_timestamp),
             ] {
-                if let Some(at) = at {
+                // A zero time proves nothing: WhatsApp sends one for a member
+                // who does not share read receipts.
+                if let Some(at) = at.filter(|at| *at > 0) {
                     rows.push((recipient.clone(), status, at));
                 }
             }
@@ -20586,6 +20598,29 @@ mod tests {
         assert_eq!(std::fs::read(&partial).unwrap(), b"active");
     }
 
+    /// A chosen folder may hold another program's unfinished downloads.
+    #[test]
+    fn staging_cleanup_leaves_other_programs_files() {
+        let root = tempfile::tempdir().unwrap();
+        let ours = temporary_attachment_path(&root.path().join("photo.jpg"));
+        std::fs::write(&ours, b"ours").unwrap();
+        let others = [
+            ".backup.part",
+            ".0123456789abcdef.part",
+            ".film.0123456789ABCDEF.part",
+            ".film.0123456789abcde.part",
+            "film.0123456789abcdef.part",
+        ];
+        for name in others {
+            std::fs::write(root.path().join(name), b"theirs").unwrap();
+        }
+        discard_attachment_staging(root.path());
+        assert!(!ours.exists());
+        for name in others {
+            assert!(root.path().join(name).exists(), "{name} is not ours");
+        }
+    }
+
     /// A local staging failure switches to a writable cache before any network transfer.
     #[tokio::test]
     async fn unavailable_staging_uses_the_cache() {
@@ -25652,6 +25687,25 @@ mod receipt_tests {
         );
     }
 
+    /// WhatsApp reports time zero for a member who does not share receipts.
+    #[tokio::test]
+    async fn a_zero_history_receipt_time_is_not_a_receipt() {
+        let (mut worker, _events, _inbox, _wa) = worker();
+        let chat = "fixture@g.us";
+        worker.archive.ensure_chat(chat, "Fixture").unwrap();
+        let mut receipt = wa::UserReceipt::default();
+        receipt.user_jid = PEER.into();
+        receipt.receipt_timestamp = Some(123);
+        receipt.read_timestamp = Some(0);
+        receipt.played_timestamp = Some(0);
+        worker.file_history_receipts(chat, "m1", &[receipt]);
+        let recipients = worker.archive.receipts(chat, "m1").unwrap();
+        assert_eq!(recipients.len(), 1);
+        assert_eq!(recipients[0].delivered_at, Some(123));
+        assert_eq!(recipients[0].read_at, None);
+        assert_eq!(recipients[0].played_at, None);
+    }
+
     #[test]
     fn partial_group_history_receipts_do_not_override_the_phone_aggregate() {
         use wa::web_message_info::Status;
@@ -25934,7 +25988,7 @@ mod receipt_tests {
             ("b.mp4", 20),
             ("c.webp", 3),
             ("cards/d.pdf", 4),
-            (".e.part", 99),
+            (".e.0123456789abcdef.part", 99),
         ] {
             std::fs::write(dir.join(name), vec![0u8; bytes]).expect("write");
         }
@@ -25949,7 +26003,7 @@ mod receipt_tests {
         clear_media(&dir).expect("cleared");
         assert_eq!(measure_media(&dir).expect("measured").files_total(), 0);
         assert!(
-            dir.join(".e.part").exists(),
+            dir.join(".e.0123456789abcdef.part").exists(),
             "a download still being written stays"
         );
         assert!(dir.join("cards").is_dir(), "the folders stay");

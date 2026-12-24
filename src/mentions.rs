@@ -194,10 +194,11 @@ fn token_end(text: &str, at: usize, token: &str, ignore_case: bool) -> Option<us
 }
 
 /// Characters that keep an `@` from starting a mention, matching the wire
-/// rule: ASCII letters and digits, plus `_ @ . + -`.
+/// rule: ASCII letters and digits, plus `_ @ . + -`. A `/` does too, so the
+/// address of a profile page keeps its handle.
 fn boundary_before(text: &str, at: usize) -> bool {
     text[..at].chars().next_back().is_none_or(|prev| {
-        !prev.is_ascii_alphanumeric() && !matches!(prev, '_' | '@' | '.' | '+' | '-')
+        !prev.is_ascii_alphanumeric() && !matches!(prev, '_' | '@' | '.' | '+' | '-' | '/')
     })
 }
 
@@ -251,6 +252,11 @@ mod tests {
             "@1000000000012 a@100000000001 @999999999 @Ada Lovelace."
         );
         assert_eq!(spell_out("@", &names), "@");
+        // An address is not a mention, or the forwarded link would break.
+        assert_eq!(
+            spell_out("https://example.com/@100000000001", &names),
+            "https://example.com/@100000000001"
+        );
         assert_eq!(spell_out("@100000000001", &[]), "@100000000001");
     }
 
@@ -266,6 +272,7 @@ mod tests {
         assert!(!has_everyone_token("@all_"));
         assert!(!has_everyone_token("@all1"));
         assert!(!has_everyone_token(".@all"));
+        assert!(!has_everyone_token("https://example.com/@all"));
         assert!(!has_everyone_token("@ALL"));
         assert!(!has_everyone_token("@All"));
     }

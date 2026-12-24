@@ -2879,6 +2879,7 @@ impl Archive {
             "poll_history",
             "drafts",
             "stars",
+            "message_pins",
         ] {
             self.connection.execute(
                 &format!("DELETE FROM {table} WHERE chat = ?1"),
@@ -3368,6 +3369,9 @@ impl Archive {
     }
 
     /// Advances acknowledged outgoing messages through `timestamp` to `status` and returns changed ids.
+    ///
+    /// Playing a voice message proves the earlier ones were read, not that
+    /// they were played, so [`Delivery::Played`] moves them to read.
     pub fn advance_statuses(
         &self,
         chat: &str,
@@ -3375,6 +3379,11 @@ impl Archive {
         status: Delivery,
         at: i64,
     ) -> Result<Vec<String>> {
+        let status = if status == Delivery::Played {
+            Delivery::Read
+        } else {
+            status
+        };
         let rank = status_rank(status);
         let sent = status_rank(Delivery::Sent);
         let mut statement = self.connection.prepare(
@@ -3809,7 +3818,7 @@ impl Archive {
     pub fn clear(&self) -> Result<()> {
         let batch = Batch::begin(&self.connection)?;
         batch.execute_batch(
-            "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM motion_clips; DELETE FROM statuses; DELETE FROM community_subgroups; DELETE FROM communities; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM label_tombstones; DELETE FROM reserved_remote_label_ids; DELETE FROM chat_label_state; DELETE FROM provisional_chat_labels; DELETE FROM label_edit_queue; DELETE FROM label_association_queue; DELETE FROM label_reorder_queue; DELETE FROM pending_remote_chat_labels; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes;",
+            "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM message_pins; DELETE FROM motion_clips; DELETE FROM statuses; DELETE FROM community_subgroups; DELETE FROM communities; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM label_tombstones; DELETE FROM reserved_remote_label_ids; DELETE FROM chat_label_state; DELETE FROM provisional_chat_labels; DELETE FROM label_edit_queue; DELETE FROM label_association_queue; DELETE FROM label_reorder_queue; DELETE FROM pending_remote_chat_labels; DELETE FROM stickers; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes;",
         )?;
         batch.commit()
     }
@@ -6603,7 +6612,8 @@ pub(crate) mod tests {
             }
             assert_eq!(
                 archive.message(chat, "sent").unwrap().unwrap().status,
-                receipt
+                receipt.min(Delivery::Read),
+                "a later voice message being played only proves reading"
             );
             assert_eq!(
                 archive.message(other, "other").unwrap().unwrap().status,
@@ -6615,6 +6625,58 @@ pub(crate) mod tests {
                     .unwrap()
                     .is_empty()
             );
+        }
+    }
+
+    #[test]
+    fn clearing_or_deleting_a_chat_forgets_its_pins() {
+        let archive = Archive::in_memory().unwrap();
+        let chat = "1@s.whatsapp.net";
+        let other = "2@s.whatsapp.net";
+        let pin = |chat: &str| {
+            archive.ensure_chat(chat, "Fixture").unwrap();
+            archive
+                .insert_message(&message(chat, "m1", 100, false), None)
+                .unwrap();
+            archive.pin(chat, "m1", 100, i64::MAX).unwrap();
+        };
+        let pins = |chat: &str| archive.pinned_ids(chat, 200).unwrap().len();
+        pin(other);
+        pin(chat);
+        assert_eq!(pins(chat), 1);
+        archive.clear_chat(chat).unwrap();
+        assert_eq!(pins(chat), 0);
+        pin(chat);
+        archive.delete_chat(chat).unwrap();
+        assert_eq!(pins(chat), 0);
+        assert_eq!(pins(other), 1, "another chat keeps its pin");
+    }
+
+    #[test]
+    fn clearing_the_archive_forgets_stickers_and_pins() {
+        let archive = Archive::in_memory().unwrap();
+        let chat = "1@s.whatsapp.net";
+        archive.ensure_chat(chat, "Fixture").unwrap();
+        archive
+            .insert_message(&message(chat, "m1", 100, false), None)
+            .unwrap();
+        archive.pin(chat, "m1", 100, i64::MAX).unwrap();
+        archive
+            .connection
+            .execute(
+                "INSERT INTO stickers (hash, raw, last_used) VALUES ('aa', x'00', 1)",
+                [],
+            )
+            .unwrap();
+        archive.clear().unwrap();
+        for table in ["stickers", "message_pins"] {
+            let rows: i64 = archive
+                .connection
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(rows, 0, "{table}");
         }
     }
 

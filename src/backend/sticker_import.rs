@@ -50,7 +50,8 @@ pub fn parse_signal_url(url: &str) -> Result<(String, [u8; 32]), String> {
 }
 
 fn hex_bytes(hex: &str) -> Option<[u8; 32]> {
-    if hex.len() != 64 {
+    // Checked as ASCII first: slicing by byte would panic inside a character.
+    if hex.len() != 64 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let mut bytes = [0u8; 32];
@@ -621,6 +622,19 @@ mod tests {
         assert!(looks_like_signal_url(&url));
         assert!(!looks_like_signal_url("https://signal.art/addstickers/"));
         assert!(!looks_like_signal_url("pack_id=zz&pack_key=short"));
+    }
+
+    #[test]
+    fn a_pack_key_with_other_letters_is_refused() {
+        // 64 bytes long, with a two-byte letter across a digit boundary.
+        for key in [format!("a\u{e9}{}", "a".repeat(61)), "+a".repeat(32)] {
+            assert_eq!(key.len(), 64);
+            assert_eq!(hex_bytes(&key), None);
+            assert!(!looks_like_signal_url(&format!(
+                "https://signal.art/addstickers/#pack_id={}&pack_key={key}",
+                "0123456789abcdef0123456789abcdef"
+            )));
+        }
     }
 
     #[test]

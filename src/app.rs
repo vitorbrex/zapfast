@@ -3411,7 +3411,7 @@ impl App {
         self.chats
             .iter()
             .filter(|chat| {
-                !chat.archived && !chat.locked && chat.unread > 0 && self.chat_wears(chat, id)
+                !chat.archived && !chat.locked && chat.looks_unread() && self.chat_wears(chat, id)
             })
             .count()
     }
@@ -4211,11 +4211,12 @@ impl App {
         rows
     }
 
-    /// Archived chats with unread messages, for the Archived chip.
+    /// Archived chats with unread messages, or marked unread by hand, for the
+    /// Archived chip.
     pub fn archived_unread(&self) -> usize {
         self.chats
             .iter()
-            .filter(|chat| chat.archived && !chat.locked && chat.unread > 0)
+            .filter(|chat| chat.archived && !chat.locked && chat.looks_unread())
             .count()
     }
 
@@ -28057,6 +28058,20 @@ mod tests {
             })
             .collect();
         assert_eq!(muted, ["1@newsletter", "2@newsletter"]);
+    }
+
+    #[test]
+    fn list_and_archive_counts_include_a_chat_marked_unread_by_hand() {
+        let mut app = app();
+        let mut marked = Chat::new("1@s.whatsapp.net".into(), "Ada".into());
+        marked.marked_unread = true;
+        marked.labels = vec!["label-1".into()];
+        let mut archived = Chat::new("2@s.whatsapp.net".into(), "Grace".into());
+        archived.marked_unread = true;
+        archived.archived = true;
+        app.chats = vec![marked, archived];
+        assert_eq!(app.label_unread("label-1"), 1);
+        assert_eq!(app.archived_unread(), 1);
     }
 
     #[test]
