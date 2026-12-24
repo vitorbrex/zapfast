@@ -1,8 +1,8 @@
 //! Label chips and the label menu. The lists panel manages the labels.
 //!
-//! Labels are local to this computer: a name, a colour, and the chats that
-//! wear them. They are not WhatsApp Business labels or WhatsApp lists, and
-//! nothing here reaches the phone or the protocol.
+//! Labels sync bidirectionally with WhatsApp Custom Lists and Business Labels
+//! via app-state sync (`label_edit` and `label_jid`), while remaining usable
+//! offline with a local queue.
 
 use std::borrow::Cow;
 
@@ -239,15 +239,10 @@ pub fn chat_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) 
             .collect();
         for (id, name, hex, worn) in labels {
             if label_item(ui, &palette, &name, &hex, worn) {
-                let mut next: Vec<String> = chat.labels.clone();
-                if worn {
-                    next.retain(|label| label != &id);
-                } else {
-                    next.push(id);
-                }
-                app.actions.push(Action::SetChatLabels {
+                app.actions.push(Action::ToggleChatLabel {
                     chat: chat.id.clone(),
-                    labels: next,
+                    label: id,
+                    assigned: !worn,
                 });
             }
         }
@@ -275,6 +270,7 @@ mod tests {
             name: name.to_owned(),
             color_hex: "#22c55e".to_owned(),
             created_at: 1,
+            synced: false,
         }
     }
 

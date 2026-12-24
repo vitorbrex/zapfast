@@ -271,8 +271,23 @@ fn count_line(app: &App, id: &str) -> String {
         .iter()
         .filter(|chat| app.chat_wears(chat, id))
         .count();
-    ngettext(app.locale, "{count} chat", "{count} chats", count as u32)
-        .replace("{count}", &count.to_string())
+    let count = ngettext(app.locale, "{count} chat", "{count} chats", count as u32)
+        .replace("{count}", &count.to_string());
+    if kept_here(app, id) {
+        format!("{count} · {}", gettext(app.locale, "Only on this computer"))
+    } else {
+        count
+    }
+}
+
+/// Whether the list stays on this computer while the others sync with
+/// WhatsApp. With syncing off no list stands out.
+fn kept_here(app: &App, id: &str) -> bool {
+    app.settings.sync_whatsapp_lists
+        && app
+            .labels
+            .iter()
+            .any(|label| label.id == id && !label.synced)
 }
 
 // -- Index ------------------------------------------------------------
@@ -413,6 +428,37 @@ fn list_row(
             if widgets::menu_item(ui, palette, Some(Icon::Palette), &colour_label) {
                 chosen = Some(Choice::Colour);
             }
+            let at = app.labels.iter().position(|label| label.id == id);
+            if at.is_some_and(|at| at > 0)
+                && widgets::menu_item(
+                    ui,
+                    palette,
+                    Some(Icon::ChevronUp),
+                    &gettext(app.locale, "Move up"),
+                )
+            {
+                chosen = Some(Choice::Move { up: true });
+            }
+            if at.is_some_and(|at| at + 1 < app.labels.len())
+                && widgets::menu_item(
+                    ui,
+                    palette,
+                    Some(Icon::ChevronDown),
+                    &gettext(app.locale, "Move down"),
+                )
+            {
+                chosen = Some(Choice::Move { up: false });
+            }
+            if kept_here(app, id)
+                && widgets::menu_item(
+                    ui,
+                    palette,
+                    Some(Icon::Refresh),
+                    &gettext(app.locale, "Sync with WhatsApp"),
+                )
+            {
+                chosen = Some(Choice::Sync);
+            }
             widgets::menu_separator(ui, palette);
             let delete = gettext(app.locale, "Delete");
             if widgets::menu_item_tinted(ui, palette, Icon::Trash, palette.danger, &delete) {
@@ -425,6 +471,13 @@ fn list_row(
             ui.ctx()
                 .data_mut(|data| data.insert_temp(recolour, id.to_owned()));
         }
+        Some(Choice::Move { up }) => app.actions.push(Action::ReorderLabel {
+            id: id.to_owned(),
+            up,
+        }),
+        Some(Choice::Sync) => app
+            .actions
+            .push(Action::PromoteLabelToWhatsApp(id.to_owned())),
         Some(Choice::Delete) => app
             .actions
             .push(Action::ShowDialog(Dialog::ConfirmDeleteList(id.to_owned()))),
@@ -452,6 +505,8 @@ fn list_row(
 enum Choice {
     Edit,
     Colour,
+    Move { up: bool },
+    Sync,
     Delete,
 }
 
@@ -837,6 +892,20 @@ fn form(app: &mut App, ui: &mut egui::Ui, mut draft: ListDraft) {
                 .inner_margin(Margin::symmetric((INSET + PAD) as i8, 0))
                 .show(ui, |ui| {
                     save |= name_field(app, ui, &mut draft);
+                    if draft.id.is_none() && app.settings.sync_whatsapp_lists {
+                        ui.add_space(8.0);
+                        let label = gettext(locale, "Sync with WhatsApp");
+                        let response = widgets::switch_row(ui, &palette, &label, &mut draft.sync);
+                        theme::reveal_focus(&response);
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::Role::CheckBox,
+                                true,
+                                draft.sync,
+                                label.as_ref(),
+                            )
+                        });
+                    }
                 });
             if draft.id.is_none() {
                 section(ui, &palette, &gettext(locale, "Suggestions"));
@@ -1270,17 +1339,6 @@ pub fn pill_width(ui: &egui::Ui, app: &App, chat: &crate::model::Chat, room: f32
     if width < PILL_MIN { 0.0 } else { width.floor() }
 }
 
-/// The lists a chat is in once it joins `list`, or leaves it when it is in it.
-fn toggled_labels(worn: &[String], list: &str) -> Vec<String> {
-    let mut next = worn.to_vec();
-    if next.iter().any(|id| id == list) {
-        next.retain(|id| id != list);
-    } else {
-        next.push(list.to_owned());
-    }
-    next
-}
-
 /// The pill that names the chat's list in the open chat's header, and the
 /// menu under it that adds the chat to a list or takes it out of one.
 pub fn header_pill(
@@ -1466,9 +1524,10 @@ pub fn header_pill(
             }
         });
     if let Some(list) = toggled {
-        app.actions.push(Action::SetChatLabels {
+        app.actions.push(Action::ToggleChatLabel {
             chat: chat.id.clone(),
-            labels: toggled_labels(&chat.labels, &list),
+            assigned: !chat.labels.contains(&list),
+            label: list,
         });
     }
     if let Some(action) = leave {
@@ -1491,6 +1550,7 @@ mod tests {
             name: name.to_owned(),
             color_hex: "#3b82f6".to_owned(),
             created_at: 1,
+            synced: false,
         }
     }
 
@@ -1531,6 +1591,7 @@ mod tests {
     #[test]
     fn a_list_counts_the_chats_that_wear_it() {
         let (mut app, _directory) = app_with_chats();
+        app.labels[0].synced = true;
         assert_eq!(count_line(&app, "label-1"), "2 chats");
         app.chats[1].labels.clear();
         assert_eq!(count_line(&app, "label-1"), "1 chat");
@@ -1558,7 +1619,7 @@ mod tests {
         assert!(
             matches!(
                 sent.as_slice(),
-                [Command::CreateLabel { name, color_hex, chats }]
+                [Command::CreateLabel { name, color_hex, chats, sync: true }]
                     if name == "Lead"
                         && color_hex == "#e5508f"
                         && chats == &["0@s.whatsapp.net", "2@s.whatsapp.net"]
@@ -1628,20 +1689,59 @@ mod tests {
         assert!(
             sent.iter().any(|command| matches!(
                 command,
-                Command::SetChatLabels { chat, labels }
-                    if chat == "2@s.whatsapp.net" && labels == &["label-1"]
+                Command::ToggleChatLabel { chat, label, assigned: true }
+                    if chat == "2@s.whatsapp.net" && label == "label-1"
             )),
             "Carla joins"
         );
         assert!(
             sent.iter().any(|command| matches!(
                 command,
-                Command::SetChatLabels { chat, labels }
-                    if chat == "1@s.whatsapp.net" && labels.is_empty()
+                Command::ToggleChatLabel { chat, label, assigned: false }
+                    if chat == "1@s.whatsapp.net" && label == "label-1"
             )),
             "Bruno leaves"
         );
         assert_eq!(sent.len(), 2, "Ana is untouched");
+    }
+
+    #[test]
+    fn a_list_can_stay_on_this_computer_and_join_whatsapp_later() {
+        let (mut app, _directory) = app_with_chats();
+        let ctx = egui::Context::default();
+        let mut draft = ListDraft::new(DEFAULT_COLOR);
+        draft.name = "Private".into();
+        draft.sync = false;
+        app.lists = Some(ListsView::Form(draft.clone()));
+        app.apply(Action::SaveList, &ctx);
+        assert!(matches!(
+            commands(&app).as_slice(),
+            [Command::CreateLabel { sync: false, .. }]
+        ));
+        assert!(kept_here(&app, "label-1"));
+        assert!(count_line(&app, "label-1").contains("Only on this computer"));
+        app.apply(Action::PromoteLabelToWhatsApp("label-1".into()), &ctx);
+        assert!(matches!(
+            commands(&app).last(),
+            Some(Command::PromoteLabelToWhatsApp(id)) if id == "label-1"
+        ));
+        app.labels[0].synced = true;
+        assert!(!kept_here(&app, "label-1"));
+
+        app.labels[0].synced = false;
+        app.settings.sync_whatsapp_lists = false;
+        assert!(
+            !kept_here(&app, "label-1"),
+            "nothing syncs, nothing differs"
+        );
+        draft.name = "Offline".into();
+        draft.sync = true;
+        app.lists = Some(ListsView::Form(draft));
+        app.apply(Action::SaveList, &ctx);
+        assert!(matches!(
+            commands(&app).last(),
+            Some(Command::CreateLabel { sync: false, .. })
+        ));
     }
 
     #[test]
@@ -1746,7 +1846,7 @@ mod tests {
         assert!(
             commands(&app)
                 .iter()
-                .any(|c| matches!(c, Command::SetChatLabels { chat, .. } if *chat == first)),
+                .any(|c| matches!(c, Command::ToggleChatLabel { chat, .. } if *chat == first)),
             "the removal reaches the backend"
         );
     }
@@ -1880,14 +1980,6 @@ mod tests {
         });
         output.textures_delta.clear();
         (width, open)
-    }
-
-    #[test]
-    fn joining_and_leaving_a_list_keeps_the_others() {
-        let worn = vec!["a".to_owned(), "b".to_owned()];
-        assert_eq!(toggled_labels(&worn, "c"), ["a", "b", "c"]);
-        assert_eq!(toggled_labels(&worn, "a"), ["b"]);
-        assert!(toggled_labels(&["a".to_owned()], "a").is_empty());
     }
 
     #[test]

@@ -2373,13 +2373,15 @@ fn large_group_sample(app: &mut App, group: &str) {
     );
 }
 
-/// Three local labels worn by some of the sample chats.
+/// Three lists worn by some of the sample chats: two shared with WhatsApp and
+/// one kept on this computer.
 fn labels_sample(app: &mut App) {
     let label = |id: &str, name: &str, color_hex: &str, created_at| crate::model::Label {
         id: id.to_owned(),
         name: name.to_owned(),
         color_hex: color_hex.to_owned(),
         created_at,
+        synced: id != "label-follow-up",
     };
     app.labels = vec![
         label("label-work", "Work", "#3b82f6", 1),
@@ -5343,9 +5345,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The Lists panel: every list, a row's menu, the colour popup,
             // the form for a new list and for one that exists, and the picker.
-            "lists" | "lists-menu" | "lists-colours" | "lists-custom" | "lists-create"
-            | "lists-edit" | "lists-pick" | "lists-long" | "lists-solo" | "lists-create-solo"
-            | "lists-edit-solo" | "lists-pick-solo" | "lists-long-solo" => {
+            "lists" | "lists-menu" | "lists-menu-local" | "lists-delete" | "lists-colours"
+            | "lists-custom" | "lists-create" | "lists-edit" | "lists-pick" | "lists-long"
+            | "lists-solo" | "lists-create-solo" | "lists-edit-solo" | "lists-pick-solo"
+            | "lists-long-solo" => {
                 labels_sample(app);
                 // `-solo`: no chat open, so a narrow window shows the panel.
                 let solo = part.ends_with("-solo");
@@ -5363,6 +5366,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 };
                 match part {
                     "lists-menu" => app.open_lists_menu = Some("label-work".into()),
+                    "lists-menu-local" => app.open_lists_menu = Some("label-follow-up".into()),
+                    "lists-delete" => {
+                        app.dialog = Some(Dialog::ConfirmDeleteList("label-work".into()));
+                    }
                     "lists-create" => view = ListsView::Form(ListDraft::new("#2f9a8f")),
                     "lists-colours" => {
                         view = ListsView::Form(ListDraft::new("#2f9a8f"));

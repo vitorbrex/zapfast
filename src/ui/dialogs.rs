@@ -2280,10 +2280,22 @@ fn confirm_delete_list(app: &mut App, ui: &mut egui::Ui, id: &str) {
         .map(|label| label.name.clone())
         .unwrap_or_default();
     let heading = crate::i18n::gettext(locale, "Delete this list?");
-    let body = crate::i18n::gettext(
-        locale,
-        "The list \"{name}\" goes away. Its chats stay where they are.",
-    )
+    let shared = app.settings.sync_whatsapp_lists
+        && app
+            .labels
+            .iter()
+            .any(|label| label.id == id && label.synced);
+    let body = if shared {
+        crate::i18n::gettext(
+            locale,
+            "The list \"{name}\" goes away here and in WhatsApp on your phone. Its chats stay where they are.",
+        )
+    } else {
+        crate::i18n::gettext(
+            locale,
+            "The list \"{name}\" goes away. Its chats stay where they are.",
+        )
+    }
     .replace("{name}", &name);
     let button = crate::i18n::gettext(locale, "Delete list");
     confirm_destructive(

@@ -115,8 +115,8 @@ impl ChatKind {
     }
 }
 
-/// A local chat label: a name, a colour, and nothing that leaves this computer.
-/// Not a WhatsApp Business label; ZapFast neither reads nor syncs those.
+/// A chat label: either synced with a WhatsApp Custom List / Business Label
+/// (`synced == true`) or kept only on this computer (`synced == false`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Label {
     pub id: String,
@@ -124,6 +124,9 @@ pub struct Label {
     /// `#rrggbb`, lower case.
     pub color_hex: String,
     pub created_at: i64,
+    /// Whether this label syncs with WhatsApp Lists on the phone.
+    #[serde(default)]
+    pub synced: bool,
 }
 
 /// A subgroup linked to a WhatsApp Community.
@@ -2828,6 +2831,8 @@ pub struct ListDraft {
     pub color_hex: String,
     /// The chats in the list, in the order they were added.
     pub chats: Vec<ChatId>,
+    /// Whether a new list is also made in WhatsApp, on the phone.
+    pub sync: bool,
     saved_name: String,
     saved_color: String,
     saved_chats: Vec<ChatId>,
@@ -2849,6 +2854,7 @@ impl ListDraft {
             saved_color: color_hex.to_owned(),
             saved_chats: chats.clone(),
             chats,
+            sync: true,
         }
     }
 
@@ -3753,10 +3759,11 @@ pub enum Action {
         community: ChatId,
         subgroup: ChatId,
     },
-    /// Replaces the labels worn by one chat.
-    SetChatLabels {
+    /// Adds or removes a single label on one chat without touching other labels.
+    ToggleChatLabel {
         chat: ChatId,
-        labels: Vec<String>,
+        label: String,
+        assigned: bool,
     },
     /// Renames and recolours a label.
     UpdateLabel {
@@ -3776,6 +3783,13 @@ pub enum Action {
     EditList(String),
     /// Saves the list the form shows: creates it or applies the changes.
     SaveList,
+    /// Moves a label up (`up == true`) or down (`up == false`) in display order.
+    ReorderLabel {
+        id: String,
+        up: bool,
+    },
+    /// Promotes a local-only label so it syncs as a WhatsApp List.
+    PromoteLabelToWhatsApp(String),
     /// Deletes a label and takes it off every chat.
     DeleteLabel(String),
     /// Shows or leaves the archived chats.
@@ -3978,6 +3992,8 @@ pub enum Action {
     SetDownloadFolder(Option<PathBuf>),
     /// Keeps archived chats archived when a new message comes, or not.
     SetKeepChatsArchived(bool),
+    /// Turns bidirectional WhatsApp Lists sync on or off across accounts.
+    SetSyncWhatsAppLists(bool),
     /// Saves the proxy setting and reconnects. Empty follows the environment.
     SetProxy(String),
     /// Picks the microphone, speaker or camera every recording, sound and call uses; `None` is

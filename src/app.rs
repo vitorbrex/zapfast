@@ -1675,6 +1675,9 @@ impl App {
             account.backend.send(Command::SetKeepChatsArchived(
                 app.settings.keep_chats_archived,
             ));
+            account.backend.send(Command::SetSyncWhatsAppLists(
+                app.settings.sync_whatsapp_lists,
+            ));
         }
         let login_waker = waker.clone();
         app.login_item.read(move || login_waker.wake());
@@ -2393,6 +2396,9 @@ impl App {
             .send(Command::SetPreferredDevices(self.settings.devices.clone()));
         account.backend.send(Command::SetKeepChatsArchived(
             self.settings.keep_chats_archived,
+        ));
+        account.backend.send(Command::SetSyncWhatsAppLists(
+            self.settings.sync_whatsapp_lists,
         ));
         self.account_before_adding = Some(self.account().id.clone());
         self.park_composer();
@@ -3513,6 +3519,7 @@ impl App {
                 name,
                 color_hex: draft.color_hex.clone(),
                 chats: draft.chats.clone(),
+                sync: draft.sync && self.settings.sync_whatsapp_lists,
             }),
             Some(id) => {
                 let before = self.labels.iter().find(|label| label.id == id);
@@ -3535,20 +3542,11 @@ impl App {
                     .iter()
                     .filter(|chat| !draft.chats.contains(chat))
                     .map(|chat| (chat, false));
-                for (chat, wear) in added.chain(removed) {
-                    let mut labels = self
-                        .chats
-                        .iter()
-                        .find(|known| &known.id == chat)
-                        .map(|known| known.labels.clone())
-                        .unwrap_or_default();
-                    labels.retain(|worn| worn != &id);
-                    if wear {
-                        labels.push(id.clone());
-                    }
-                    self.backend.send(Command::SetChatLabels {
+                for (chat, assigned) in added.chain(removed) {
+                    self.backend.send(Command::ToggleChatLabel {
                         chat: chat.clone(),
-                        labels,
+                        label: id.clone(),
+                        assigned,
                     });
                 }
             }
@@ -10854,8 +10852,16 @@ impl App {
                     });
                 }
             }
-            Action::SetChatLabels { chat, labels } => {
-                self.backend.send(Command::SetChatLabels { chat, labels });
+            Action::ToggleChatLabel {
+                chat,
+                label,
+                assigned,
+            } => {
+                self.backend.send(Command::ToggleChatLabel {
+                    chat,
+                    label,
+                    assigned,
+                });
             }
             Action::OpenLists => {
                 self.page = Page::Chats;
@@ -10914,6 +10920,12 @@ impl App {
                     name,
                     color_hex,
                 });
+            }
+            Action::ReorderLabel { id, up } => {
+                self.backend.send(Command::ReorderLabel { id, up });
+            }
+            Action::PromoteLabelToWhatsApp(id) => {
+                self.backend.send(Command::PromoteLabelToWhatsApp(id));
             }
             Action::DeleteLabel(id) => {
                 self.backend.send(Command::DeleteLabel(id));
@@ -11555,6 +11567,13 @@ impl App {
                 self.mark_settings_dirty();
                 for account in &self.accounts {
                     account.backend.send(Command::SetKeepChatsArchived(keep));
+                }
+            }
+            Action::SetSyncWhatsAppLists(enabled) => {
+                self.settings.sync_whatsapp_lists = enabled;
+                self.mark_settings_dirty();
+                for account in &self.accounts {
+                    account.backend.send(Command::SetSyncWhatsAppLists(enabled));
                 }
             }
             Action::SetProxy(value) => {
@@ -21685,6 +21704,7 @@ mod tests {
             name: name.to_owned(),
             color_hex: "#3b82f6".to_owned(),
             created_at: 1,
+            synced: false,
         }
     }
 

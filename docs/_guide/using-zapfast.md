@@ -1066,11 +1066,19 @@ Leaving the tab, changing the code, or closing the window hides them again.
 
 ## Labels
 
-Labels are yours alone. They stay on this computer, they never reach your phone,
-and nobody else sees them. They are not WhatsApp Business labels, and ZapFast
-does not read or change those. Open **Labels** in any chat's right-click menu
-and choose **Manage labels…** to make one, with a name and one of the offered
-colours. ZapFast keeps up to twenty.
+Lists sync with WhatsApp: a list made, renamed, recoloured, reordered or deleted
+here changes on your phone too, and the other way round, chats included. ZapFast
+keeps a copy on this computer, so lists open offline and changes made offline
+are sent when it reconnects. A list with the same name on both sides becomes
+one. Channels stay in lists on this computer only.
+
+Open **Manage lists** to make a list, and turn **Sync with WhatsApp** off in its
+form to keep it on this computer. Such a list says **Only on this computer**;
+**Sync with WhatsApp** in its menu sends it to your phone later. **Move up** and
+**Move down** in the same menu change the order. A colour WhatsApp does not have
+shows there as the closest one it has. To stop syncing without losing any list,
+turn off **Settings -> Chats -> Sync lists with WhatsApp**. ZapFast keeps up to
+twenty lists.
 
 A chat can wear several labels at once. The **Labels** submenu of a chat's
 right-click menu lists them, with a checkmark beside the ones the chat wears;
