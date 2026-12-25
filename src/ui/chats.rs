@@ -2562,10 +2562,12 @@ fn paint_row_head(
     let mut badge_right = right;
     let line_y = rect.top() + row_layout::LINE_TOP;
     if unread {
+        // Wide or narrow, the mark ends under the time's right edge.
+        let half = widgets::unread_indicator_width(ui, head.count, head.marked_unread) / 2.0;
         let width = widgets::unread_indicator(
             ui,
             palette,
-            pos2(badge_right - 10.0, line_y + 8.0),
+            pos2(badge_right - half, line_y + 8.0),
             head.count,
             head.marked_unread,
             // A muted chat keeps the green badge, as on WhatsApp; the bell

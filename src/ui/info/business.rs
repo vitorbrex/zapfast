@@ -12,7 +12,8 @@ use crate::model::{Action, AvatarCrop};
 use crate::theme::{self, Icon, TextStyle};
 
 use super::super::focus::{Stop, TabStop};
-use super::{LIST_ICON, LIST_TEXT, PAD, Tone, divider, linked_text, list_row_with, padded};
+use super::super::widgets;
+use super::{LIST_ICON, LIST_TEXT, PAD, divider, linked_text};
 
 const COVER_STOP: u8 = 50;
 const HOURS_STOP: u8 = 51;
@@ -179,33 +180,26 @@ pub(super) fn section(app: &mut App, ui: &mut egui::Ui, profile: &Business) {
     let locale = app.locale;
     divider(ui, &palette);
     let title = gettext(locale, "Business account");
-    detail(ui, &palette, Icon::Info, |ui| {
-        theme::text(ui, title, TextStyle::BodyStrong.font(), palette.text);
-    });
     let mut open = None;
-    if !profile.description.trim().is_empty() {
-        padded(ui, |ui| {
-            open = linked_text(ui, &palette, &profile.description, 13.5, None).0;
-        });
-        ui.add_space(8.0);
-    }
+    detail(
+        ui,
+        &palette,
+        Icon::Info,
+        TextStyle::BodyStrong.font(),
+        |ui| {
+            theme::text(ui, title, TextStyle::BodyStrong.font(), palette.text);
+            if !profile.description.trim().is_empty() {
+                ui.add_space(4.0);
+                open = linked_text(ui, &palette, &profile.description, 13.5, None).0;
+            }
+        },
+    );
     if let Some(hours) = &profile.hours {
         let today = hours.today(crate::util::now());
         let expanded = app.info_expanded.hours;
         let name = weekday(locale, today);
         let times = day_lines(locale, &hours.week[today]).join(", ");
-        let (rect, response) = list_row_with(
-            ui,
-            &palette,
-            Icon::Clock,
-            &name,
-            Some(&times),
-            Tone::Plain,
-            true,
-            None,
-            false,
-            HOURS_STOP,
-        );
+        let response = today_row(ui, &palette, &name, &times, expanded);
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::Role::Button,
@@ -213,16 +207,6 @@ pub(super) fn section(app: &mut App, ui: &mut egui::Ui, profile: &Business) {
                 format!("{}: {name}, {times}", gettext(locale, "Business hours")),
             )
         });
-        let arrow = if expanded {
-            Icon::ChevronUp
-        } else {
-            Icon::ChevronDown
-        };
-        let at = Rect::from_center_size(
-            pos2(rect.right() - PAD - 10.0, rect.center().y),
-            Vec2::splat(20.0),
-        );
-        theme::paint_icon(ui, arrow, at, 20.0, palette.secondary);
         if response.clicked() {
             app.info_expanded.hours = !expanded;
         }
@@ -240,7 +224,7 @@ pub(super) fn section(app: &mut App, ui: &mut egui::Ui, profile: &Business) {
         .chain(profile.email.iter().map(|text| (Icon::Contact, text)))
         .chain(profile.websites.iter().map(|text| (Icon::Link, text)));
     for (icon, text) in details {
-        detail(ui, &palette, icon, |ui| {
+        detail(ui, &palette, icon, TextStyle::Compact.font(), |ui| {
             if let (Some(url), _) = linked_text(ui, &palette, text, 13.5, None) {
                 open = Some(url);
             }
@@ -251,11 +235,71 @@ pub(super) fn section(app: &mut App, ui: &mut egui::Ui, profile: &Business) {
     }
 }
 
-/// An icon in the rows' column with wrapped text beside it.
+/// Today's hours, which open the rest of the week. The clock and the arrow
+/// sit on the day's line, not between the two lines.
+fn today_row(
+    ui: &mut egui::Ui,
+    palette: &theme::Palette,
+    name: &str,
+    times: &str,
+    expanded: bool,
+) -> egui::Response {
+    let width = ui.available_width() - LIST_TEXT - PAD;
+    let first = widgets::line(
+        ui,
+        name,
+        TextStyle::BodyLarge.font(),
+        palette.text,
+        (width - LIST_ICON - 8.0).max(20.0),
+        1,
+    );
+    let second = widgets::line(
+        ui,
+        times,
+        TextStyle::Secondary.font(),
+        palette.secondary,
+        width.max(20.0),
+        3,
+    );
+    let height = 8.0 + first.size().y + 2.0 + second.size().y + 8.0;
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let response = response
+        .tab_stop(Stop::InfoControl(HOURS_STOP))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, 0.0);
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 0.0, palette.surface_hover);
+    }
+    let top = rect.top() + 8.0;
+    let middle = top + first.size().y / 2.0;
+    let arrow = if expanded {
+        Icon::ChevronUp
+    } else {
+        Icon::ChevronDown
+    };
+    for (icon, left) in [
+        (Icon::Clock, rect.left() + PAD),
+        (arrow, rect.right() - PAD - LIST_ICON),
+    ] {
+        let at = Rect::from_min_size(pos2(left, middle - LIST_ICON / 2.0), Vec2::splat(LIST_ICON));
+        theme::paint_icon(ui, icon, at, LIST_ICON, palette.secondary);
+    }
+    let left = rect.left() + LIST_TEXT;
+    let below = top + first.size().y + 2.0;
+    first.paint(ui, pos2(left, top), palette.text);
+    second.paint(ui, pos2(left, below), palette.secondary);
+    response
+}
+
+/// An icon in the rows' column with wrapped text beside it. The icon is
+/// centred on the text's first line, set in `font`.
 fn detail(
     ui: &mut egui::Ui,
     palette: &theme::Palette,
     icon: Icon,
+    font: egui::FontId,
     add: impl FnOnce(&mut egui::Ui),
 ) {
     let rect = Frame::new()
@@ -271,8 +315,12 @@ fn detail(
         })
         .response
         .rect;
+    let line = widgets::line(ui, "A", font, palette.text, 40.0, 1).size().y;
     let at = Rect::from_min_size(
-        pos2(rect.left() + PAD, rect.top() + 8.0),
+        pos2(
+            rect.left() + PAD,
+            rect.top() + 8.0 + (line - LIST_ICON) / 2.0,
+        ),
         Vec2::splat(LIST_ICON),
     );
     theme::paint_icon(ui, icon, at, LIST_ICON, palette.secondary);

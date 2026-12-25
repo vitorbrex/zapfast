@@ -156,6 +156,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     .max_rect(body)
                     .layout(Layout::top_down(Align::Min)),
                 |ui| {
+                    // No lane for the bar: the rows end on the same edge as
+                    // the search field above them.
+                    ui.spacing_mut().scroll.floating_allocated_width = 0.0;
                     egui::ScrollArea::vertical()
                         .id_salt("settings-list")
                         .auto_shrink([false, false])

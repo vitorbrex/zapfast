@@ -879,6 +879,23 @@ fn badge_label(count: u32) -> String {
     }
 }
 
+/// How wide [`unread_indicator`] draws, so a row can end it on the same edge
+/// as the time above it.
+pub fn unread_indicator_width(ui: &Ui, count: u32, marked: bool) -> f32 {
+    if count > 0 {
+        let galley = ui.painter().layout_no_wrap(
+            badge_label(count),
+            theme::TextStyle::Badge.font(),
+            Color32::WHITE,
+        );
+        (galley.size().x + 12.0).max(20.0)
+    } else if marked {
+        10.0
+    } else {
+        0.0
+    }
+}
+
 /// Chat-row unread badge.
 pub fn badge(ui: &Ui, palette: &Palette, at: egui::Pos2, count: u32, muted: bool) -> f32 {
     let ink = if muted {

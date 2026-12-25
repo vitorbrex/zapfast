@@ -425,6 +425,9 @@ fn overview(app: &mut App, ui: &mut egui::Ui, id: &str, overlay: bool) {
         (Icon::X, crate::i18n::gettext(app.locale, "Close"))
     };
     header(app, ui, icon, &close, &title, Action::CloseInfo, false);
+    // The bar floats over the side padding. A lane of its own would push the
+    // centred photo, the buttons, and the dividers off the pane's axis.
+    ui.spacing_mut().scroll.floating_allocated_width = 0.0;
     egui::ScrollArea::vertical()
         .id_salt(("chat-info", id))
         .auto_shrink([false, false])
@@ -712,9 +715,9 @@ fn contact_status(app: &App, id: &str) -> Option<(String, Color32, bool)> {
     (!text.is_empty()).then_some((text, palette.secondary, false))
 }
 
-/// A status line centred on the panel's axis. The dot of someone online hangs
-/// beside the text, as the pencil hangs beside a name, so the word stays on
-/// the axis.
+/// A status line centred on the panel's axis. The dot of someone online and
+/// the word are centred together, as the disappearing messages line is with
+/// its icon.
 fn status_line(ui: &mut egui::Ui, palette: &theme::Palette, text: &str, color: Color32, dot: bool) {
     const DOT: f32 = 8.0;
     const GAP: f32 = 6.0;
@@ -726,13 +729,15 @@ fn status_line(ui: &mut egui::Ui, palette: &theme::Palette, text: &str, color: C
         ui.available_width(),
         1,
     );
-    let (rect, _) = ui.allocate_exact_size(line.size(), Sense::hover());
+    let lead = if dot { DOT + GAP } else { 0.0 };
+    let size = line.size();
+    let (rect, _) = ui.allocate_exact_size(vec2(size.x + lead, size.y), Sense::hover());
     if dot {
-        let center = pos2(rect.left() - GAP - DOT / 2.0, rect.center().y);
+        let center = pos2(rect.left() + DOT / 2.0, rect.center().y);
         ui.painter()
             .circle_filled(center, DOT / 2.0, palette.brand());
     }
-    line.paint(ui, rect.min, color);
+    line.paint(ui, pos2(rect.left() + lead, rect.top()), color);
 }
 
 /// Opens a profile picture in the image viewer. It belongs to no message, so
