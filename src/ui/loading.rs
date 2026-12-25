@@ -1,20 +1,24 @@
-//! The loading screen: the logo, a thin progress line and one line of
-//! text on the window's flat colour, while the first chats arrive.
+//! The loading screen: the app's mark, what is happening, a thin progress
+//! line and the encryption note on the window's flat colour, while the first
+//! chats arrive.
 
 use egui::{Align2, CornerRadius, Frame, Pos2, Rect, Vec2};
 
 use crate::app::App;
 use crate::backend::LinkStatus;
-use crate::theme::{self, Icon};
+use crate::model::{Action, Dialog};
+use crate::theme::{self, Icon, TextStyle};
 
-/// How tall the logo stands.
-const LOGO_HEIGHT: f32 = 32.0;
+/// The mark's side.
+const MARK: f32 = 64.0;
 /// The progress line's width and thickness.
-const BAR_WIDTH: f32 = 160.0;
+const BAR_WIDTH: f32 = 200.0;
 const BAR_HEIGHT: f32 = 4.0;
-/// Space between the logo and the line, and between the line and the text.
-const LOGO_GAP: f32 = 24.0;
+/// Space under the mark, and between the text, the line and the note.
+const MARK_GAP: f32 = 24.0;
 const TEXT_GAP: f32 = 16.0;
+/// The footer's distance from the bottom, and the least space above it.
+const FOOTER_MARGIN: f32 = 32.0;
 /// How far the column rises as it fades in, and how long that takes.
 const RISE: f32 = 8.0;
 const ENTRANCE: f64 = 0.32;
@@ -40,22 +44,17 @@ pub fn visible(app: &App) -> bool {
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let label = match (&app.link, app.sync_percent) {
-        (LinkStatus::Connected, Some(percent)) => {
-            crate::i18n::gettext(app.locale, "Loading chat history… {percent}%")
-                .replace("{percent}", &percent.to_string())
-        }
-        (LinkStatus::Connected, None) => {
-            crate::i18n::gettext(app.locale, "Loading chat history…").into_owned()
-        }
-        _ => crate::i18n::gettext(app.locale, "Connecting to WhatsApp…").into_owned(),
+    let downloading = matches!(app.link, LinkStatus::Connected);
+    let label = match app.sync_percent.filter(|_| downloading) {
+        Some(percent) => crate::i18n::gettext(app.locale, "Loading your chats [{percent}%]")
+            .replace("{percent}", &percent.min(100).to_string()),
+        None if downloading => crate::i18n::gettext(app.locale, "Loading your chats…").into_owned(),
+        None => crate::i18n::gettext(app.locale, "Connecting to WhatsApp…").into_owned(),
     };
-    let fraction = match app.link {
-        LinkStatus::Connected => app
-            .sync_percent
-            .map(|percent| percent.min(100) as f32 / 100.0),
-        _ => None,
-    };
+    let fraction = app
+        .sync_percent
+        .filter(|_| downloading)
+        .map(|percent| percent.min(100) as f32 / 100.0);
     egui::CentralPanel::default()
         .frame(Frame::new().fill(palette.window))
         .show(ui, |ui| {
@@ -66,40 +65,49 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 .ctx()
                 .data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
             let entrance = ease_out(((now - started) / ENTRANCE).clamp(0.0, 1.0) as f32);
+            ui.multiply_opacity(entrance);
+            let floor = if downloading {
+                footer(app, ui, rect)
+            } else {
+                rect.bottom()
+            };
+
             let column = (rect.width() - 32.0).max(0.0);
             let bar_width = BAR_WIDTH.min(rect.width() - 64.0).max(0.0);
-            let galley = ui.painter().layout(
-                label,
-                theme::TextStyle::Body.font(),
+            let text =
+                ui.painter()
+                    .layout(label, TextStyle::BodyLarge.font(), palette.text, column);
+            let note = ui.painter().layout_no_wrap(
+                crate::i18n::gettext(app.locale, "End-to-end encrypted").into_owned(),
+                TextStyle::Secondary.font(),
                 palette.secondary,
-                column,
             );
-            let height = LOGO_HEIGHT + LOGO_GAP + BAR_HEIGHT + TEXT_GAP + galley.size().y;
-            let top = rect.center().y - height / 2.0 + RISE * (1.0 - entrance);
-            ui.multiply_opacity(entrance);
+            let height =
+                MARK + MARK_GAP + text.size().y + TEXT_GAP + BAR_HEIGHT + TEXT_GAP + note.size().y;
+            // Centred in the window, and clear of the footer in a short one.
+            let top = (rect.center().y - height / 2.0)
+                .min(floor - FOOTER_MARGIN - height)
+                .max(rect.top())
+                + RISE * (1.0 - entrance);
+            let middle = rect.center().x;
 
-            let logo = Rect::from_center_size(
-                Pos2::new(rect.center().x, top + LOGO_HEIGHT / 2.0),
-                Vec2::new(column, LOGO_HEIGHT),
+            theme::mark(ui, Pos2::new(middle, top + MARK / 2.0), MARK);
+            let painter = ui.painter();
+            let at = Pos2::new(middle, top + MARK + MARK_GAP);
+            let line_top = at.y + text.size().y + TEXT_GAP;
+            painter.galley(
+                Align2::CENTER_TOP.anchor_size(at, text.size()).min,
+                text,
+                palette.text,
             );
-            let mut logo_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(logo)
-                    .layout(egui::Layout::top_down(egui::Align::Center)),
-            );
-            theme::wordmark(&mut logo_ui, &palette, LOGO_HEIGHT);
 
             let track = Rect::from_min_size(
-                Pos2::new(
-                    rect.center().x - bar_width / 2.0,
-                    top + LOGO_HEIGHT + LOGO_GAP,
-                ),
+                Pos2::new(middle - bar_width / 2.0, line_top),
                 Vec2::new(bar_width, BAR_HEIGHT),
             );
             let radius = CornerRadius::same((BAR_HEIGHT / 2.0) as u8);
-            let painter = ui.painter();
             painter.rect_filled(track, radius, palette.outline);
-            let fill = palette.brand();
+            let fill = palette.text;
             let mut animating = entrance < 1.0;
             match fraction {
                 Some(fraction) => {
@@ -124,44 +132,67 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             }
 
-            let text = Pos2::new(rect.center().x, track.bottom() + TEXT_GAP);
-            painter.galley(
-                Align2::CENTER_TOP.anchor_size(text, galley.size()).min,
-                galley,
+            let icon = 16.0;
+            let width = icon + 4.0 + note.size().x;
+            let left = middle - width / 2.0;
+            let center_y = track.bottom() + TEXT_GAP + note.size().y / 2.0;
+            theme::paint_icon(
+                ui,
+                Icon::Lock,
+                Rect::from_center_size(Pos2::new(left + icon / 2.0, center_y), Vec2::splat(icon)),
+                icon,
                 palette.secondary,
             );
-
-            footer(app, ui, rect);
+            ui.painter().galley(
+                Pos2::new(left + icon + 4.0, center_y - note.size().y / 2.0),
+                note,
+                palette.secondary,
+            );
             if animating {
                 ui.ctx().request_repaint();
             }
         });
 }
 
-/// The lock and "End-to-end encrypted", 32 points above the bottom.
-fn footer(app: &App, ui: &egui::Ui, rect: Rect) {
+/// The way out and the reason to wait, while the history downloads. Returns
+/// where the footer starts.
+fn footer(app: &mut App, ui: &mut egui::Ui, rect: Rect) -> f32 {
     let palette = app.palette;
-    let galley = ui.painter().layout_no_wrap(
-        crate::i18n::gettext(app.locale, "End-to-end encrypted").into_owned(),
-        theme::TextStyle::Meta.font(),
-        palette.dim,
+    let mut footer = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(Vec2::new(16.0, FOOTER_MARGIN)))
+            .layout(egui::Layout::bottom_up(egui::Align::Center)),
     );
-    let icon = 12.0;
-    let width = icon + 4.0 + galley.size().x;
-    let center_y = rect.bottom() - 32.0 - galley.size().y / 2.0;
-    let left = rect.center().x - width / 2.0;
-    theme::paint_icon(
-        ui,
-        Icon::Lock,
-        Rect::from_center_size(Pos2::new(left + icon / 2.0, center_y), Vec2::splat(icon)),
-        icon,
-        palette.dim,
+    footer.spacing_mut().item_spacing.y = 0.0;
+    theme::paragraph(
+        &mut footer,
+        crate::i18n::gettext(
+            app.locale,
+            "Keep ZapFast open. Your messages are being downloaded.",
+        ),
+        TextStyle::Secondary.font(),
+        palette.secondary,
     );
-    ui.painter().galley(
-        Pos2::new(left + icon + 4.0, center_y - galley.size().y / 2.0),
-        galley,
-        palette.dim,
-    );
+    footer.add_space(16.0);
+    let backing = footer.painter().add(egui::Shape::Noop);
+    let label = crate::i18n::gettext(app.locale, "Log out");
+    let response = crate::ui::widgets::text_pill(&mut footer, &palette, &label, false);
+    if !response.hovered() {
+        footer.painter().set(
+            backing,
+            egui::Shape::Rect(egui::epaint::RectShape::new(
+                response.rect,
+                response.rect.height() / 2.0,
+                palette.surface,
+                egui::Stroke::new(1.0, theme::blend(palette.outline, palette.secondary, 0.35)),
+                egui::StrokeKind::Inside,
+            )),
+        );
+    }
+    if response.clicked() {
+        app.actions.push(Action::ShowDialog(Dialog::ConfirmUnlink));
+    }
+    response.rect.top()
 }
 
 /// Moves the shown share towards `target` over `STEP` seconds, easing out;

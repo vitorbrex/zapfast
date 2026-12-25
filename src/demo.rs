@@ -19447,7 +19447,7 @@ mod tests {
         }
         for (page, line) in [
             ("loading", "Connecting to WhatsApp"),
-            ("loading-sync", "Loading chat history… 42%"),
+            ("loading-sync", "Loading your chats [42%]"),
         ] {
             for size in [egui::vec2(1180.0, 780.0), egui::vec2(360.0, 640.0)] {
                 let mut app = app();
@@ -19482,15 +19482,16 @@ mod tests {
                     (status.center().x - window.center().x).abs() < 1.0,
                     "{page} {size:?}"
                 );
-                assert!(
-                    status.top() > window.center().y,
-                    "{page} {size:?}: {status:?}"
-                );
                 assert!(lock.top() >= status.bottom() + 16.0, "{page} {size:?}");
-                assert!(
-                    (window.bottom() - lock.bottom() - 32.0).abs() < 1.0,
-                    "{page} {size:?}: {lock:?}"
-                );
+                // Only a download has the footer, clear of the column.
+                if page == "loading-sync" {
+                    let unlink = text_rect(&shapes, "Log out");
+                    let hint = text_rect(&shapes, "Keep ZapFast open");
+                    assert!(unlink.top() >= lock.bottom() + 32.0, "{size:?}");
+                    assert!(hint.top() >= unlink.bottom(), "{size:?}");
+                    assert!(window.contains_rect(unlink), "{size:?}");
+                    assert!(hint.bottom() <= window.bottom() - 24.0, "{size:?}");
+                }
             }
         }
     }
