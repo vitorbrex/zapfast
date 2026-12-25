@@ -1,184 +1,146 @@
 <p align="center">
-  <img src="docs/assets/images/logo.svg" alt="ZapFast logo" width="88" height="88">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign/assets/brand/logo-simbolo-escuro.svg">
+    <img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign/assets/brand/logo-simbolo-claro.svg" width="96" alt="ZapFast Redesign logo">
+  </picture>
 </p>
 
-<h1 align="center">ZapFast</h1>
-
-<p align="center"><strong>WhatsApp, native and fast.</strong><br>A lightweight WhatsApp app for Linux, macOS, and Windows.</p>
+<h1 align="center">ZapFast Redesign</h1>
 
 <p align="center">
-  <a href="https://zapfast.rocks/download/"><strong>Download</strong></a> ·
-  <a href="https://zapfast.rocks/getting-started/">Getting started</a> ·
-  <a href="https://zapfast.rocks/using-zapfast/">User guide</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <strong>WhatsApp on your computer, redesigned.</strong><br>
+  A native desktop app for Windows and Linux. It links to your phone and runs without a browser engine.
 </p>
 
 <p align="center">
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Built_with-Rust-00a884" alt="Built with Rust"></a>
-  <a href="https://zapfast.rocks/download/"><img src="https://img.shields.io/badge/Linux_%C2%B7_macOS_%C2%B7_Windows-24292f" alt="Linux, macOS, and Windows"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00a884" alt="MIT license"></a>
+  <a href="https://github.com/vitorbrex/zapfast/releases/latest"><img src="https://img.shields.io/badge/Download_the_app-00a884?style=for-the-badge" alt="Download the app"></a>
 </p>
 
-ZapFast is a WhatsApp client written in Rust with
-[egui](https://www.egui.rs) and [fastframe](https://fastframe.dev), the
-framework behind a family of native desktop apps. It links to your phone as a
-companion device through
-[whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) and has no browser
-engine. In our Linux test it opens in under a second and uses about 200 MB of
-idle RAM, against 1.13 GB for WhatsApp Web.
-[See the measurements](https://zapfast.rocks/benchmarks/).
+<p align="center">
+  <a href="#why-this-redesign">Why this redesign</a> ·
+  <a href="#what-you-get">What you get</a> ·
+  <a href="https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-9">Screenshots</a> ·
+  <a href="#what-comes-next">What comes next</a>
+</p>
 
-The interface is available in English, Chinese (Simplified and Traditional),
-Dutch, French, German, Indonesian, Italian, Javanese, Polish, Portuguese
-(Brazil and Portugal), Russian, Spanish, Sundanese, and Turkish.
+<p align="center">
+  <a href="https://github.com/vitorbrex/zapfast/releases/latest"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/capa-redesign.png" alt="ZapFast Redesign: a chat with a shared location in dark mode, and a business contact in light mode"></a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/02-chat-claro.png">
-  <img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/01-chat-escuro.png" alt="ZapFast with the new design: chat list, side rail, bubbles, reactions, voice messages, a document and a link preview">
-</picture>
+## Why this redesign
 
-## What's new in this redesign
+ZapFast showed that WhatsApp can run as a small native app instead of a browser
+window. We liked that idea and wanted a different experience on top of it, so we
+redrew the app and started adding the WhatsApp features we missed.
 
-This branch gives ZapFast a new look. The whole app now runs on one design system: colours, type, spacing and components come from `src/theme.rs` and `src/ui/widgets.rs`, so every screen looks and behaves the same way, in dark and in light. It is still the same native Rust app, with the same features.
+- **One design for every screen.** Chats, calls, status and settings share the
+  same spacing, icons and colors, in light and dark mode.
+- **Closer to WhatsApp on your phone.** What you change on one side should show
+  up on the other.
+- **Comfortable to read.** Text and icons are checked for contrast, and the
+  layout adapts to narrow windows.
+
+This is now a separate product. It started as a fork, and it has its own design,
+its own releases and its own plan.
+
+## What you get
+
+**In sync with your WhatsApp**
+
+- Your lists: names, colors, order and the chats inside them, in both directions
+- Pinned messages, reactions, edits and read status
+- Ticks that wait for WhatsApp: a clock stays until the message is confirmed
+
+**Made for daily use**
+
+- Send a location with address suggestions and a real map
+- React from the button next to a message
+- Tell apart the voice messages you have played
+- Send JPEG and PNG photos without losing quality
+- Use more than one number, each with its own unread count
+- Keep a call in a small floating window
+
+**Private by design**
+
+- There is no server of ours between you and WhatsApp
+- Your message archive is encrypted on your computer
+- You can lock the app and individual chats
+
+The app is available in 16 languages, including English, Portuguese and Spanish.
 
 <table>
-  <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/89-tema-personalizado-escuro.png" alt="Chat with a custom picture as the background"><br><strong>Your own chat theme</strong><br>Use any picture as the chat background. Bubble text keeps its contrast.</td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/90-todas-as-contas-claro.png" alt="Unread chats from every linked number in one list"><br><strong>Unread from every number</strong><br>One list with the unread chats of all your numbers. A small badge shows which number each message came in on.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/49-chamada-flutuante-escuro.png" alt="Floating call window"><br><strong>Floating call window</strong><br>Close the main window and the call goes on in a small window that stays on top.</td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/77-visor-video-claro.png" alt="Video open in the media viewer"><br><strong>Photo and video viewer</strong><br>Pictures and videos open in the same viewer, with one control bar.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/86-grupo-info-escuro.png" alt="Group info with the member list"><br><strong>Group and contact info</strong><br>Members, media and actions in one panel.</td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/28-configuracoes-claro.png" alt="Settings with search"><br><strong>Settings</strong><br>One list style, search, and the same inputs, buttons and dialogs everywhere.</td>
-  </tr>
+<tr>
+<td width="50%"><strong>Lists and tags</strong><br>The names, colors and order of your WhatsApp lists, with a tag on each chat.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/111-etiqueta-lista-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/111-etiqueta-lista-claro.png" alt="Chat list with colored list tags"></picture></td>
+<td width="50%"><strong>Pinned messages</strong><br>A bar at the top of the chat and a panel with every pinned message.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/106-fixadas-painel-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/106-fixadas-painel-claro.png" alt="Panel with the pinned messages of a chat"></picture></td>
+</tr>
+<tr>
+<td width="50%"><strong>Status</strong><br>New posts first, the ones you have seen below.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/117-status-aberto-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/117-status-aberto-claro.png" alt="A status post open next to the list of people"></picture></td>
+<td width="50%"><strong>Edit with a preview</strong><br>See the message change as you type, then save it.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/102-editar-mensagem-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/102-editar-mensagem-claro.png" alt="Edit window with a live preview of the message"></picture></td>
+</tr>
+<tr>
+<td width="50%"><strong>Deleted messages you keep</strong><br>Turn it on in Settings &gt; Chats. Only you see the mark.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/101-apagada-mantida-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/101-apagada-mantida-claro.png" alt="A kept message marked as deleted for everyone"></picture></td>
+<td width="50%"><strong>Your own theme</strong><br>Pick the colors, or use a photo as the background.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/89-tema-personalizado-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/89-tema-personalizado-claro.png" alt="A chat with a custom theme"></picture></td>
+</tr>
 </table>
 
-- **Dark and light from one layout.** Themes, bubble colour and wallpaper change colours only, never the layout.
-- **Readable.** Text keeps a contrast of at least 4.5:1 and icons at least 3:1, in both modes.
-- **Narrow windows too.** The layout still works at 480x720.
-- **Made-up data.** Every screenshot comes from the built-in demo mode, so all names and pictures are fake.
+[See every screenshot of this version](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-9)
 
-**[See all the screenshots, dark and light →](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots)**
-Click the link to open the folder with every screen of the redesign. The design rules are in [DESIGN.md](DESIGN.md).
+## Download
 
-This is still work in progress. Some parts still need work, and I will keep sending updates. Feedback is welcome in [crmne/zapfast#1455](https://github.com/crmne/zapfast/issues/1455).
+Get the file for your system on the [download page](https://github.com/vitorbrex/zapfast/releases/latest).
 
-<details>
-<summary><strong>Watch ZapFast in action</strong></summary>
+| System | File | How to open it |
+| --- | --- | --- |
+| Windows (64-bit) | `windows-x64.exe` | Open the file. There is nothing to install. |
+| Linux (Intel or AMD) | `x86_64-unknown-linux-gnu.tar.gz` | Extract it and run `./zapfast`. |
+| Linux (ARM) | `aarch64-unknown-linux-gnu.tar.gz` | Extract it and run `./zapfast`. |
 
-https://github.com/user-attachments/assets/2bf86b54-45fc-4add-8de7-c426c3cdad9b
+**Windows:** the file is not signed yet, so SmartScreen may show a warning. Choose
+**More info**, then **Run anyway**. You can compare the file with `checksums.txt`
+on the same page.
 
-</details>
+**Linux:** it needs Debian 12, Ubuntu 22.10, Fedora 37 or newer.
 
-[Features](#your-chats-on-your-desktop) · [Install](#install) · [Link your phone](#link-your-phone) · [Help](#guides-and-help)
+### Link your phone
 
-## Your chats, on your desktop
+1. Open the app. It shows a QR code.
+2. On your phone, open WhatsApp and go to **Settings > Linked devices > Link a device**.
+3. Scan the code. You can also choose **Link with phone number** and type the code.
 
-| Feature | What you can do |
-|---|---|
-| **Messages** | Send formatted text, replies, edits, reactions, forwards, pictures, files, stickers, GIFs, polls, and voice messages. |
-| **Media in the chat** | Play voice messages, videos, round video messages, GIFs, and animated stickers in place. |
-| **Your history** | Keep your chats in an encrypted archive on this computer, fetch older messages from your phone as you scroll, and export locally saved chat history as text or a ZIP with downloaded attachments. |
-| **Several numbers** | Link more than one WhatsApp number and switch between them in one window. |
-| **Desktop controls** | Use keyboard shortcuts, select and copy text across messages, and stay linked in the tray with notifications. |
-| **Themes** | Choose light, dark, system appearance, or custom colours. On Omarchy, follow your desktop theme. |
-| **Privacy** | Hide locked chats behind a code, or the whole window behind an app lock. Nothing goes to a server of ours. |
+Recent chats arrive from your phone. Older messages load as you scroll up.
 
-## Install
+## What comes next
 
-On Linux and macOS, run:
+We keep updating this app. New versions come out on the
+[download page](https://github.com/vitorbrex/zapfast/releases/latest), each with its own list of changes and screenshots.
 
-```sh
-curl -fsSL https://zapfast.rocks/install | sh
-```
+We are working on these now:
 
-On Linux it adds Plenty's signed package repository and installs ZapFast,
-so it updates with your system; on a Mac it uses Homebrew. On Windows, run
-the installer from the [Download page](https://zapfast.rocks/download/#windows).
-If none of that fits, the Download page has
-[every other way to install](https://zapfast.rocks/download/#if-the-installer-doesnt-work),
-and [Getting started](https://zapfast.rocks/getting-started/) shows how to
-build from source.
+- Reply to a status and react to it
+- Start a chat by typing a phone number
+- A theme for each chat
+- Copy only the part of a message you selected
 
-## Link your phone
+## How the project is organized
 
-1. Open ZapFast. It shows a QR code.
-2. On your phone, open WhatsApp, then **Settings**, **Linked devices**,
-   **Link a device**, and scan the code. Or click **Link with phone number**
-   and enter the eight-character code on your phone.
-3. Your recent chats arrive from the phone. Older messages follow as you
-   scroll up.
+| Where | What it holds |
+| --- | --- |
+| [`redesign`](https://github.com/vitorbrex/zapfast/tree/redesign) | The code of the app |
+| [`redesign-docs`](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots) | The screenshots, grouped by version |
+| [`src/theme.rs`](https://github.com/vitorbrex/zapfast/blob/redesign/src/theme.rs) | Colors, type, icons and spacing |
+| [`src/ui/widgets.rs`](https://github.com/vitorbrex/zapfast/blob/redesign/src/ui/widgets.rs) | The components every screen reuses |
+| [Releases](https://github.com/vitorbrex/zapfast/releases) | Every published version, named `redesign-v…` |
 
-The link survives restarts, and your phone does not need to stay online to
-read what ZapFast has already stored. See
-[Getting started](https://zapfast.rocks/getting-started/) for the full
-walkthrough and [How it links](https://zapfast.rocks/how-it-links/) for the
-details.
+## Credits and license
 
-## Guides and help
+Redesign by (Brexcode) Vitor Conceição.
 
-The complete guide lives at **[zapfast.rocks](https://zapfast.rocks/)**.
+ZapFast Redesign is based on [ZapFast](https://github.com/crmne/zapfast) by
+Carmine Paolino and uses the same [MIT License](LICENSE). It is built with Rust,
+[egui](https://github.com/emilk/egui), fastframe and
+[whatsapp-rust](https://github.com/oxidezap/whatsapp-rust). Fonts: Roboto,
+Inter and Noto Color Emoji (OFL). Icons: Lucide (ISC). Sounds: Pidgin (GPL-2.0).
 
-| You want to… | Read |
-|---|---|
-| Know what ZapFast does and does not do yet | [What is ZapFast?](https://zapfast.rocks/what-is-zapfast/) |
-| Link your phone or build from source | [Getting started](https://zapfast.rocks/getting-started/) |
-| Learn messages, stickers, polls, and shortcuts | [Using ZapFast](https://zapfast.rocks/using-zapfast/) |
-| Find settings, stored files, encryption, the app lock, and updates | [Settings and files](https://zapfast.rocks/settings-and-files/) |
-| Make your own theme | [Making a theme](https://zapfast.rocks/themes/) |
-| Understand what stays on this computer | [How it links](https://zapfast.rocks/how-it-links/) |
-| Understand account risk | [Account safety](https://zapfast.rocks/what-is-zapfast/#account-safety) |
-| Report a bug or propose a feature | Read [Contributing](CONTRIBUTING.md), then use the [issue forms](https://github.com/crmne/zapfast/issues/new/choose). |
-
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull
-request. To look at the interface without a WhatsApp account, run:
-
-```sh
-cargo run --features demo -- --demo
-```
-
-[AGENTS.md](AGENTS.md) describes the architecture, [DEMO.md](DEMO.md) the
-demo pages, screenshots, and recorded tours, and
-[PACKAGING.md](PACKAGING.md) releases and packages.
-
-Native notifications use Fastframe on Linux, macOS and Windows. ZapFast keeps
-its account/chat routing, privacy settings, notification limits and sound
-previews. Clicks open the announced message; reading a chat withdraws its
-tracked notifications. OS permissions and notification presentation still apply.
-
-
-## More native apps
-
-**Want Spotify just as fast and native?** [Spotifast](https://spotifast.rocks)
-is ZapFast's sibling. Both are built on
-[fastframe](https://fastframe.dev).
-
-## Acknowledgements
-
-ZapFast uses [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust),
-[egui](https://www.egui.rs), [fastframe](https://fastframe.dev), the
-[Inter](https://rsms.me/inter/) typeface and Noto Color Emoji (OFL), and
-[Lucide](https://lucide.dev) icons (ISC), also used for the chat wallpaper
-doodles. The notification sounds are [Pidgin](https://pidgin.im)'s, under the
-GPL-2.0 (see `assets/sounds/`).
-
-ZapFast is an unofficial client and is not affiliated with WhatsApp or Meta.
-Using an unofficial client may be against WhatsApp's terms of service and
-could get an account suspended. Use it at your own risk. WhatsApp is a
-trademark of WhatsApp LLC.
-
-Licensed under the [MIT License](LICENSE).
-
-## Star history
-
-<a href="https://www.star-history.com/?repos=crmne%2Fzapfast&amp;type=date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=crmne/zapfast&amp;type=date&amp;theme=dark">
-    <img alt="ZapFast GitHub stars over time" src="https://api.star-history.com/chart?repos=crmne/zapfast&amp;type=date">
-  </picture>
-</a>
+This is an unofficial app. It is not affiliated with WhatsApp or Meta, and using
+an unofficial client could get an account suspended. Use it at your own risk.
+WhatsApp is a trademark of WhatsApp LLC.
