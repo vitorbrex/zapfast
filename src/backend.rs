@@ -819,16 +819,25 @@ pub enum Command {
         chat: ChatId,
         jpeg: Option<Vec<u8>>,
     },
+    /// Reads an account's business profile, answered by `Event::Business`.
+    FetchBusiness(ChatId),
+    /// Asks for a picture to frame as our business cover, answered by
+    /// `Event::AvatarPicked`.
+    PickCoverPhoto,
+    /// Internal: a cropped cover ready to be sent, as a JPEG.
+    SetCoverPhoto(Vec<u8>),
+    /// Takes our business cover off, by the id WhatsApp gave it.
+    RemoveCoverPhoto(String),
     /// Asks for a picture to frame for a group being created, answered by
     /// `Event::AvatarPicked`.
     PickNewGroupPicture,
-    /// Crops a framed picture to its square (left, top, side) and makes it
-    /// the target's photo. A new group's is answered by
+    /// Crops a framed picture to (left, top, width, height) and makes it the
+    /// target's photo. A new group's is answered by
     /// `Event::NewGroupPicture`, encoded as a group photo is.
     CropAvatar {
         target: crate::model::AvatarTarget,
         path: PathBuf,
-        square: (u32, u32, u32),
+        kept: (u32, u32, u32, u32),
     },
     /// Creates a group with us as its admin, answered by `Event::GroupCreated`.
     /// `members` are canonical chat ids; `picture` a staged JPEG from
@@ -1800,6 +1809,19 @@ pub enum Event {
     },
     /// A picture picked for a group being created, staged as a JPEG.
     NewGroupPicture(Result<std::path::PathBuf, String>),
+    /// An account's business profile: `None` for an ordinary account, `Err`
+    /// when it could not be read now.
+    Business {
+        id: ChatId,
+        profile: Result<Option<Box<crate::business::Business>>, ()>,
+        /// Whether the cover's file changed under the same name.
+        cover_changed: bool,
+    },
+    /// Our cover was changed (its file and id) or taken off.
+    CoverChanged {
+        id: ChatId,
+        cover: Option<(PathBuf, String)>,
+    },
     /// A picture picked for a profile or group photo, to frame before it
     /// is cropped.
     AvatarPicked {

@@ -87,6 +87,10 @@ pub struct Account {
     pub(crate) avatar_requests: HashSet<String>,
     pub(crate) avatars_full: HashMap<String, Option<PathBuf>>,
     pub(crate) avatar_full_requests: HashSet<String>,
+    /// Business profiles read so far, by id; ordinary accounts have none.
+    pub(crate) business: HashMap<String, crate::business::Business>,
+    /// When each account was last asked for its business profile.
+    pub(crate) business_asked: HashMap<String, Instant>,
     /// When each picture was last revalidated, by id and size, so opening a
     /// chat again within `AVATAR_REVALIDATE` does not ask WhatsApp again.
     pub(crate) avatar_revalidations: HashMap<(String, bool), Instant>,
@@ -292,6 +296,8 @@ impl Account {
             avatar_requests: HashSet::new(),
             avatars_full: HashMap::new(),
             avatar_full_requests: HashSet::new(),
+            business: HashMap::new(),
+            business_asked: HashMap::new(),
             avatar_revalidations: HashMap::new(),
             played_told: HashSet::new(),
             download_progress: HashMap::new(),
@@ -461,6 +467,21 @@ impl Account {
             });
         }
         None
+    }
+
+    /// Asks for an account's business profile, at most once per
+    /// `AVATAR_REVALIDATE`.
+    pub fn request_business(&mut self, id: &str, now: Instant) {
+        if self
+            .business_asked
+            .get(id)
+            .is_some_and(|last| now.duration_since(*last) < AVATAR_REVALIDATE)
+        {
+            return;
+        }
+        self.business_asked.insert(id.to_owned(), now);
+        self.backend
+            .send(crate::backend::Command::FetchBusiness(id.to_owned()));
     }
 
     /// Asks WhatsApp for a chat's picture again when the remembered copy is

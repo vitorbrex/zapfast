@@ -100,7 +100,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     app.actions.extend(actions);
 }
 
-/// The picture under its round window, with the zoom buttons on the right.
+/// The picture under its window, with the zoom buttons on the right.
 fn framing(
     ui: &mut egui::Ui,
     crop: &mut AvatarCrop,
@@ -109,10 +109,10 @@ fn framing(
     palette: &theme::Palette,
 ) {
     let (area, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::drag());
-    let circle = side - 2.0 * RING;
+    let window = side - 2.0 * RING;
     if response.dragged() {
         let delta = response.drag_delta();
-        crop.drag([delta.x, delta.y], circle);
+        crop.drag([delta.x, delta.y], window);
     }
     if response.hovered() {
         let scroll = ui.input(|input| input.smooth_scroll_delta.y);
@@ -122,7 +122,7 @@ fn framing(
     }
     let painter = ui.painter_at(area);
     painter.rect_filled(area, CornerRadius::same(8), Color32::BLACK);
-    let scale = circle / crop.side();
+    let scale = window / crop.frame()[0];
     let size = vec2(crop.width as f32, crop.height as f32) * scale;
     let origin = area.center() - vec2(crop.centre[0], crop.centre[1]) * scale;
     let picture = Rect::from_min_size(origin, size);
@@ -140,7 +140,14 @@ fn framing(
         Ok(egui::load::TexturePoll::Pending { .. }) => ui.ctx().request_repaint(),
         Err(_) => {}
     }
-    painter.add(veil(area.center(), circle / 2.0, side));
+    if crop.target == crate::model::AvatarTarget::Cover {
+        let kept = Rect::from_center_size(area.center(), vec2(window, window / crop.aspect()));
+        for band in wide_veil(area, kept) {
+            painter.rect_filled(band, CornerRadius::ZERO, VEIL);
+        }
+    } else {
+        painter.add(veil(area.center(), window / 2.0, side));
+    }
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(if response.dragged() {
             egui::CursorIcon::Grabbing
@@ -149,6 +156,18 @@ fn framing(
         });
     }
     zoom_buttons(ui, crop, area, locale, palette);
+}
+
+/// The veil's four bands around a cover's window: above, below and beside.
+fn wide_veil(area: Rect, kept: Rect) -> [Rect; 4] {
+    let beside =
+        |left, right| Rect::from_x_y_ranges(egui::Rangef::new(left, right), kept.y_range());
+    [
+        Rect::from_min_max(area.min, egui::pos2(area.right(), kept.top())),
+        Rect::from_min_max(egui::pos2(area.left(), kept.bottom()), area.max),
+        beside(area.left(), kept.left()),
+        beside(kept.right(), area.right()),
+    ]
 }
 
 /// The veil over the picture outside a round window of `radius` around

@@ -2710,11 +2710,14 @@ pub enum AvatarTarget {
     Group(ChatId),
     /// The photo of the group being created.
     NewGroup,
+    /// Our business account's cover, wider than it is tall.
+    Cover,
 }
 
 /// A picked profile or group photo being framed in its circle before it is
-/// cropped, as WhatsApp frames one: the picture moves under a fixed circle
-/// and zooms in, and the circle's square is what is kept.
+/// cropped, as WhatsApp frames one: the picture moves under a fixed window
+/// and zooms in, and the window is what is kept. A cover's window is wide
+/// instead of round.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AvatarCrop {
     pub target: AvatarTarget,
@@ -2722,17 +2725,19 @@ pub struct AvatarCrop {
     /// The picture's own size, in pixels.
     pub width: u32,
     pub height: u32,
-    /// 1 fits the picture's short side across the circle; more is closer.
+    /// 1 fits the largest window the picture holds; more is closer.
     pub zoom: f32,
-    /// The circle's centre, in the picture's pixels.
+    /// The window's centre, in the picture's pixels.
     pub centre: [f32; 2],
 }
 
 impl AvatarCrop {
-    /// The closest zoom: the circle then spans a quarter of the short side.
+    /// The closest zoom: the window then spans a quarter of what it can.
     pub const MAX_ZOOM: f32 = 4.0;
+    /// A cover's width over its height, as WhatsApp frames one.
+    pub const COVER_ASPECT: f32 = 16.0 / 9.0;
 
-    /// A picture framed whole: its short side across the circle, centred.
+    /// A picture framed as whole as its window allows, centred.
     pub fn new(target: AvatarTarget, path: PathBuf, width: u32, height: u32) -> Self {
         let width = width.max(1);
         let height = height.max(1);
@@ -2746,12 +2751,22 @@ impl AvatarCrop {
         }
     }
 
-    /// The circle's width in the picture's pixels.
-    pub fn side(&self) -> f32 {
-        self.width.min(self.height) as f32 / self.zoom
+    /// The window's width over its height: a circle's is 1.
+    pub fn aspect(&self) -> f32 {
+        match self.target {
+            AvatarTarget::Cover => Self::COVER_ASPECT,
+            _ => 1.0,
+        }
     }
 
-    /// Keeps the zoom in range and the circle on the picture, so no empty
+    /// The window's width and height in the picture's pixels.
+    pub fn frame(&self) -> [f32; 2] {
+        let aspect = self.aspect();
+        let width = (self.width as f32).min(self.height as f32 * aspect) / self.zoom;
+        [width, width / aspect]
+    }
+
+    /// Keeps the zoom in range and the window on the picture, so no empty
     /// room ever shows inside it.
     pub fn clamp(&mut self) {
         self.zoom = if self.zoom.is_finite() {
@@ -2759,44 +2774,48 @@ impl AvatarCrop {
         } else {
             1.0
         };
-        let radius = self.side() / 2.0;
+        let frame = self.frame();
         let limits = [self.width as f32, self.height as f32];
-        for (centre, limit) in self.centre.iter_mut().zip(limits) {
+        for ((centre, limit), size) in self.centre.iter_mut().zip(limits).zip(frame) {
+            // Rounding may leave the window a hair wider than the picture.
+            let reach = (size / 2.0).min(limit / 2.0);
             *centre = if centre.is_finite() {
-                centre.clamp(radius, limit - radius)
+                centre.clamp(reach, limit - reach)
             } else {
                 limit / 2.0
             };
         }
     }
 
-    /// Moves the picture by `delta` screen points under a circle `circle`
-    /// points wide: the picture follows the pointer, so the circle's centre
+    /// Moves the picture by `delta` screen points under a window `window`
+    /// points wide: the picture follows the pointer, so the window's centre
     /// moves the other way.
-    pub fn drag(&mut self, delta: [f32; 2], circle: f32) {
-        let scale = self.side() / circle.max(1.0);
+    pub fn drag(&mut self, delta: [f32; 2], window: f32) {
+        let scale = self.frame()[0] / window.max(1.0);
         self.centre[0] -= delta[0] * scale;
         self.centre[1] -= delta[1] * scale;
         self.clamp();
     }
 
-    /// Zooms by `factor`, keeping the circle's centre where it is.
+    /// Zooms by `factor`, keeping the window's centre where it is.
     pub fn zoom_by(&mut self, factor: f32) {
         self.zoom *= factor;
         self.clamp();
     }
 
-    /// The square kept, as (left, top, side) in the picture's pixels, whole
-    /// and inside the picture.
-    pub fn square(&self) -> (u32, u32, u32) {
-        let short = self.width.min(self.height);
-        let side = (self.side().round() as u32).clamp(1, short);
-        let left = (self.centre[0] - side as f32 / 2.0).round().max(0.0) as u32;
-        let top = (self.centre[1] - side as f32 / 2.0).round().max(0.0) as u32;
+    /// What is kept, as (left, top, width, height) in the picture's pixels,
+    /// whole and inside the picture.
+    pub fn kept(&self) -> (u32, u32, u32, u32) {
+        let frame = self.frame();
+        let width = (frame[0].round() as u32).clamp(1, self.width);
+        let height = (frame[1].round() as u32).clamp(1, self.height);
+        let left = (self.centre[0] - width as f32 / 2.0).round().max(0.0) as u32;
+        let top = (self.centre[1] - height as f32 / 2.0).round().max(0.0) as u32;
         (
-            left.min(self.width - side),
-            top.min(self.height - side),
-            side,
+            left.min(self.width - width),
+            top.min(self.height - height),
+            width,
+            height,
         )
     }
 }
@@ -4674,6 +4693,10 @@ pub enum Action {
     },
     /// Asks for a picture to frame as our profile picture.
     PickProfilePicture,
+    /// Asks for a picture to frame as our business cover.
+    PickCoverPhoto,
+    /// Takes our business cover off.
+    RemoveCoverPhoto,
     /// Crops the framed photo to its circle and makes it its target's.
     ApplyAvatarCrop,
     /// Closes the photo framer without changing any photo.
@@ -4866,7 +4889,22 @@ mod tests {
     #[test]
     fn an_avatar_crop_starts_whole_and_centred() {
         let crop = portrait();
-        assert_eq!(crop.square(), (0, 150, 900));
+        assert_eq!(crop.kept(), (0, 150, 900, 900));
+    }
+
+    #[test]
+    fn a_cover_is_framed_wide_and_stays_on_the_picture() {
+        let mut crop =
+            super::AvatarCrop::new(super::AvatarTarget::Cover, "p.jpg".into(), 1600, 1600);
+        assert_eq!(crop.kept(), (0, 350, 1600, 900));
+        crop.drag([0.0, 9000.0], 400.0);
+        assert_eq!(crop.kept(), (0, 0, 1600, 900));
+        crop.zoom_by(2.0);
+        crop.drag([-9000.0, -9000.0], 400.0);
+        assert_eq!(crop.kept(), (800, 1150, 800, 450));
+        // A picture flatter than the window keeps its whole height.
+        let flat = super::AvatarCrop::new(super::AvatarTarget::Cover, "p.jpg".into(), 4000, 900);
+        assert_eq!(flat.kept(), (1200, 0, 1600, 900));
     }
 
     #[test]
@@ -4875,15 +4913,15 @@ mod tests {
         // At the least zoom the circle spans the short side: it cannot move
         // across, only along the long side.
         crop.drag([500.0, -5000.0], 300.0);
-        assert_eq!(crop.square(), (0, 300, 900));
+        assert_eq!(crop.kept(), (0, 300, 900, 900));
         crop.zoom_by(0.1);
         assert_eq!(crop.zoom, 1.0, "never smaller than the circle");
         crop.zoom_by(100.0);
         assert_eq!(crop.zoom, super::AvatarCrop::MAX_ZOOM);
         for delta in [[9000.0, 9000.0], [-9000.0, -9000.0], [9000.0, -9000.0]] {
             crop.drag(delta, 300.0);
-            let (left, top, side) = crop.square();
-            assert_eq!(side, 225);
+            let (left, top, side, height) = crop.kept();
+            assert_eq!((side, height), (225, 225));
             assert!(left + side <= 900 && top + side <= 1200, "{delta:?}");
         }
     }
@@ -4892,10 +4930,10 @@ mod tests {
     fn dragging_moves_the_picture_with_the_pointer() {
         let mut crop = portrait();
         crop.zoom_by(2.0);
-        let before = crop.square();
+        let before = crop.kept();
         // Dragging right and down shows more of the left and the top.
         crop.drag([30.0, 30.0], 300.0);
-        let after = crop.square();
+        let after = crop.kept();
         assert!(
             after.0 < before.0 && after.1 < before.1,
             "{before:?} {after:?}"

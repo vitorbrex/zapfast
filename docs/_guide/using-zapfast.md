@@ -958,6 +958,12 @@ first time it opens for a chat. A changed picture replaces the old one in
 place, so the cached copy stays visible until the new one arrives. Each size is
 checked at most once every 15 minutes, so reopening chats does not keep asking.
 
+The details of a WhatsApp Business account also show its cover photo, category,
+whether it is open now, its description, address, email and websites. Click the
+day to see the opening hours of the whole week. If your own account is a
+business, **Settings > Account** shows your cover, and **Edit cover** changes or
+removes it.
+
 The contact or group details, opened from the chat header or by right-clicking
 a chat in the list, show a chat's disappearing-messages timer, or **Off** once
 it has been turned off. Click the timer to choose **Off**, **24 hours**,

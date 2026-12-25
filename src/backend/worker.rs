@@ -42,6 +42,7 @@ mod archive_chats;
 mod blocking;
 mod bot_names;
 mod bot_replies;
+mod business;
 mod calls;
 #[cfg(test)]
 mod catch_up_bench;
@@ -9377,11 +9378,11 @@ impl Worker {
             }
             Command::SetGroupPicture { chat, jpeg } => self.set_group_picture(chat, jpeg),
             Command::PickNewGroupPicture => self.pick_new_group_picture(),
-            Command::CropAvatar {
-                target,
-                path,
-                square,
-            } => self.crop_avatar(target, path, square),
+            Command::CropAvatar { target, path, kept } => self.crop_avatar(target, path, kept),
+            Command::FetchBusiness(id) => self.fetch_business(id),
+            Command::PickCoverPhoto => self.pick_cover_photo(),
+            Command::SetCoverPhoto(jpeg) => self.set_cover_photo(jpeg),
+            Command::RemoveCoverPhoto(cover) => self.remove_cover_photo(cover),
             Command::CreateGroup {
                 request,
                 subject,
@@ -10202,6 +10203,8 @@ impl Worker {
                 self.picker_sticker_settled(arrived);
             }
             Command::MeInfo { about } => {
+                // Our own business profile is wanted at the same moment.
+                self.fetch_business(self.me());
                 self.me_about = about;
                 match &self.me_about {
                     Some(about) => {
@@ -10963,12 +10966,12 @@ impl Worker {
         });
     }
 
-    /// Crops a framed picture to its square and makes it `target`'s photo.
+    /// Crops a framed picture to its window and makes it `target`'s photo.
     fn crop_avatar(
         &mut self,
         target: crate::model::AvatarTarget,
         path: PathBuf,
-        square: (u32, u32, u32),
+        kept: (u32, u32, u32, u32),
     ) {
         use crate::model::AvatarTarget;
         let commands = self.commands.clone();
@@ -10979,7 +10982,13 @@ impl Worker {
         tokio::task::spawn_blocking(move || {
             let jpeg = image::open(&path)
                 .map_err(|error| error.to_string())
-                .and_then(|image| square_picture_jpeg(&image, Some(square)));
+                .and_then(|image| match target {
+                    AvatarTarget::Cover => business::cover_picture_jpeg(&image, kept),
+                    _ => {
+                        let (left, top, side, _) = kept;
+                        square_picture_jpeg(&image, Some((left, top, side)))
+                    }
+                });
             match (target, jpeg) {
                 (AvatarTarget::NewGroup, jpeg) => {
                     let result = jpeg.and_then(|jpeg| new_group::stage_picture(&dir, &jpeg));
@@ -10996,6 +11005,9 @@ impl Worker {
                 }
                 (AvatarTarget::Profile, Ok(jpeg)) => {
                     let _ = commands.send(Command::SetProfilePicture(jpeg));
+                }
+                (AvatarTarget::Cover, Ok(jpeg)) => {
+                    let _ = commands.send(Command::SetCoverPhoto(jpeg));
                 }
                 (AvatarTarget::Group(chat), Ok(jpeg)) => {
                     let _ = commands.send(Command::SetGroupPicture {

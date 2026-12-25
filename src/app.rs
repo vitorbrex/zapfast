@@ -417,6 +417,8 @@ pub(crate) struct InfoExpanded {
     pub description: bool,
     /// The groups in common, past the first few.
     pub common_groups: bool,
+    /// A business's hours for the whole week, past today's.
+    pub hours: bool,
 }
 
 /// The "unread messages" divider of the open chat. It stays until another
@@ -5495,6 +5497,37 @@ impl App {
                     );
                 }
             }
+            Event::Business {
+                id,
+                profile,
+                cover_changed,
+            } => match profile {
+                Ok(profile) => {
+                    if cover_changed {
+                        self.stale_images.extend(
+                            profile
+                                .iter()
+                                .filter_map(|profile| profile.cover.as_ref())
+                                .map(|cover| crate::util::image_uri(cover)),
+                        );
+                    }
+                    match profile {
+                        Some(profile) => self.business.insert(id, *profile),
+                        None => self.business.remove(&id),
+                    };
+                }
+                // Asked again the next time it is wanted.
+                Err(()) => {
+                    self.business_asked.remove(&id);
+                }
+            },
+            Event::CoverChanged { id, cover } => {
+                self.stale_images
+                    .extend(cover.iter().map(|(path, _)| crate::util::image_uri(path)));
+                if let Some(profile) = self.business.get_mut(&id) {
+                    (profile.cover, profile.cover_id) = cover.unzip();
+                }
+            }
             Event::Gifs {
                 query,
                 offset,
@@ -6781,6 +6814,12 @@ impl App {
             self.info_expanded = InfoExpanded::default();
             self.info_invite = None;
             self.revalidate_avatar(&chat, true, Instant::now());
+            if self
+                .chat(&chat)
+                .is_some_and(|chat| !chat.is_group() && !chat.is_channel())
+            {
+                self.request_business(&chat, Instant::now());
+            }
             self.info = Some(InfoPanel {
                 chat,
                 view: InfoView::Overview,
@@ -11858,13 +11897,24 @@ impl App {
                 self.backend.send(Command::SetProfile { name, about });
             }
             Action::PickProfilePicture => self.backend.send(Command::PickProfilePicture),
+            Action::PickCoverPhoto => self.backend.send(Command::PickCoverPhoto),
+            Action::RemoveCoverPhoto => {
+                let cover = self
+                    .me
+                    .as_ref()
+                    .and_then(|me| self.business.get(me))
+                    .and_then(|profile| profile.cover_id.clone());
+                if let Some(cover) = cover {
+                    self.backend.send(Command::RemoveCoverPhoto(cover));
+                }
+            }
             Action::ApplyAvatarCrop => {
                 if let Some(crop) = self.avatar_crop.take() {
-                    let square = crop.square();
+                    let kept = crop.kept();
                     self.backend.send(Command::CropAvatar {
                         target: crop.target,
                         path: crop.path,
-                        square,
+                        kept,
                     });
                 }
             }
@@ -11875,6 +11925,7 @@ impl App {
                         crate::model::AvatarTarget::Profile => Command::PickProfilePicture,
                         crate::model::AvatarTarget::Group(chat) => Command::PickGroupPicture(chat),
                         crate::model::AvatarTarget::NewGroup => Command::PickNewGroupPicture,
+                        crate::model::AvatarTarget::Cover => Command::PickCoverPhoto,
                     });
                 }
             }
@@ -12816,6 +12867,11 @@ impl App {
         for account in &mut self.accounts {
             for pictures in [&mut account.avatars, &mut account.avatars_full] {
                 pictures.retain(|_, path| path.as_ref().is_none_or(|path| path.is_file()));
+            }
+            for profile in account.business.values_mut() {
+                if profile.cover.as_ref().is_some_and(|path| !path.is_file()) {
+                    profile.cover = None;
+                }
             }
         }
     }

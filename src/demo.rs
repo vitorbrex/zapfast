@@ -2415,6 +2415,36 @@ fn chat_search_sample(app: &mut App, query: &str) {
 
 /// Opens the info panel on `chat`, listed from the sample's own messages:
 /// the demo has no worker to answer for the archive.
+fn business_sample(app: &mut App, id: &str) {
+    use crate::business::{Business, Day, Hours, Shift};
+    let (cover, _) = sample_files(app);
+    let shift = |open: u32, close: u32| Shift {
+        open: open * 60,
+        close: close * 60,
+    };
+    let day = Day::Shifts(vec![shift(9, 18)]);
+    let mut week: [Day; 7] = std::array::from_fn(|_| day.clone());
+    week[4] = Day::Shifts(vec![shift(9, 12), shift(14, 18)]);
+    week[5] = Day::Appointment;
+    week[6] = Day::Closed;
+    app.business.insert(
+        id.to_owned(),
+        Business {
+            description: "Fresh bread and coffee, baked every morning.".into(),
+            categories: vec!["Bakery".into()],
+            address: Some("12 Example Street, Sample Town".into()),
+            email: Some("hello@example.com".into()),
+            websites: vec!["https://example.com".into()],
+            hours: Some(Hours {
+                timezone: None,
+                week,
+            }),
+            cover: Some(cover),
+            cover_id: Some("sample".into()),
+        },
+    );
+}
+
 fn info_sample(app: &mut App, chat: &str, view: InfoView) {
     let rows = app
         .conversations
@@ -4160,6 +4190,20 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.typing.clear();
                 info_sample(app, "491701111111@s.whatsapp.net", InfoView::Overview);
             }
+            "info-business" | "info-business-hours" => {
+                if let Some(chat) = app.open_chat.clone() {
+                    info_sample(app, &chat, InfoView::Overview);
+                    business_sample(app, &chat);
+                    app.info_expanded.hours = part == "info-business-hours";
+                }
+            }
+            "settings-business" => {
+                app.page = Page::Settings;
+                app.settings_category = Some(crate::ui::settings_list::Category::Account);
+                if let Some(me) = app.me.clone() {
+                    business_sample(app, &me);
+                }
+            }
             "info" | "info-media" | "info-docs" | "info-links" => {
                 let view = match part {
                     "info-media" => InfoView::Media(MediaTab::Media),
@@ -5546,14 +5590,18 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.picture_brush.tool = crate::model::PictureTool::Pixelate;
             }
             // Frames a new profile photo, whole or zoomed in and moved.
-            "avatar-crop" | "avatar-crop-zoom" => {
+            "avatar-crop" | "avatar-crop-zoom" | "cover-crop" => {
                 // Opened from Settings > Account, as in the app.
                 app.page = Page::Settings;
                 app.settings_category = Some(crate::ui::settings_list::Category::Account);
                 let (photo, _) = sample_files(app);
                 let (width, height) = image::image_dimensions(&photo).unwrap_or((4, 3));
                 let mut crop = crate::model::AvatarCrop::new(
-                    crate::model::AvatarTarget::Profile,
+                    if part == "cover-crop" {
+                        crate::model::AvatarTarget::Cover
+                    } else {
+                        crate::model::AvatarTarget::Profile
+                    },
                     photo,
                     width,
                     height,
@@ -12252,6 +12300,9 @@ mod tests {
             "group-info-search",
             "info-docs",
             "info-links",
+            "info-business",
+            "info-business-hours",
+            "settings-business",
             "info-saved",
             "info-edit",
             "info-edit-long",
@@ -12394,6 +12445,7 @@ mod tests {
             "crop",
             "avatar-crop",
             "avatar-crop-zoom",
+            "cover-crop",
             "picture-marks",
             "picture-marks,light",
             "picture-pixelate",
@@ -14576,6 +14628,49 @@ mod tests {
             !drawn.iter().any(|text| text == "Search"),
             "and no longer its English: {drawn:?}"
         );
+    }
+
+    /// A business shows its section, and whether it is open follows the
+    /// clock; anyone else's details have neither.
+    #[test]
+    fn a_business_shows_its_hours_and_a_person_does_not() {
+        let has = |drawn: &[(String, egui::Rect)], text: &str| {
+            drawn.iter().any(|(found, _)| found.contains(text))
+        };
+        // Wednesday 2026-12-23, 10:00 and 20:00 UTC.
+        for (now, state) in [(1_798_020_000, "Open now"), (1_798_056_000, "Closed now")] {
+            let _clock = crate::util::fixed_clock::set(crate::util::fixed_clock::Clock {
+                now,
+                zone: jiff::tz::TimeZone::UTC,
+                twelve_hour: false,
+            });
+            let (ctx, drawn) = painted_texts("info-business");
+            for text in [
+                state,
+                "Business account",
+                "Bakery",
+                "Wednesday",
+                "09:00 - 18:00",
+            ] {
+                assert!(has(&drawn, text), "{text}: {drawn:?}");
+            }
+            assert!(!has(&drawn, "Thursday"), "the week starts folded");
+            let cover = ctx
+                .data(|data| data.get_temp::<egui::Rect>(crate::ui::info::business::cover_id()))
+                .expect("the cover is drawn");
+            assert!((cover.width() / cover.height() - 16.0 / 9.0).abs() < 0.01);
+        }
+        let _clock = crate::util::fixed_clock::set(crate::util::fixed_clock::Clock {
+            now: 1_798_020_000,
+            zone: jiff::tz::TimeZone::UTC,
+            twelve_hour: false,
+        });
+        let (_, drawn) = painted_texts("info-business-hours");
+        assert!(has(&drawn, "Thursday"), "{drawn:?}");
+        let (_, drawn) = painted_texts("info");
+        assert!(!has(&drawn, "Business account"));
+        let (_, drawn) = painted_texts("settings-business");
+        assert!(has(&drawn, "Edit cover"), "{drawn:?}");
     }
 
     /// The info pages open the panel on the sample chat, listed from the

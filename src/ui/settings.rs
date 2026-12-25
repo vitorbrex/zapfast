@@ -2248,6 +2248,7 @@ fn profile(ui: &mut egui::Ui, app: &mut App) {
         .map(crate::util::phone)
         .unwrap_or_else(|| me.clone());
     ui.vertical_centered(|ui| {
+        super::info::business::own_cover(app, ui, PROFILE_AVATAR);
         let picture = app.avatar_full(&me).or_else(|| app.avatar(&me));
         let change_picture = gettext(locale, "Change profile picture");
         if widgets::clickable_avatar(

@@ -5,6 +5,8 @@
 //! room, the list steps aside. In the narrow window mode it is a page of its
 //! own over the chat, with Back.
 
+pub mod business;
+
 use egui::{Align, Color32, CornerRadius, Frame, Margin, Rect, Sense, Stroke, Vec2};
 use egui::{pos2, vec2};
 
@@ -430,7 +432,14 @@ fn overview(app: &mut App, ui: &mut egui::Ui, id: &str, overlay: bool) {
             // Rows reach both edges for their hover; text blocks pad
             // themselves with `padded`.
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add_space(16.0);
+            let cover = (!shown.group && !shown.channel)
+                .then(|| app.business.get(id)?.cover.clone())
+                .flatten();
+            if let Some(cover) = cover {
+                business::cover(app, ui, &cover, PHOTO);
+            } else {
+                ui.add_space(16.0);
+            }
             identity(app, ui, &shown, overlay);
             ui.add_space(8.0);
         });
@@ -737,14 +746,16 @@ fn view_photo(picture: &std::path::Path) -> Action {
     }
 }
 
+/// The panel's profile picture: up to a portrait size.
+const PHOTO: f32 = 120.0;
+
 /// The picture, name, details, actions and members, top to bottom.
 fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     let palette = app.palette;
     let locale = app.locale;
     let id = shown.id.as_str();
     let name = shown.name.as_str();
-    // The photo takes the panel's width, up to a portrait size.
-    let photo = 120.0;
+    let photo = PHOTO;
     let picture = app.avatar_full(id).or_else(|| app.avatar(id));
     let mine = app.me.as_deref() == Some(id);
     let editable = shown.phone.is_some() && !mine;
@@ -761,6 +772,9 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     // A contact's header spaces its lines by hand: name, number and status are
     // one group, and the rows below stand apart from it.
     let contact_header = !shown.group;
+    let business = (contact_header && !shown.channel)
+        .then(|| app.business.get(id).cloned())
+        .flatten();
     let status = if contact_header && !mine {
         contact_status(app, id)
     } else {
@@ -769,6 +783,9 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
     ui.vertical_centered(|ui| {
         if contact_header {
             ui.spacing_mut().item_spacing.y = 0.0;
+        }
+        if business.as_ref().is_some_and(|b| b.cover.is_some()) {
+            business::ring(ui, palette.panel, photo);
         }
         if group_editable {
             group_action = group_photo(app, ui, name, id, photo, picture.as_deref());
@@ -1027,6 +1044,9 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
             ui.add_space(4.0);
             status_line(ui, &palette, &text, color, dot);
         }
+        if let Some(profile) = &business {
+            business::summary(app, ui, profile);
+        }
         // Keep a known timer visible even when the group's permissions make
         // it read-only. An editable chat with no known timer still offers the
         // choice without guessing "Off". Record the marker every frame so a
@@ -1243,6 +1263,9 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
         padded(ui, |ui| {
             super::communities::info_section(app, ui, &community, id, is_announcements)
         });
+    }
+    if let Some(profile) = &business {
+        business::section(app, ui, profile);
     }
     if app.info_media_allowed() {
         divider(ui, &palette);
