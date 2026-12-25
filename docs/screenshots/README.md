@@ -215,3 +215,7 @@ Inside the app the call stays in the bar at the bottom of the chat list. The flo
 | Your business cover | Your business cover |
 | ![Loading screen](120-carregamento-escuro.png) | ![Loading screen](120-carregamento-claro.png) |
 | Loading screen | Loading screen |
+| ![Clearer settings](121-configuracoes-conversas-escuro.png) | ![Clearer settings](121-configuracoes-conversas-claro.png) |
+| Clearer settings | Clearer settings |
+| ![Settings in your language](122-configuracoes-portugues-escuro.png) | ![Settings in your language](122-configuracoes-portugues-claro.png) |
+| Settings in your language | Settings in your language |
