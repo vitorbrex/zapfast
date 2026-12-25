@@ -330,6 +330,7 @@ impl Worker {
             return;
         }
         let notice = Message {
+            deleted_at: None,
             id: id.to_owned(),
             chat: chat.to_owned(),
             sender,

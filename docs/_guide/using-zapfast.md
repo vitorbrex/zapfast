@@ -1060,6 +1060,14 @@ chat back to the list, as on the phone. Until a phone has sent its setting,
 Messages older than the archiving, duplicate deliveries, and history replay
 leave archived chats in place.
 
+Turn on **Keep deleted messages** in Settings, under **Chats**, to keep the
+messages, photos, and files other people delete for everyone. A kept message
+shows **Deleted for everyone** beside its time. Only you see that mark, and
+nothing is sent to the other person, but a reply or reaction to a kept message
+can reveal that you still have it. It is off by default, applies to deletions
+from then on, and works on this computer only. A file you had not downloaded
+may no longer be available. Messages you delete yourself are still removed.
+
 The search icon in a chat's header (`Ctrl+F`) opens a pane listing that
 chat's matches, newest first, ignoring case and accents as the search bar
 does. Its calendar narrows them to one day.

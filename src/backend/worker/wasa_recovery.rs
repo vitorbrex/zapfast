@@ -244,6 +244,7 @@ mod tests {
             .archive
             .insert_message(
                 &Message {
+                    deleted_at: None,
                     id: "REPLY-A".into(),
                     chat: BOT.into(),
                     sender: BOT.into(),
@@ -308,6 +309,7 @@ mod tests {
             .archive
             .insert_message(
                 &Message {
+                    deleted_at: None,
                     id: "REPLY-R".into(),
                     chat: BOT.into(),
                     sender: BOT.into(),

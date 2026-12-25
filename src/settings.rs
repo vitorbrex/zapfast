@@ -542,6 +542,9 @@ pub struct Settings {
     /// with the phone's "Keep chats archived". Off, a new message brings the
     /// chat back to the list.
     pub keep_chats_archived: bool,
+    /// Messages other people delete for everyone stay here, with a mark only
+    /// this app shows.
+    pub keep_deleted_messages: bool,
     /// Look up addresses and show maps, which tells the map services what is
     /// typed in the location dialog and which spots are looked at.
     pub show_maps: bool,
@@ -760,6 +763,7 @@ impl Default for Settings {
             group_sounds: true,
             download_folder: None,
             keep_chats_archived: true,
+            keep_deleted_messages: false,
             show_maps: true,
             sync_whatsapp_lists: true,
             proxy: String::new(),

@@ -660,6 +660,26 @@ pub struct Message {
     /// JPEG preview sent with an attachment or link.
     #[serde(default)]
     pub thumbnail: Option<Vec<u8>>,
+    /// When someone else deleted it for everyone while this app kept it.
+    #[serde(default)]
+    pub deleted_at: Option<i64>,
+}
+
+impl Message {
+    /// Deleted for everyone by someone else, but still readable here.
+    pub fn kept_after_deletion(&self) -> bool {
+        self.deleted_at.is_some() && !matches!(self.content, Content::Revoked)
+    }
+
+    /// Received, with content worth keeping once its sender deletes it.
+    /// Placeholders have nothing to keep.
+    pub fn can_outlive_deletion(&self) -> bool {
+        !self.from_me
+            && !matches!(
+                self.content,
+                Content::Revoked | Content::Unsupported { .. } | Content::PhoneOnly { .. }
+            )
+    }
 }
 
 /// Raw WhatsApp mention token and its canonical id.
@@ -4790,6 +4810,8 @@ pub enum Action {
     SetDownloadFolder(Option<PathBuf>),
     /// Keeps archived chats archived when a new message comes, or not.
     SetKeepChatsArchived(bool),
+    /// Keeps messages other people delete for everyone, or not.
+    SetKeepDeletedMessages(bool),
     /// Turns bidirectional WhatsApp Lists sync on or off across accounts.
     SetSyncWhatsAppLists(bool),
     /// Saves the proxy setting and reconnects. Empty follows the environment.
@@ -6237,6 +6259,7 @@ mod tests {
 
     fn row(id: &str, timestamp: i64, content: Content) -> Message {
         Message {
+            deleted_at: None,
             id: id.into(),
             chat: "1@s.whatsapp.net".into(),
             sender: "1@s.whatsapp.net".into(),

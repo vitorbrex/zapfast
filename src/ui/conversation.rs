@@ -3948,6 +3948,10 @@ fn download_fraction(view: &View<'_>, message: &Message) -> Option<f32> {
 
 /// Protocol album parent carried by pictures and ordinary videos.
 fn album_id(message: &Message) -> Option<&str> {
+    // An album has one footer, which could not say which picture was deleted.
+    if message.kept_after_deletion() {
+        return None;
+    }
     match &message.content {
         Content::Image { media, .. }
         | Content::Video {
@@ -5706,6 +5710,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
                                         .map(|(name, text)| (name.as_str(), text.as_str())),
                                     forwarded: message.forwarded,
                                     edited: last.edited,
+                                    deleted: last.kept_after_deletion(),
                                     starred: view.starred.is_some_and(|ids| ids.contains(&last.id)),
                                     pinned: view.pins.is_some_and(|ids| ids.contains(&last.id)),
                                     reactions: &reactions,
@@ -7643,6 +7648,8 @@ fn bubble_frame(
         if over_picture && let Some(picture) = slot {
             footer_over_picture(ui, view, message, picture, starred, pinned, actions);
         } else {
+            // A kept picture's footer goes under it, not in its middle.
+            let slot = slot.filter(|_| !uncaptioned_picture(message));
             footer(ui, view, last, slot, starred, pinned, actions);
         }
         if matches!(message.content, Content::Poll { .. }) {
@@ -8670,12 +8677,34 @@ fn footer_width(
     // grows that bubble's footer by one slot each.
     let marks =
         if starred { FOOTER_MARK_SLOT } else { 0.0 } + if pinned { FOOTER_MARK_SLOT } else { 0.0 };
-    time + edited + not_sent + if message.from_me { 19.0 } else { 0.0 } + marks
+    let deleted = if message.kept_after_deletion() {
+        FOOTER_MARK
+            + 4.0
+            + ui.painter()
+                .layout_no_wrap(
+                    crate::i18n::gettext(locale, "Deleted for everyone").into_owned(),
+                    time_font(),
+                    Color32::WHITE,
+                )
+                .size()
+                .x
+            + FOOTER_MARK_GAP
+    } else {
+        0.0
+    };
+    time + edited + deleted + not_sent + if message.from_me { 19.0 } else { 0.0 } + marks
 }
 
 /// Whether the message's time and ticks sit over its picture rather than
 /// on a line of their own: a picture without a caption, as in WhatsApp.
 fn time_over_picture(message: &Message) -> bool {
+    // The mark of a kept message needs a line of its own to be readable.
+    !message.kept_after_deletion() && uncaptioned_picture(message)
+}
+
+/// Whether the message is only a picture, so the room its content hands back
+/// for the footer is the picture itself.
+fn uncaptioned_picture(message: &Message) -> bool {
     matches!(
         message.content,
         Content::Image { caption: None, .. }
@@ -8934,6 +8963,13 @@ fn footer(
         font.clone(),
         palette.secondary,
     );
+    let deleted = message.kept_after_deletion().then(|| {
+        ui.painter().layout_no_wrap(
+            crate::i18n::gettext(view.locale, "Deleted for everyone").into_owned(),
+            time_font(),
+            palette.secondary,
+        )
+    });
     let edited = message.edited.then(|| {
         ui.painter().layout_no_wrap(
             crate::i18n::gettext(view.locale, "edited").into_owned(),
@@ -8954,6 +8990,9 @@ fn footer(
     let tick_width = if message.from_me { 19.0 } else { 0.0 };
     let width = time.size().x
         + edited.as_ref().map_or(0.0, |galley| galley.size().x + 4.0)
+        + deleted.as_ref().map_or(0.0, |galley| {
+            galley.size().x + FOOTER_MARK + 4.0 + FOOTER_MARK_GAP
+        })
         + failed.as_ref().map_or(0.0, |galley| galley.size().x + 6.0)
         + tick_width;
     let rect = match slot {
@@ -9013,6 +9052,25 @@ fn footer(
             pos2(x, rect.center().y - edited.size().y / 2.0),
             edited,
             palette.dim,
+        );
+    }
+    if let Some(deleted) = deleted {
+        x -= deleted.size().x + FOOTER_MARK_GAP;
+        ui.painter().galley(
+            pos2(x, rect.center().y - deleted.size().y / 2.0),
+            deleted,
+            palette.secondary,
+        );
+        x -= FOOTER_MARK + 4.0;
+        theme::paint_icon(
+            ui,
+            Icon::Ban,
+            Rect::from_center_size(
+                pos2(x + FOOTER_MARK / 2.0, rect.center().y),
+                Vec2::splat(FOOTER_MARK),
+            ),
+            FOOTER_MARK,
+            palette.secondary,
         );
     }
     if let Some(failed) = failed {
@@ -11445,6 +11503,7 @@ fn carousel(
 /// would repeat on each card in copied transcripts.
 fn carousel_row(message: &Message, index: usize, card: &crate::model::InteractiveCard) -> Message {
     Message {
+        deleted_at: None,
         id: format!("{}-card-{index}", message.id),
         chat: message.chat.clone(),
         sender: message.sender.clone(),
@@ -15495,6 +15554,7 @@ mod tests {
     fn batch_revoke_requires_every_selected_message_to_be_eligible() {
         let now = crate::util::now();
         let first = Message {
+            deleted_at: None,
             id: "first".into(),
             chat: "synthetic-chat".into(),
             sender: "me".into(),
@@ -15892,6 +15952,7 @@ END:VCARD"
         let mut attachment = media(Some(640), Some(480));
         attachment.album = album.map(str::to_owned);
         Message {
+            deleted_at: None,
             id: id.into(),
             chat: "chat@example".into(),
             sender: sender.into(),
@@ -15945,6 +16006,25 @@ END:VCARD"
     }
 
     /// The phone groups a run of pictures that carry no album id (#733).
+    #[test]
+    fn a_kept_deleted_picture_leaves_its_album_and_carries_its_own_mark() {
+        let mut row = crate::archive::tests::message("a@g.us", "p", 100, false);
+        let mut media = media(Some(400), Some(300));
+        media.album = Some("album".into());
+        row.content = Content::Image {
+            motion: None,
+            caption: None,
+            media,
+        };
+        assert_eq!(album_id(&row), Some("album"));
+        assert!(time_over_picture(&row));
+        row.deleted_at = Some(200);
+        assert_eq!(album_id(&row), None);
+        assert!(!time_over_picture(&row));
+        row.content = Content::Revoked;
+        assert!(!row.kept_after_deletion());
+    }
+
     #[test]
     fn four_pictures_in_a_row_group_without_an_album_id() {
         let mut messages: Vec<_> = ["one", "two", "three", "four", "five"]
@@ -16020,6 +16100,7 @@ END:VCARD"
 
     fn message(content: Content) -> Message {
         Message {
+            deleted_at: None,
             id: "m1".into(),
             chat: "peer@s.whatsapp.net".into(),
             sender: "me".into(),
@@ -17287,6 +17368,7 @@ END:VCARD"
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
         let mut message = Message {
+            deleted_at: None,
             id: "fixture".into(),
             chat: "1@s.whatsapp.net".into(),
             sender: "me@s.whatsapp.net".into(),
@@ -17549,6 +17631,7 @@ mod reaction_tests {
 
     fn with_reactions(reactions: Vec<Reaction>) -> Message {
         Message {
+            deleted_at: None,
             id: "m1".into(),
             chat: "a@s.whatsapp.net".into(),
             sender: "a@s.whatsapp.net".into(),

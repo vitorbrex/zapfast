@@ -1440,6 +1440,7 @@ impl Worker {
         );
         media.path = Some(sticker.file.clone());
         let row = Message {
+            deleted_at: None,
             id: id.to_owned(),
             chat,
             sender: self.me(),

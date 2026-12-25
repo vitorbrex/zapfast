@@ -1126,6 +1126,7 @@ impl Worker {
             entry.caller.clone().unwrap_or_else(|| entry.chat.clone())
         };
         let message = Message {
+            deleted_at: None,
             id,
             chat: entry.chat.clone(),
             sender,
@@ -2460,6 +2461,7 @@ mod tests {
         let me = "4917000000001@s.whatsapp.net";
         let peer = "4917000000002@s.whatsapp.net";
         let call = |chat: &str, id: &str| Message {
+            deleted_at: None,
             id: id.to_owned(),
             chat: chat.to_owned(),
             sender: me.to_owned(),

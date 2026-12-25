@@ -25,6 +25,8 @@ pub struct MessageLabel<'a> {
     pub reply_to: Option<(&'a str, &'a str)>,
     pub forwarded: bool,
     pub edited: bool,
+    /// Deleted for everyone by someone else, but kept here.
+    pub deleted: bool,
     /// The star and pin marks beside the time.
     pub starred: bool,
     pub pinned: bool,
@@ -131,6 +133,9 @@ pub fn message_label(locale: Locale, label: &MessageLabel<'_>) -> String {
     }
     if label.edited {
         parts.push(gettext(locale, "edited").into_owned());
+    }
+    if label.deleted {
+        parts.push(gettext(locale, "deleted for everyone").into_owned());
     }
     if label.starred {
         parts.push(gettext(locale, "starred").into_owned());
@@ -471,6 +476,7 @@ mod tests {
 
     fn base<'a>() -> MessageLabel<'a> {
         MessageLabel {
+            deleted: false,
             day: None,
             notices: &[],
             unread: false,

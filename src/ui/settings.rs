@@ -83,6 +83,7 @@ fn row_icon(source: &str) -> Option<Icon> {
         "Fetch older history" => Icon::RotateLeft,
         "Pause other media while recording or playing" => Icon::MicOff,
         "Keep chats archived" => Icon::Archive,
+        "Keep deleted messages" => Icon::Trash,
         "Locked chats code" => Icon::Key,
         // Notifications
         "Desktop notifications" => Icon::Bell,
@@ -1095,6 +1096,15 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         app.settings.keep_chats_archived,
         |keep, app| app.actions.push(Action::SetKeepChatsArchived(keep)),
+    );
+    chats.switch(
+        translated(locale, "Keep deleted messages"),
+        translated(
+            locale,
+            "Messages and photos others delete for everyone stay here with a mark only you see.",
+        ),
+        app.settings.keep_deleted_messages,
+        |keep, app| app.actions.push(Action::SetKeepDeletedMessages(keep)),
     );
     chats.group(None);
     chats.row(

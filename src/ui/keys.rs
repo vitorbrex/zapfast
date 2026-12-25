@@ -1501,6 +1501,7 @@ mod tests {
         let conversation = app.conversations.entry(chat.clone()).or_default();
         for (index, (id, content)) in messages.into_iter().enumerate() {
             conversation.messages.push(crate::model::Message {
+                deleted_at: None,
                 id: id.into(),
                 chat: chat.clone(),
                 sender: chat.clone(),

@@ -1755,6 +1755,9 @@ impl App {
             account.backend.send(Command::SetKeepChatsArchived(
                 app.settings.keep_chats_archived,
             ));
+            account.backend.send(Command::SetKeepDeletedMessages(
+                app.settings.keep_deleted_messages,
+            ));
             account.backend.send(Command::SetSyncWhatsAppLists(
                 app.settings.sync_whatsapp_lists,
             ));
@@ -2569,6 +2572,9 @@ impl App {
         account.backend.send(Command::SetKeepChatsArchived(
             self.settings.keep_chats_archived,
         ));
+        account.backend.send(Command::SetKeepDeletedMessages(
+            self.settings.keep_deleted_messages,
+        ));
         account.backend.send(Command::SetSyncWhatsAppLists(
             self.settings.sync_whatsapp_lists,
         ));
@@ -3147,7 +3153,7 @@ impl App {
             return;
         }
         let account = self.account().id.clone();
-        if matches!(message.content, Content::Revoked) {
+        if matches!(message.content, Content::Revoked) || message.kept_after_deletion() {
             self.pending_notifications.retain(|pending| {
                 pending.account != account
                     || pending.chat != message.chat
@@ -12413,6 +12419,13 @@ impl App {
                         .send(Command::SetDownloadFolder(folder.clone()));
                 }
             }
+            Action::SetKeepDeletedMessages(keep) => {
+                self.settings.keep_deleted_messages = keep;
+                self.mark_settings_dirty();
+                for account in &self.accounts {
+                    account.backend.send(Command::SetKeepDeletedMessages(keep));
+                }
+            }
             Action::SetKeepChatsArchived(keep) => {
                 self.settings.keep_chats_archived = keep;
                 self.mark_settings_dirty();
@@ -19071,6 +19084,7 @@ mod tests {
         theirs.unread = 1;
         app.accounts[1].chats.push(theirs);
         let message = |id: &str| Message {
+            deleted_at: None,
             id: id.into(),
             chat: chat.into(),
             sender: chat.into(),
@@ -19134,6 +19148,14 @@ mod tests {
             std::iter::from_fn(|| commands.try_recv().ok())
                 .any(|command| matches!(command, Command::SetKeepChatsArchived(false))),
             "the hidden account unarchives on new messages too"
+        );
+        assert!(!app.settings.keep_deleted_messages, "off until asked for");
+        app.apply(Action::SetKeepDeletedMessages(true), &ctx);
+        assert!(app.settings.keep_deleted_messages);
+        assert!(
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .any(|command| matches!(command, Command::SetKeepDeletedMessages(true))),
+            "the hidden account keeps deleted messages too"
         );
     }
 
@@ -25374,6 +25396,7 @@ mod tests {
 
     fn message(chat: &str, id: &str, timestamp: i64) -> Message {
         Message {
+            deleted_at: None,
             id: id.into(),
             chat: chat.into(),
             sender: chat.into(),
@@ -32724,6 +32747,7 @@ mod name_tests {
             "a short number is not a mention"
         );
         let message = Message {
+            deleted_at: None,
             id: "m".into(),
             chat: "1@s.whatsapp.net".into(),
             sender: "1@s.whatsapp.net".into(),
@@ -33043,6 +33067,7 @@ mod app_lock_tests {
         chat.unread = 1;
         app.chats = vec![chat];
         Message {
+            deleted_at: None,
             id: "m1".into(),
             chat: CHAT.into(),
             sender: CHAT.into(),
@@ -33692,6 +33717,7 @@ mod app_lock_tests {
         app.accounts[0].chats.push(first_chat);
 
         let first_msg = Message {
+            deleted_at: None,
             id: "m-first".into(),
             chat: CHAT.into(),
             sender: CHAT.into(),
@@ -33899,6 +33925,7 @@ mod app_lock_tests {
         multi.active = 0;
 
         let shared = Message {
+            deleted_at: None,
             id: "shared-id".into(),
             chat: CHAT.into(),
             sender: CHAT.into(),

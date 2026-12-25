@@ -189,6 +189,10 @@ name or description, in the interface language or in English.
   whose phone has not sent its own **Keep chats archived**; once a phone has,
   ZapFast follows the phone for that account. It does not change the phone's
   setting.
+- **Keep deleted messages**: off by default. When on, messages other people
+  delete for everyone stay readable here, marked **Deleted for everyone**. The
+  mark is stored on this computer and never sent. Turning it off affects later
+  deletions; messages already kept stay. Applies to all accounts here.
 - **Pause other media while recording or playing**: pause music and videos in
   other apps while you record, or while a voice message, audio, or video plays
   with sound, and resume them afterwards. Linux and Windows only.

@@ -796,6 +796,7 @@ mod tests {
 
     fn call(chat: &str, id: &str, from_me: bool, timestamp: i64, status: CallStatus) -> Message {
         Message {
+            deleted_at: None,
             id: id.to_owned(),
             chat: chat.to_owned(),
             sender: chat.to_owned(),

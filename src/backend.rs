@@ -920,6 +920,8 @@ pub enum Command {
     /// Whether archived chats stay archived when a new message arrives or is
     /// sent; when not, a new message unarchives the chat here.
     SetKeepChatsArchived(bool),
+    /// Whether messages other people delete for everyone stay readable here.
+    SetKeepDeletedMessages(bool),
     /// Whether labels sync bidirectionally with WhatsApp Lists on the phone.
     SetSyncWhatsAppLists(bool),
     /// The machine woke up from sleep: a link open across it can still look

@@ -531,6 +531,7 @@ impl Worker {
         }
         let selectable = draft.selectable();
         let row = Message {
+            deleted_at: None,
             id: created.id.clone(),
             chat: chat.clone(),
             sender: self.me(),

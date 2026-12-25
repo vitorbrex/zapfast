@@ -273,6 +273,7 @@ const RTL_NUMBERS: &str = "لدي ٤٥ رسالة، الساعة ١٢:٣٠\nعن
 
 fn message(chat: &str, id: &str, from_me: bool, timestamp: i64, content: Content) -> Message {
     Message {
+        deleted_at: None,
         id: id.to_owned(),
         chat: chat.to_owned(),
         sender: if from_me {
@@ -4956,6 +4957,46 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // Ada shares where she is now.
             // A named place we sent and one we received, each on its real map.
+            // Messages someone deleted for everyone and this app kept.
+            "deleted-kept" => {
+                let ada = SAMPLES[0].id;
+                let now = crate::util::now();
+                let dir = app.dirs.media_cache_dir();
+                let mut picture = media(
+                    "image/jpeg",
+                    stock::ENGINE.bytes.len() as u64,
+                    Some(stock::ENGINE.width),
+                    Some(stock::ENGINE.height),
+                );
+                picture.path = Some(stock::save_photo(&dir, stock::ENGINE));
+                let contents = [
+                    Content::Image {
+                        motion: None,
+                        caption: None,
+                        media: picture,
+                    },
+                    Content::text(
+                        "The committee meets on Thursday, but please keep that between us until \
+                         they announce it.",
+                    ),
+                    Content::text("Never mind"),
+                ];
+                if let Some(conversation) = app.conversations.get_mut(ada) {
+                    for (index, content) in contents.into_iter().enumerate() {
+                        let mut row = message(
+                            ada,
+                            &format!("ada-deleted-{index}"),
+                            false,
+                            now - 180 + 60 * index as i64,
+                            content,
+                        );
+                        row.deleted_at = Some(now);
+                        conversation.messages.push(row);
+                    }
+                }
+                app.open_chat = Some(ada.to_owned());
+                app.scroll_to_bottom = true;
+            }
             "location-sent" => {
                 let ada = SAMPLES[0].id;
                 let now = crate::util::now();
@@ -15167,6 +15208,31 @@ mod tests {
     }
 
     /// Every text a frame of `page` paints, with where it painted it.
+    #[test]
+    fn a_kept_message_says_it_was_deleted_for_everyone() {
+        let count = |page: &str| {
+            painted_texts(page)
+                .1
+                .iter()
+                .filter(|(text, _)| text == "Deleted for everyone")
+                .count()
+        };
+        assert_eq!(count("deleted-kept"), 3, "the picture and both texts");
+        // The picture's mark sits under it, next to the bubble below, rather
+        // than across the middle of the picture.
+        let texts = painted_texts("deleted-kept").1;
+        let top = |wanted: &str| {
+            texts
+                .iter()
+                .filter(|(text, _)| text.starts_with(wanted))
+                .map(|(_, rect)| rect.top())
+                .fold(f32::INFINITY, f32::min)
+        };
+        let gap = top("The committee meets") - top("Deleted for everyone");
+        assert!((0.0..48.0).contains(&gap), "{gap}");
+        assert_eq!(count("location-sent"), 0);
+    }
+
     fn painted_texts(page: &str) -> (egui::Context, Vec<(String, egui::Rect)>) {
         let mut app = app();
         let ctx = egui::Context::default();
