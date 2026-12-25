@@ -258,10 +258,23 @@ pub enum Command {
     FetchLinkPreview {
         url: String,
     },
+    /// Looks up places by what is typed in the location dialog.
+    FindPlaces {
+        query: String,
+    },
+    /// Looks up the address at a spot.
+    DescribeSpot {
+        spot: crate::geo::Spot,
+    },
+    /// Draws the map around a spot, or finds the one already drawn.
+    FetchMap {
+        spot: crate::geo::Spot,
+    },
     SendLocation {
         chat: ChatId,
         latitude: f64,
         longitude: f64,
+        place: crate::places::PlaceName,
         quoting: Option<crate::model::ReplyTarget>,
     },
     ReplyInteractive {
@@ -1474,6 +1487,20 @@ pub enum Event {
         url: String,
         preview: Option<crate::model::ComposedPreview>,
     },
+    /// The places found for `query`, or `None` when nobody answered.
+    PlacesFound {
+        query: String,
+        places: Option<Vec<crate::places::Place>>,
+    },
+    SpotDescribed {
+        spot: crate::geo::Spot,
+        address: Option<String>,
+    },
+    /// The map around `spot`, or `None` when it could not be drawn.
+    MapReady {
+        spot: crate::geo::Spot,
+        map: Option<std::path::PathBuf>,
+    },
     InteractiveReplyState {
         chat: ChatId,
         message: String,
@@ -2077,6 +2104,7 @@ pub enum Unsent {
     Location {
         latitude: f64,
         longitude: f64,
+        place: crate::places::PlaceName,
     },
     Voice(Vec<f32>),
     Files {

@@ -956,6 +956,8 @@ pub struct App {
     /// applied: they update that account only, never the window's composer,
     /// dialogs, playback, or read state.
     events_hidden: bool,
+    /// The maps drawn so far, by spot. They belong to no account.
+    pub maps: HashMap<crate::places::MapKey, crate::places::MapState>,
     /// A newer release than this build, once GitHub has said so.
     pub update: Option<crate::updates::Release>,
     /// The user closed the update banner. Memory only, never saved, so the
@@ -2099,6 +2101,7 @@ impl App {
             prefilled: None,
             deferred_account_actions: Vec::new(),
             events_hidden: false,
+            maps: HashMap::new(),
             update: None,
             update_banner_dismissed: false,
             last_update_check: None,
@@ -5068,6 +5071,15 @@ impl App {
                 }
             }
             Event::LinkPreview { url, preview } => self.link_preview_arrived(url, preview),
+            Event::PlacesFound { query, places } => self.places_found(&query, places),
+            Event::SpotDescribed { spot, address } => self.spot_described(spot, address),
+            Event::MapReady { spot, map } => {
+                let state = match map {
+                    Some(path) => crate::places::MapState::Ready(path),
+                    None => crate::places::MapState::Failed(Instant::now()),
+                };
+                self.maps.insert(crate::places::map_key(spot), state);
+            }
             Event::Call(update) => self.handle_call_update(*update),
             Event::PhoneOnlyCall(update) => self.handle_phone_only_call(*update),
             Event::CallDevices(devices) => {
@@ -7404,14 +7416,23 @@ impl App {
             Unsent::Location {
                 latitude,
                 longitude,
+                place,
             } => {
-                let spot = crate::geo::Spot {
+                let at = crate::geo::Spot {
                     latitude,
                     longitude,
-                }
-                .text();
+                };
+                let spot = at.text();
                 if open && self.dialog.is_none() {
-                    self.location_draft = spot;
+                    self.location_draft = if place == Default::default() {
+                        spot
+                    } else {
+                        self.place_search.choose(crate::places::Place {
+                            label: place,
+                            spot: at,
+                            missing_number: None,
+                        })
+                    };
                     self.dialog = Some(Dialog::SendLocation(chat));
                 } else {
                     self.restore_text(&chat, spot);
@@ -8378,6 +8399,31 @@ impl App {
         }
     }
 
+    /// Takes the suggestions for what is still in the location dialog.
+    pub(crate) fn places_found(&mut self, query: &str, places: Option<Vec<crate::places::Place>>) {
+        let search = &mut self.place_search;
+        if search.waiting && search.text.trim() == query {
+            search.waiting = false;
+            search.failed = places.is_none();
+            search.found = places.unwrap_or_default();
+        }
+    }
+
+    /// Names the spot in the location dialog. The spot stays as it was typed.
+    pub(crate) fn spot_described(&mut self, spot: crate::geo::Spot, address: Option<String>) {
+        let search = &mut self.place_search;
+        if address.is_some() && crate::geo::spot(&search.text) == Some(spot) {
+            search.chosen = Some(crate::places::Place {
+                label: crate::places::PlaceName {
+                    name: None,
+                    address,
+                },
+                spot,
+                missing_number: None,
+            });
+        }
+    }
+
     /// Sends the spot the dialog read. A refusal brings the dialog back with
     /// the spot in it, since the composer cannot hold one.
     fn send_location(
@@ -8385,12 +8431,14 @@ impl App {
         chat: ChatId,
         latitude: f64,
         longitude: f64,
+        place: crate::places::PlaceName,
         quoting: Option<crate::model::ReplyTarget>,
     ) {
         self.backend.send(Command::SendLocation {
             chat,
             latitude,
             longitude,
+            place,
             quoting,
         });
         self.follow_outgoing();
@@ -9300,10 +9348,12 @@ impl App {
                 Action::SendLocation {
                     latitude,
                     longitude,
+                    place,
                     ..
                 } => Unsent::Location {
                     latitude: *latitude,
                     longitude: *longitude,
+                    place: place.clone(),
                 },
                 _ => Unsent::Text(String::new()),
             };
@@ -9680,13 +9730,23 @@ impl App {
                     self.reply_to = None;
                 }
             }
+            Action::FindPlaces(query) => self.backend.send(Command::FindPlaces { query }),
+            Action::DescribeSpot(spot) => self.backend.send(Command::DescribeSpot { spot }),
+            Action::FetchMap(spot) => {
+                let key = crate::places::map_key(spot);
+                if self.maps.get(&key) != Some(&crate::places::MapState::Loading) {
+                    self.maps.insert(key, crate::places::MapState::Loading);
+                    self.backend.send(Command::FetchMap { spot });
+                }
+            }
             Action::SendLocation {
                 chat,
                 latitude,
                 longitude,
+                place,
                 quoting,
             } => {
-                self.send_location(chat, latitude, longitude, quoting);
+                self.send_location(chat, latitude, longitude, place, quoting);
                 self.reply_to = None;
                 self.location_draft.clear();
                 self.dialog = None;
@@ -26013,6 +26073,7 @@ mod tests {
                 chat: chat.into(),
                 latitude: -23.5505,
                 longitude: -46.6333,
+                place: Default::default(),
                 quoting: None,
             },
             &egui::Context::default(),
@@ -26033,6 +26094,7 @@ mod tests {
                 Unsent::Location {
                     latitude: -23.5505,
                     longitude: -46.6333,
+                    place: Default::default(),
                 },
                 Refusal::Offline,
             ))
@@ -26040,6 +26102,31 @@ mod tests {
         app.handle_events();
         assert_eq!(app.dialog, Some(Dialog::SendLocation(chat.into())));
         assert_eq!(app.location_draft, "-23.55050, -46.63330");
+
+        // A place taken from the suggestions comes back with its name.
+        let place = crate::places::PlaceName {
+            name: Some("Example Museum".into()),
+            address: Some("Example Street, 15".into()),
+        };
+        app.dialog = None;
+        app.location_draft.clear();
+        events
+            .send(refused(
+                chat,
+                None,
+                Unsent::Location {
+                    latitude: -23.5505,
+                    longitude: -46.6333,
+                    place: place.clone(),
+                },
+                Refusal::Offline,
+            ))
+            .unwrap();
+        app.handle_events();
+        assert_eq!(app.location_draft, "Example Museum, Example Street, 15");
+        let chosen = app.place_search.chosen.as_ref().expect("the place is kept");
+        assert_eq!(chosen.label, place);
+        assert_eq!(chosen.spot.latitude, -23.5505);
     }
 
     /// A refusal that arrives late never replaces a dialog opened since, and
@@ -26055,6 +26142,7 @@ mod tests {
         let spot = Unsent::Location {
             latitude: -23.5505,
             longitude: -46.6333,
+            place: Default::default(),
         };
 
         // The reader opened a second location dialog and typed another spot.

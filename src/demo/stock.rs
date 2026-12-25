@@ -38,6 +38,9 @@ pub const SPACEWALK: Photo = photo!("spacewalk.jpg", 900, 1200);
 /// Spotifast's logo, for its link preview.
 pub const SPOTIFAST: Photo = photo!("spotifast.png", 256, 256);
 
+/// The map around Baker Street station, as the app draws one.
+pub const MAP: &[u8] = include_bytes!("../../assets/demo/maps/baker-street.png");
+
 /// The pictures `thumbnail_for` cycles through.
 const PHOTOS: [Photo; 5] = [LAUNCH, ENGINE, VENUE, DUSK, SPACEWALK];
 

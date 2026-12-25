@@ -542,6 +542,9 @@ pub struct Settings {
     /// with the phone's "Keep chats archived". Off, a new message brings the
     /// chat back to the list.
     pub keep_chats_archived: bool,
+    /// Look up addresses and show maps, which tells the map services what is
+    /// typed in the location dialog and which spots are looked at.
+    pub show_maps: bool,
     /// Sync labels bidirectionally with WhatsApp Custom Lists and Business
     /// Labels. Off, labels stay local on this computer without deleting any
     /// existing labels or memberships.
@@ -757,6 +760,7 @@ impl Default for Settings {
             group_sounds: true,
             download_folder: None,
             keep_chats_archived: true,
+            show_maps: true,
             sync_whatsapp_lists: true,
             proxy: String::new(),
             remembered_call_proxy: None,

@@ -3317,6 +3317,7 @@ fn edit_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
         account_receipts_off: app.account_receipts_off,
         copy_rows: None,
         download_progress: app.download_progress.get(&chat.id),
+        maps: app.settings.show_maps.then_some(&app.maps),
         full_width: false,
         selecting: false,
         motion_playing: None,
@@ -3932,6 +3933,8 @@ struct View<'a> {
     copy_rows: Option<&'a std::sync::Mutex<Vec<crate::transcript::Row>>>,
     /// How far this chat's downloading attachments have got, by message.
     download_progress: Option<&'a HashMap<String, u8>>,
+    /// The maps around spots, or `None` when they are turned off.
+    maps: Option<&'a HashMap<crate::places::MapKey, crate::places::MapState>>,
     /// Bubbles may take the whole column up to the usual cap, as in a narrow
     /// panel beside a call, instead of a share of it.
     full_width: bool,
@@ -4306,6 +4309,7 @@ pub(crate) fn call_chat_bubbles(
         video: &app.video,
         copy_rows: None,
         download_progress: app.download_progress.get(chat_id),
+        maps: app.settings.show_maps.then_some(&app.maps),
         full_width: true,
     };
     let mut actions = Vec::new();
@@ -4606,6 +4610,7 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         copy_rows: (!app.selection.as_ref().is_some_and(|(id, _)| *id == chat.id))
             .then_some(app.copy_rows.as_ref()),
         download_progress: app.download_progress.get(&chat.id),
+        maps: app.settings.show_maps.then_some(&app.maps),
         full_width: false,
     };
     let mut actions = Vec::new();
@@ -9525,6 +9530,7 @@ pub(crate) fn list_menu(
         account_receipts_off: app.account_receipts_off,
         copy_rows: Some(app.copy_rows.as_ref()),
         download_progress: app.download_progress.get(&chat.id),
+        maps: app.settings.show_maps.then_some(&app.maps),
         full_width: false,
         selecting: false,
         motion_playing: None,
@@ -12873,7 +12879,7 @@ fn preview_layout(
 
 /// A location as a card: a map across the top, then, when there is one, a
 /// pinned title and its detail lines. The map is WhatsApp's preview when it
-/// sent one, else one drawn here. The whole card opens the spot in a map.
+/// sent one, else the real one around the spot. The whole card opens the spot in a map.
 /// Returns where the map was laid out.
 #[expect(clippy::too_many_arguments)]
 fn location_card(
@@ -12917,7 +12923,27 @@ fn location_card(
                         .corner_radius(radius)
                         .paint_at(ui, map);
                 }
-                None => paint_map(ui, &palette, map, radius, (latitude, longitude)),
+                None => {
+                    let spot = Spot {
+                        latitude,
+                        longitude,
+                    };
+                    let ground = palette.bubble_inset_fill();
+                    match view.maps {
+                        Some(maps) => {
+                            let state = maps.get(&crate::places::map_key(spot));
+                            if super::locations::paint_map(
+                                ui, &palette, ground, state, map, radius, true,
+                            ) {
+                                actions.push(Action::FetchMap(spot));
+                            }
+                        }
+                        None => {
+                            ui.painter().rect_filled(map, radius, ground);
+                            super::locations::paint_no_map(ui, &palette, map);
+                        }
+                    }
+                }
             }
         }
         if let Some(title) = title {
@@ -12971,144 +12997,12 @@ fn location_card(
 /// A location's map is this much as tall as it is wide.
 const LOCATION_MAP_SHAPE: f32 = 0.56;
 
-/// A small, steady stream of numbers from a spot: the same spot draws the
-/// same map every time, and a nearby one another.
-struct MapSeed(u64);
-
-impl MapSeed {
-    fn new((latitude, longitude): (f64, f64)) -> Self {
-        // About ten metres: a spot read twice draws the same streets.
-        let lat = (latitude * 1e4).round() as i64 as u64;
-        let lon = (longitude * 1e4).round() as i64 as u64;
-        Self(lat.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ lon.rotate_left(29))
-    }
-
-    /// A number in `0.0..1.0` (splitmix64).
-    fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^= z >> 31;
-        (z >> 40) as f32 / (1u64 << 24) as f32
-    }
-}
-
-/// How far a line `along` from an edge keeps from a rounded corner's
-/// side, so it ends on the curve instead of past it.
-fn corner_inset(along: f32, radius: f32) -> f32 {
-    if along >= radius {
-        return 0.0;
-    }
-    let from_centre = radius - along.max(0.0);
-    radius
-        - (radius * radius - from_centre * from_centre)
-            .max(0.0)
-            .sqrt()
-}
-
-/// The colours of a drawn map, from the palette: streets and blocks a
-/// little off its surface, a park and water in the palette's own hues.
-struct MapColours {
-    ground: Color32,
-    street: Color32,
-    road: Color32,
-    park: Color32,
-    water: Color32,
-    pin: Color32,
-}
-
-impl MapColours {
-    fn of(palette: &Palette) -> Self {
-        let ground = palette.surface;
-        Self {
-            ground,
-            street: theme::blend(ground, palette.text, 0.08),
-            road: theme::blend(ground, palette.text, 0.17),
-            park: theme::blend(ground, palette.link, 0.18),
-            water: theme::blend(ground, palette.read, 0.22),
-            pin: palette.danger,
-        }
-    }
-}
-
-/// Draws a map of streets around a spot over `rect`, with a pin whose tip
-/// marks its middle. Drawn here from the spot alone, without the internet:
-/// it stands for the place, it does not show it.
-fn paint_map(ui: &egui::Ui, palette: &Palette, rect: Rect, radius: f32, spot: (f64, f64)) {
-    let painter = ui.painter();
-    let colours = MapColours::of(palette);
-    let mut seed = MapSeed::new(spot);
-    painter.rect_filled(rect, radius, colours.ground);
-    let inside = rect.shrink(radius);
-    // A park and some water, both clear of the rounded corners.
-    let block = |seed: &mut MapSeed, width: f32, height: f32| {
-        let size = vec2(width, height).min(inside.size());
-        let room = inside.size() - size;
-        Rect::from_min_size(
-            inside.min + vec2(room.x * seed.next(), room.y * seed.next()),
-            size,
-        )
-    };
-    let park = block(&mut seed, rect.width() * 0.26, rect.height() * 0.34);
-    painter.rect_filled(park, 3.0, colours.park);
-    let water = block(&mut seed, rect.width() * 0.34, rect.height() * 0.16);
-    painter.rect_filled(water, water.height() / 2.0, colours.water);
-    // A grid of streets, unevenly spaced as a town's are.
-    let line = |from: egui::Pos2, to: egui::Pos2, width: f32, colour: Color32| {
-        painter.line_segment([from, to], Stroke::new(width, colour));
-    };
-    let mut x = rect.left() + 10.0 + 18.0 * seed.next();
-    while x < rect.right() - 4.0 {
-        let inset = corner_inset((x - rect.left()).min(rect.right() - x), radius);
-        line(
-            pos2(x, rect.top() + inset),
-            pos2(x, rect.bottom() - inset),
-            1.5,
-            colours.street,
-        );
-        x += 26.0 + 22.0 * seed.next();
-    }
-    let mut y = rect.top() + 8.0 + 14.0 * seed.next();
-    while y < rect.bottom() - 4.0 {
-        let inset = corner_inset((y - rect.top()).min(rect.bottom() - y), radius);
-        line(
-            pos2(rect.left() + inset, y),
-            pos2(rect.right() - inset, y),
-            1.5,
-            colours.street,
-        );
-        y += 22.0 + 16.0 * seed.next();
-    }
-    // Two main roads, one each way, away from the pin's tip.
-    let road_x = rect.left() + rect.width() * (0.15 + 0.25 * seed.next());
-    let road_y = rect.top() + rect.height() * (0.62 + 0.25 * seed.next());
-    let inset = corner_inset((road_x - rect.left()).min(rect.right() - road_x), radius);
-    line(
-        pos2(road_x, rect.top() + inset),
-        pos2(road_x, rect.bottom() - inset),
-        4.0,
-        colours.road,
-    );
-    let inset = corner_inset((road_y - rect.top()).min(rect.bottom() - road_y), radius);
-    line(
-        pos2(rect.left() + inset, road_y),
-        pos2(rect.right() - inset, road_y),
-        4.0,
-        colours.road,
-    );
-    paint_map_pin(ui, rect.center(), MAP_PIN_SIZE, colours.pin);
-}
-
-/// How tall a drawn map's pin is.
-const MAP_PIN_SIZE: f32 = 32.0;
-
 /// Where the tip of the map pin icon sits, down its 24-point square.
 const MAP_PIN_TIP: f32 = 22.9 / 24.0;
 
 /// Paints the map pin, filled, with its tip on `tip`: the tip marks the
 /// spot, so the head stands above it rather than around it.
-fn paint_map_pin(ui: &egui::Ui, tip: egui::Pos2, size: f32, colour: Color32) {
+pub(crate) fn paint_map_pin(ui: &egui::Ui, tip: egui::Pos2, size: f32, colour: Color32) {
     let painter = ui.painter();
     let unit = size / 24.0;
     let at = |x: f32, y: f32| pos2(tip.x + (x - 12.0) * unit, tip.y + (y - 22.9) * unit);
@@ -17296,6 +17190,7 @@ END:VCARD"
             account_receipts_off: false,
             copy_rows: Some(app.copy_rows.as_ref()),
             download_progress: None,
+            maps: None,
             full_width: false,
             selecting: false,
             motion_playing: None,
@@ -17939,45 +17834,6 @@ mod reaction_tests {
             Some("12 St James's Square")
         )));
         assert_eq!(picture_radius(&Palette::dark(), &spot(None, None)), 6.0);
-    }
-
-    #[test]
-    fn a_drawn_map_is_the_same_for_the_same_spot() {
-        let draw = |spot| {
-            let mut seed = MapSeed::new(spot);
-            (0..8).map(|_| seed.next()).collect::<Vec<_>>()
-        };
-        let here = draw((51.5226, -0.1571));
-        assert_eq!(here, draw((51.5226, -0.1571)));
-        assert_ne!(here, draw((-23.5505, -46.6333)));
-        assert!(here.iter().all(|value| (0.0..1.0).contains(value)));
-    }
-
-    #[test]
-    fn a_drawn_map_keeps_its_pin_clear_in_every_palette() {
-        for palette in [
-            Palette::dark(),
-            Palette::light(),
-            Palette::messages(),
-            Palette::messages_light(),
-        ] {
-            let colours = MapColours::of(&palette);
-            let pin = theme::contrast(colours.pin, colours.ground);
-            assert!(pin >= 3.0, "pin at {pin:.2}:1 on dark={}", palette.dark);
-            // The pin's white eye stands out of the pin itself.
-            assert!(theme::contrast(Color32::WHITE, colours.pin) >= 3.0);
-            // Streets show, softly, without taking the pin's place.
-            assert!(theme::contrast(colours.road, colours.ground) < pin);
-        }
-    }
-
-    #[test]
-    fn a_map_line_ends_on_a_rounded_corner() {
-        assert_eq!(corner_inset(6.0, 6.0), 0.0);
-        assert_eq!(corner_inset(20.0, 6.0), 0.0);
-        assert!((corner_inset(0.0, 6.0) - 6.0).abs() < 1e-4);
-        let partway = corner_inset(2.0, 6.0);
-        assert!(partway > 0.0 && partway < 6.0);
     }
 
     #[test]

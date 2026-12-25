@@ -5586,6 +5586,72 @@ pub fn field_selector(
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// One suggested place: a pin, its name and, under it, its address.
+pub fn place_row(
+    ui: &mut Ui,
+    palette: &Palette,
+    title: &str,
+    detail: Option<&str>,
+) -> egui::Response {
+    const HEIGHT: f32 = 56.0;
+    /// The hover fill reaches this far past the text, into the margin, so the
+    /// pin and the words stay in line with the field above.
+    const PAD: f32 = 12.0;
+    const PIN: f32 = 20.0;
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+    theme::reveal_focus(&response);
+    let spoken = detail.map_or_else(|| title.to_owned(), |detail| format!("{title}, {detail}"));
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &spoken));
+    if ui.is_rect_visible(rect) {
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect_filled(
+                rect.expand2(vec2(PAD, 0.0)),
+                CornerRadius::same(MENU_ROW_RADIUS),
+                palette.menu_hover(),
+            );
+        }
+        theme::paint_icon(
+            ui,
+            Icon::MapPin,
+            Rect::from_center_size(
+                pos2(rect.left() + PIN / 2.0, rect.center().y),
+                Vec2::splat(PIN),
+            ),
+            PIN,
+            palette.secondary,
+        );
+        let left = rect.left() + PIN + 8.0;
+        let room = (rect.right() - left).max(1.0);
+        let title = line(
+            ui,
+            title,
+            theme::TextStyle::LabelButton.font(),
+            palette.text,
+            room,
+            1,
+        );
+        let detail = detail.map(|detail| {
+            line(
+                ui,
+                detail,
+                theme::TextStyle::Secondary.font(),
+                palette.secondary,
+                room,
+                1,
+            )
+        });
+        let block = title.size().y + detail.as_ref().map_or(0.0, |detail| detail.size().y);
+        let top = rect.center().y - block / 2.0;
+        title.paint(ui, pos2(left, top), palette.text);
+        if let Some(detail) = detail {
+            detail.paint(ui, pos2(left, top + title.size().y), palette.secondary);
+        }
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// One row of a country list: the flag, the name over the country's own name
 /// (when it differs), the calling code at the end and a check on the chosen
 /// one, which keeps the hover fill.

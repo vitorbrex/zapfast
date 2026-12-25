@@ -174,6 +174,7 @@ impl Worker {
                 chat,
                 latitude,
                 longitude,
+                place,
                 quoting,
             } => (
                 chat,
@@ -181,6 +182,7 @@ impl Worker {
                 Unsent::Location {
                     latitude,
                     longitude,
+                    place,
                 },
             ),
             Command::SendFiles {
@@ -461,11 +463,13 @@ mod tests {
                 chat: peer.into(),
                 latitude: 1.25,
                 longitude: 2.5,
+                place: Default::default(),
                 quoting: quoting.clone(),
             },
             Unsent::Location {
                 latitude: 1.25,
                 longitude: 2.5,
+                place: Default::default(),
             },
         ));
         for (command, expected) in sends {

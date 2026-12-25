@@ -489,7 +489,57 @@ fn sample_files(app: &App) -> (std::path::PathBuf, std::path::PathBuf) {
 }
 
 /// Loads the sample account and opens its first chat.
+/// The one spot the samples have a map of.
+const MAPPED: crate::geo::Spot = crate::geo::Spot {
+    latitude: 51.5226,
+    longitude: -0.1571,
+};
+
+/// A made-up answer to "Baker Street", in the location dialog.
+fn place_samples() -> Vec<crate::places::Place> {
+    let place = |name: &str, address: &str, latitude: f64, longitude: f64| crate::places::Place {
+        label: crate::places::PlaceName {
+            name: Some(name.into()),
+            address: Some(address.into()),
+        },
+        spot: crate::geo::Spot {
+            latitude,
+            longitude,
+        },
+        missing_number: None,
+    };
+    vec![
+        place(
+            "Baker Street station",
+            "Marylebone Road, London, NW1 5LD, United Kingdom",
+            MAPPED.latitude,
+            MAPPED.longitude,
+        ),
+        place(
+            "Baker Street",
+            "Marylebone, London, England, United Kingdom",
+            51.5203,
+            -0.1566,
+        ),
+        place(
+            "Baker Street",
+            "Reading, England, United Kingdom",
+            51.4553,
+            -0.9843,
+        ),
+    ]
+}
+
 pub fn populate(app: &mut App) {
+    let map = stock::save(
+        &app.dirs.media_cache_dir().join("maps"),
+        "demo-baker-street.png",
+        stock::MAP,
+    );
+    app.maps.insert(
+        crate::places::map_key(MAPPED),
+        crate::places::MapState::Ready(map),
+    );
     app.backend.set_offline(true);
     // With no backend to answer them, the interface's commands are answered
     // here instead.
@@ -867,10 +917,10 @@ pub fn populate(app: &mut App) {
             false,
             older + 60 * 20,
             Content::Location {
-                latitude: 51.5237,
-                longitude: -0.1585,
+                latitude: MAPPED.latitude,
+                longitude: MAPPED.longitude,
                 name: Some("Ada's place".into()),
-                address: Some("12 St James's Square, London".into()),
+                address: Some("Marylebone Road, London".into()),
             },
         ),
         {
@@ -4128,10 +4178,34 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     multiple: false,
                 };
             }
-            // The location dialog, with a spot pasted in.
-            "location" => {
+            // The location dialog: empty, with suggestions, with none, with
+            // a place taken, and with a house number the map does not know.
+            "location" | "location-empty" | "location-search" | "location-none"
+            | "location-number" => {
                 app.dialog = app.open_chat.clone().map(Dialog::SendLocation);
-                app.location_draft = "-23.5505, -46.6333".into();
+                let mut found = place_samples();
+                app.location_draft = match part {
+                    "location-empty" => String::new(),
+                    "location-search" | "location-none" => {
+                        if part == "location-none" {
+                            found.clear();
+                        }
+                        app.place_search = crate::places::Search {
+                            text: "Baker Street".into(),
+                            asked: true,
+                            found,
+                            ..Default::default()
+                        };
+                        "Baker Street".into()
+                    }
+                    _ => {
+                        let mut place = found.swap_remove(0);
+                        if part == "location-number" {
+                            place.missing_number = Some("221".into());
+                        }
+                        app.place_search.choose(place)
+                    }
+                };
             }
             "shortcuts" => app.dialog = Some(Dialog::Shortcuts),
             // The Media window, on its three tabs, with the filter menu
@@ -4881,6 +4955,33 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.sync_percent = Some(42);
             }
             // Ada shares where she is now.
+            // A named place we sent and one we received, each on its real map.
+            "location-sent" => {
+                let ada = SAMPLES[0].id;
+                let now = crate::util::now();
+                let place = |id: &str, own: bool, minutes: i64| {
+                    message(
+                        ada,
+                        id,
+                        own,
+                        now - 60 * minutes,
+                        Content::Location {
+                            latitude: MAPPED.latitude,
+                            longitude: MAPPED.longitude,
+                            name: Some("Baker Street station".into()),
+                            address: Some(
+                                "Marylebone Road, London, NW1 5LD, United Kingdom".into(),
+                            ),
+                        },
+                    )
+                };
+                if let Some(conversation) = app.conversations.get_mut(ada) {
+                    conversation.messages.push(place("ada-place-in", false, 3));
+                    conversation.messages.push(place("ada-place-out", true, 2));
+                }
+                app.open_chat = Some(ada.to_owned());
+                app.scroll_to_bottom = true;
+            }
             "live" => {
                 let ada = SAMPLES[0].id;
                 let now = crate::util::now();
@@ -4890,8 +4991,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     false,
                     now - 60 * 12,
                     Content::LiveLocation {
-                        latitude: 51.5226,
-                        longitude: -0.1571,
+                        latitude: MAPPED.latitude,
+                        longitude: MAPPED.longitude,
                         accuracy_m: Some(12),
                         speed_mps: Some(1.4),
                         heading_deg: Some(90),
@@ -4911,8 +5012,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     true,
                     now - 60 * 2,
                     Content::Location {
-                        latitude: 51.5226,
-                        longitude: -0.1571,
+                        latitude: MAPPED.latitude,
+                        longitude: MAPPED.longitude,
                         name: None,
                         address: None,
                     },
@@ -8268,6 +8369,94 @@ mod tests {
                 .any(|m| matches!(m.content, Content::Revoked))
         );
         assert!(ada.messages.iter().any(|m| m.quoted.is_some()));
+    }
+
+    /// Types into the open location dialog's field, then waits `pause` seconds.
+    fn type_a_place(app: &mut App, ctx: &egui::Context, text: &str, at: f64, pause: f64) {
+        app.location_draft = text.into();
+        for time in [at, at + pause] {
+            let input = egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1180.0, 780.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                app.background_frame(ctx);
+                app.frame_ui(ui);
+            });
+            output.textures_delta.clear();
+        }
+        app.background_frame(ctx);
+    }
+
+    fn place_questions(app: &App) -> Vec<String> {
+        app.backend
+            .take_demo_commands()
+            .into_iter()
+            .filter_map(|command| match command {
+                crate::backend::Command::FindPlaces { query } => Some(query),
+                crate::backend::Command::DescribeSpot { .. } => Some("spot".into()),
+                crate::backend::Command::FetchMap { .. } => Some("map".into()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_address_is_asked_about_once_after_a_pause_and_a_link_never() {
+        let mut app = app();
+        apply_flags(&mut app, Some("location-empty"));
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        place_questions(&app);
+        type_a_place(&mut app, &ctx, "Baker", 10.0, 0.1);
+        assert!(place_questions(&app).is_empty(), "still typing");
+        type_a_place(&mut app, &ctx, "Baker Street", 11.0, 1.0);
+        type_a_place(&mut app, &ctx, "Baker Street", 13.0, 1.0);
+        assert_eq!(place_questions(&app), ["Baker Street"], "asked once");
+        type_a_place(&mut app, &ctx, "https://maps.app.goo.gl/fixture", 20.0, 1.0);
+        assert!(place_questions(&app).is_empty(), "a link stays here");
+    }
+
+    #[test]
+    fn turning_maps_off_sends_nothing_about_a_place() {
+        let mut app = app();
+        app.settings.show_maps = false;
+        apply_flags(&mut app, Some("location-empty"));
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        place_questions(&app);
+        type_a_place(&mut app, &ctx, "Baker Street", 10.0, 1.0);
+        type_a_place(&mut app, &ctx, "-23.5505, -46.6333", 20.0, 1.0);
+        assert!(place_questions(&app).is_empty());
+    }
+
+    #[test]
+    fn suggestions_belong_to_the_text_they_were_asked_for() {
+        let mut app = app();
+        apply_flags(&mut app, Some("location-empty"));
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        type_a_place(&mut app, &ctx, "Baker Street", 10.0, 1.0);
+        app.places_found("Baker", Some(place_samples()));
+        assert!(
+            app.place_search.found.is_empty(),
+            "a late answer is dropped"
+        );
+        app.places_found("Baker Street", Some(place_samples()));
+        assert_eq!(app.place_search.found.len(), 3);
+
+        // Taking one fills the field; editing it afterwards lets it go.
+        let taken = place_samples().swap_remove(0);
+        app.location_draft = app.place_search.choose(taken.clone());
+        let text = app.location_draft.clone();
+        type_a_place(&mut app, &ctx, &text, 20.0, 1.0);
+        assert_eq!(app.place_search.chosen, Some(taken));
+        type_a_place(&mut app, &ctx, "Baker Street station, no", 30.0, 0.1);
+        assert_eq!(app.place_search.chosen, None);
     }
 
     #[test]

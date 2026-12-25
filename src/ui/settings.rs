@@ -1063,6 +1063,14 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         |settings| &mut settings.auto_download,
     );
+    chats.toggle(
+        translated(locale, "Maps and address search"),
+        translated(
+            locale,
+            "Sends the places you search and view to Photon and OpenStreetMap.",
+        ),
+        |settings| &mut settings.show_maps,
+    );
     chats.account_toggle(
         translated(locale, "Fetch older history"),
         translated(

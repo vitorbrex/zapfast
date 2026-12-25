@@ -1,9 +1,9 @@
 //! Reading a location out of the text a reader pastes.
 //!
-//! A computer has no position of its own to offer and ZapFast asks no service
-//! for one, so the location dialog takes the spot as text: a pair of
-//! coordinates, or a link to a spot on a map. Everything here is offline
-//! parsing, and anything it cannot read with confidence it refuses, so the
+//! A computer has no position of its own to offer, so the location dialog
+//! takes the spot as text: a pair of coordinates, or a link to a spot on a
+//! map. An address is looked up in [`crate::places`]. Everything here is
+//! offline parsing, and anything it cannot read with confidence it refuses, so the
 //! dialog can keep the send button dark instead of pinning the wrong place.
 
 /// A spot on the earth, in degrees.
@@ -21,7 +21,7 @@ impl Spot {
     }
 
     /// Whether the pair is a real position, so a typo cannot pin the sea.
-    fn is_on_earth(self) -> bool {
+    pub(crate) fn is_on_earth(self) -> bool {
         self.latitude.is_finite()
             && self.longitude.is_finite()
             && (-90.0..=90.0).contains(&self.latitude)
@@ -41,7 +41,7 @@ pub fn spot(text: &str) -> Option<Spot> {
 }
 
 /// The link to open for a spot, the one the location card offers too. The
-/// browser fetches it, never ZapFast, so no map is ever loaded in the app.
+/// browser opens it.
 pub fn map_url(spot: Spot) -> String {
     let (latitude, longitude) = (spot.latitude, spot.longitude);
     format!(

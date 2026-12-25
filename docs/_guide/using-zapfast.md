@@ -453,28 +453,36 @@ positions are available there, but cannot follow the moving location here.
 ## Locations
 
 **Send location** in the plus menu beside the message field opens a dialog that
-takes a spot as text: a pair of coordinates such as `-23.5505, -46.6333`, or a
-link to a spot on Google Maps, Apple Maps, OpenStreetMap, or a `geo:` URI.
-Coordinates may be separated by a comma or a space, and written with a dot or a
-comma as the decimal mark. The dialog shows the spot and a link to it before
-anything is sent, and refuses text it cannot read instead of guessing a place.
+takes an address or the name of a place. Suggestions appear below the field when
+you pause; pick one, or press Enter for the first. The dialog also takes a pair
+of coordinates such as `-23.5505, -46.6333`, or a link to a spot on Google Maps,
+Apple Maps, OpenStreetMap, or a `geo:` URI. Coordinates may be separated by a
+comma or a space, and written with a dot or a comma as the decimal mark. The
+dialog shows the spot on a map, with its name and address, before anything is
+sent. If the map does not know a house number, the dialog says that the pin is
+on the street.
 
-ZapFast reads the text on this computer and fetches nothing: no map, no place
-name, and no address. Links to other sites are not read, even when they carry
-coordinates. Short links such as `maps.app.goo.gl` only say where they lead when
+The text you search for goes to [Photon](https://photon.komoot.io), a free search
+service over OpenStreetMap data, and so do coordinates, to find their address.
+Map pictures come from [OpenStreetMap](https://www.openstreetmap.org/copyright)
+and are kept on this computer for 30 days. Neither service is told who you are or
+which chat it is for, but each sees this computer's internet address, or your
+proxy's. To send them nothing, turn off **Maps and address search** in Settings:
+the dialog then takes only links and coordinates, and cards show no map.
+
+Links are read on this computer. Links to other sites are not read, even when
+they carry coordinates. Short links such as `maps.app.goo.gl` only say where they lead when
 opened online, so the dialog asks for the full link or the coordinates instead;
 open the short link in your browser and copy the address it ends up at.
 
 What goes out is a location that stays where it was sent. A position that keeps
 moving is shared from the phone only, so a linked device such as ZapFast sends
-the spot. It has no place name or address, since ZapFast does not look one up.
-If the location cannot be sent, the dialog comes back with the spot in it; if
+the spot, with the name and address the dialog shows. If the location cannot be sent, the dialog comes back with the spot in it; if
 you have moved to another chat or opened something else since, the coordinates
 wait in that chat's message field instead.
 
-A location shows in a chat as a card with the place name and address when the
-sender's phone sent them (otherwise its coordinates), and a link that opens in
-your browser's map.
+A location shows in a chat as a card with a map of the spot, the place name and
+address when the sender sent them, and a link that opens in your browser's map.
 
 ## Interactive messages
 

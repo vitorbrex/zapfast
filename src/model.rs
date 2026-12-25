@@ -4089,11 +4089,19 @@ pub enum Action {
         /// Quoted message id.
         quoting: Option<crate::model::ReplyTarget>,
     },
+    /// Asks for places called something like this.
+    FindPlaces(String),
+    /// Asks for the address at a spot.
+    DescribeSpot(crate::geo::Spot),
+    /// Asks for the map around a spot.
+    FetchMap(crate::geo::Spot),
     /// Sends a spot as a location message.
     SendLocation {
         chat: ChatId,
         latitude: f64,
         longitude: f64,
+        /// What the spot is called, when that is known.
+        place: crate::places::PlaceName,
         /// Quoted message, in this chat or, for a private reply, in its group.
         quoting: Option<ReplyTarget>,
     },

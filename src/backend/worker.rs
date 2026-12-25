@@ -62,6 +62,7 @@ mod link_preview;
 mod link_preview_setting;
 mod link_watch;
 mod new_group;
+mod places;
 mod poll_history;
 mod polls;
 mod prefetch;
@@ -1476,6 +1477,7 @@ pub async fn run(
         link_previews_disabled,
         link_previews_unknown,
         link_previews_reading: false,
+        place_search: None,
         preview_fetch: None,
         online_wanted: false,
         online_changed: Instant::now(),
@@ -2203,6 +2205,8 @@ struct Worker {
     link_previews_reading: bool,
     /// The composer's page fetch in flight; a newer request aborts it.
     preview_fetch: Option<tokio::task::JoinHandle<()>>,
+    /// The location dialog's question in flight; a newer one aborts it.
+    place_search: Option<tokio::task::JoinHandle<()>>,
     /// The stored phone setting could not be read at startup; it is read
     /// again when needed, and chats stay archived until it is.
     phone_unarchive_unread: bool,
@@ -8851,8 +8855,12 @@ impl Worker {
                 chat,
                 latitude,
                 longitude,
+                place,
                 quoting,
-            } => self.send_location(chat, latitude, longitude, quoting),
+            } => self.send_location(chat, latitude, longitude, place, quoting),
+            Command::FindPlaces { query } => self.find_places(query),
+            Command::DescribeSpot { spot } => self.describe_spot(spot),
+            Command::FetchMap { spot } => self.fetch_map(spot),
             Command::ReplyInteractive {
                 chat,
                 message,
@@ -11642,16 +11650,54 @@ impl Worker {
 
     /// Sends a spot as a location, keeping the row locally the way a phone
     /// does, so the bubble shows before the phone acknowledges it.
+    fn find_places(&mut self, query: String) {
+        let (events, waker) = (self.events.clone(), self.waker.clone());
+        self.ask_places(async move {
+            let places = places::find(&query).await;
+            let _ = events.send(Event::PlacesFound { query, places });
+            waker.wake();
+        });
+    }
+
+    fn describe_spot(&mut self, spot: crate::geo::Spot) {
+        let (events, waker) = (self.events.clone(), self.waker.clone());
+        self.ask_places(async move {
+            let address = places::describe(spot).await;
+            let _ = events.send(Event::SpotDescribed { spot, address });
+            waker.wake();
+        });
+    }
+
+    /// Only the newest question matters: the dialog has one field.
+    fn ask_places(&mut self, question: impl Future<Output = ()> + Send + 'static) {
+        if let Some(previous) = self.place_search.take() {
+            previous.abort();
+        }
+        self.place_search = Some(tokio::spawn(question));
+    }
+
+    fn fetch_map(&self, spot: crate::geo::Spot) {
+        let dir = self.dirs.media_cache_dir().join("maps");
+        let (events, waker) = (self.events.clone(), self.waker.clone());
+        tokio::spawn(async move {
+            let map = places::map(dir, spot).await;
+            let _ = events.send(Event::MapReady { spot, map });
+            waker.wake();
+        });
+    }
+
     fn send_location(
         &mut self,
         chat: ChatId,
         latitude: f64,
         longitude: f64,
+        place: crate::places::PlaceName,
         quoting: Option<crate::model::ReplyTarget>,
     ) {
         let unsent = || Unsent::Location {
             latitude,
             longitude,
+            place: place.clone(),
         };
         let (context, shown) = match self.quote_target(&chat, quoting.as_ref()) {
             Ok(Some((context, shown))) => (Some(context), Some(shown)),
@@ -11665,7 +11711,7 @@ impl Worker {
             self.refuse(chat, quoting, unsent(), Refusal::Offline);
             return;
         };
-        let mut message = outgoing_location(latitude, longitude, context);
+        let mut message = outgoing_location(latitude, longitude, &place, context);
         let expiration = self.apply_ephemeral(&chat, &mut message);
         let id = client.generate_message_id().into_string();
         let row = Message {
@@ -11678,8 +11724,8 @@ impl Worker {
             content: Content::Location {
                 latitude,
                 longitude,
-                name: None,
-                address: None,
+                name: place.name.clone(),
+                address: place.address.clone(),
             },
             status: Delivery::Pending,
             delivered_at: None,
@@ -15374,18 +15420,21 @@ fn silence_everyone(context: &mut wa::ContextInfo) {
     }
 }
 
-/// A location message: the coordinates and nothing else, because a computer
-/// has no place name to send. A quote rides inside the location, where a
+/// A location message: the coordinates, and what the place is called when
+/// that is known. A quote rides inside the location, where a
 /// phone puts it.
 fn outgoing_location(
     latitude: f64,
     longitude: f64,
+    place: &crate::places::PlaceName,
     context: Option<wa::ContextInfo>,
 ) -> wa::Message {
     let mut message = wa::Message::default();
     let mut location = wa::message::LocationMessage::default();
     location.degrees_latitude = Some(latitude);
     location.degrees_longitude = Some(longitude);
+    location.name = place.name.clone();
+    location.address = place.address.clone();
     message.location_message = MessageField::some(location);
     if let Some(context) = context {
         let _ = message.set_context_info(context);
@@ -22174,7 +22223,7 @@ mod tests {
 
     #[test]
     fn a_spot_goes_out_as_a_location_and_comes_back_as_one() {
-        let message = outgoing_location(-23.5505, -46.6333, None);
+        let message = outgoing_location(-23.5505, -46.6333, &Default::default(), None);
         let location = message.location_message.as_option().expect("a location");
         assert_eq!(location.degrees_latitude, Some(-23.5505));
         assert_eq!(location.degrees_longitude, Some(-46.6333));
@@ -22200,6 +22249,10 @@ mod tests {
         let message = outgoing_location(
             -23.5505,
             -46.6333,
+            &crate::places::PlaceName {
+                name: Some("Example Museum".into()),
+                address: Some("Example Street, 15".into()),
+            },
             Some({
                 let mut context = wa::ContextInfo::default();
                 context.stanza_id = Some("quoted".to_owned());
@@ -22208,6 +22261,9 @@ mod tests {
         );
         let context = context_of(&message).expect("location context");
         assert_eq!(context.stanza_id.as_deref(), Some("quoted"));
+        let location = message.location_message.as_option().expect("a location");
+        assert_eq!(location.name.as_deref(), Some("Example Museum"));
+        assert_eq!(location.address.as_deref(), Some("Example Street, 15"));
     }
 
     #[tokio::test]
@@ -22218,6 +22274,7 @@ mod tests {
                 chat: receipt_tests::PEER.into(),
                 latitude: -23.5505,
                 longitude: -46.6333,
+                place: Default::default(),
                 quoting: None,
             })
             .await;
@@ -22226,6 +22283,7 @@ mod tests {
                 Unsent::Location {
                     latitude,
                     longitude,
+                    ..
                 },
             reason,
             ..
@@ -24768,6 +24826,7 @@ mod receipt_tests {
             link_previews_disabled: false,
             link_previews_unknown: false,
             link_previews_reading: false,
+            place_search: None,
             preview_fetch: None,
             online_wanted: false,
             online_changed: Instant::now(),

@@ -277,9 +277,13 @@ changing anything saved. The lists are read again each time Settings opens.
   Flatpak the desktop's background portal asks first.
 - **Check for updates**: ask GitHub once a day whether a newer ZapFast Redesign
   release exists.
+- **Maps and address search**: suggest addresses in the location dialog and show
+  maps. On by default. It sends the places you search for to Photon and the area
+  of each map you view to OpenStreetMap. Maps are kept in the `maps` folder of the
+  media cache for 30 days.
 - **Proxy**: for the WhatsApp connection, media, profile pictures, GIF search,
-  Signal sticker imports, link previews for the messages you write, and update
-  checks. It accepts `socks5h://host:port` (the proxy resolves names, as Tor
+  Signal sticker imports, link previews for the messages you write, maps and
+  address search, and update checks. It accepts `socks5h://host:port` (the proxy resolves names, as Tor
   expects), `socks5://host:port`, and `http://host:port`, each with an optional
   `user:password@`; a bare `host:port` is an HTTP proxy. Changing it reconnects
   at once. Empty uses `ALL_PROXY` or `HTTPS_PROXY` from the environment and

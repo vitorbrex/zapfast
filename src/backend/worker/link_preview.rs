@@ -562,7 +562,10 @@ fn ends_name(byte: u8) -> bool {
 }
 
 /// The body up to `limit` bytes, and whether more followed.
-async fn read_body(mut response: reqwest::Response, limit: usize) -> Option<(Vec<u8>, bool)> {
+pub(super) async fn read_body(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Option<(Vec<u8>, bool)> {
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.ok()? {
         body.extend_from_slice(&chunk);
@@ -586,7 +589,7 @@ fn proxy_url_for_preview(url: &str) -> String {
     }
 }
 
-fn client(url: &reqwest::Url) -> Option<reqwest::Client> {
+pub(super) fn client(url: &reqwest::Url) -> Option<reqwest::Client> {
     crate::proxy::https_ready();
     let mut builder = reqwest::Client::builder()
         .user_agent(USER_AGENT)

@@ -113,6 +113,8 @@ pub struct Account {
     pub poll_draft: PollDraft,
     /// What the location dialog has to read, cleared when it opens.
     pub location_draft: String,
+    /// What that text found, and which place was taken.
+    pub place_search: crate::places::Search,
     pub poll_creating: bool,
     pub poll_voting: HashSet<(ChatId, String)>,
     pub contact_edit: Option<(String, String)>,
@@ -312,6 +314,7 @@ impl Account {
             sticker_link: String::new(),
             poll_draft: Default::default(),
             location_draft: String::new(),
+            place_search: Default::default(),
             poll_creating: false,
             poll_voting: HashSet::new(),
             contact_edit: None,
