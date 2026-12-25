@@ -121,6 +121,22 @@ pub fn role_line(
     formatted_line(ui, text, format, width, max_rows)
 }
 
+/// [`line()`] underlined, for a link that has to read as one at rest.
+pub fn link_line(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+    max_rows: usize,
+) -> Line {
+    let format = egui::TextFormat {
+        underline: Stroke::new(1.0, color),
+        ..egui::TextFormat::simple(font, color)
+    };
+    formatted_line(ui, text, format, width, max_rows)
+}
+
 fn formatted_line(
     ui: &Ui,
     text: &str,

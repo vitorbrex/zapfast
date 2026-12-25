@@ -1015,7 +1015,7 @@ msgstr "Jeda"
 
 #: src/ui/conversation.rs:10799 src/ui/settings.rs:1988
 msgid "Play"
-msgstr "Mulai"
+msgstr "Putar"
 
 #: src/ui/conversation.rs:10828
 msgid "Back to the message (Esc)"
@@ -1610,7 +1610,7 @@ msgstr "Tampilan"
 
 #: src/ui/settings.rs:349
 msgid "Follow system uses your Omarchy colours."
-msgstr "Ikuti sistem dengan warna Omarchy Anda."
+msgstr "“Ikuti sistem” menggunakan warna Omarchy Anda."
 
 #: src/ui/settings.rs:353 src/ui/settings.rs:1140
 msgid "Theme"
@@ -1670,7 +1670,7 @@ msgstr ""
 
 #: src/ui/settings.rs:428 src/ui/rail.rs:293
 msgid "Chats"
-msgstr "Pesan"
+msgstr "Chat"
 
 #: src/ui/settings.rs:430
 msgid "Enter sends"
@@ -1682,11 +1682,11 @@ msgstr "Saat nonaktif, Ctrl+Enter untuk mengirim."
 
 #: src/ui/settings.rs:435
 msgid "Download files automatically"
-msgstr "Unduh berkas secara otomatis"
+msgstr "Unduh file secara otomatis"
 
 #: src/ui/settings.rs:438
 msgid "Files up to 64 MiB download as they come into view."
-msgstr "Berkas hingga 64 MiB diunduh saat tampil."
+msgstr "File hingga 64 MiB diunduh saat tampil."
 
 #: src/ui/settings.rs:443
 msgid "Fetch older history"
@@ -1706,7 +1706,7 @@ msgstr "Jeda media lain saat merekam atau memutar"
 
 #: src/ui/settings.rs:454
 msgid "Music and videos in other apps resume afterwards."
-msgstr "Musik dan Video di aplikasi lain dilanjutkan setelahnya."
+msgstr "Musik dan video di aplikasi lain dilanjutkan setelahnya."
 
 #: src/ui/settings.rs:459 src/ui/settings.rs:468
 msgid "Keep chats archived"
@@ -1741,7 +1741,7 @@ msgstr "Notifikasi desktop"
 
 #: src/ui/settings.rs:522
 msgid "For chats you are not looking at. Muted chats stay quiet."
-msgstr "Untuk pesan yang tidak sedang dibuka. Pesan yang dibisukan tetap diam."
+msgstr "Untuk chat yang tidak sedang Anda buka. Chat yang dibisukan tetap senyap."
 
 #: src/ui/settings.rs:529
 msgid "Show message content in notifications"
@@ -1749,7 +1749,7 @@ msgstr "Tampilkan isi pesan di notifikasi"
 
 #: src/ui/settings.rs:530
 msgid "When off, they say only “New message”."
-msgstr "Jika mati, hanya bertuliskan “Pesan baru”."
+msgstr "Jika nonaktif, hanya bertuliskan “Pesan baru”."
 
 #: src/ui/settings.rs:535
 msgid "Limit repeat notifications"
@@ -1770,7 +1770,7 @@ msgstr "Putar suara untuk pesan grup"
 
 #: src/ui/settings.rs:567
 msgid "When off, only mentions and replies to you make a sound."
-msgstr "Saat nonaktif, hanya mention dan balasan kepada Anda yang berdering."
+msgstr "Saat nonaktif, hanya sebutan dan balasan untuk Anda yang berbunyi."
 
 #: src/ui/settings.rs:575
 msgid "Privacy"
@@ -1786,7 +1786,7 @@ msgstr "Izinkan orang lain melihat saat Anda membaca pesan mereka."
 
 #: src/ui/settings.rs:582
 msgid "Send read receipts"
-msgstr "Kirim tanda telah dibaca"
+msgstr "Kirim laporan dibaca"
 
 #: src/ui/settings.rs:587
 msgid "Show when you are typing"
@@ -1803,9 +1803,7 @@ msgstr "Kelola"
 #: src/ui/settings.rs:615
 msgid ""
 "Could not load your account privacy. Trying again when ZapFast reconnects."
-msgstr ""
-"Tidak dapat memuat privasi akun Anda. Mencoba lagi saat ZapFast terhubung "
-"kembali."
+msgstr "Privasi akun tidak dapat dimuat. Akan dicoba lagi saat ZapFast tersambung kembali."
 
 #: src/ui/settings.rs:620
 msgid "Connect to WhatsApp to change your account privacy."
@@ -1817,7 +1815,7 @@ msgstr "Memuat privasi akun Anda…"
 
 #: src/ui/settings.rs:650
 msgid "Change who is excluded on your phone."
-msgstr "Ubah siapa saja yang dikecualikan di telepon Anda."
+msgstr "Ubah siapa saja yang dikecualikan di ponsel Anda."
 
 #: src/ui/settings.rs:668
 msgid "System"
@@ -1829,7 +1827,7 @@ msgstr "Tetap berjalan saat jendela ditutup"
 
 #: src/ui/settings.rs:671
 msgid "Quit from the tray or with Ctrl+Q."
-msgstr "Keluar dari baki sistem (tray) atau dengan Ctrl+Q."
+msgstr "Keluar lewat baki sistem (tray) atau dengan Ctrl+Q."
 
 #: src/ui/settings.rs:676 src/ui/settings.rs:684
 msgid "Start at login"
@@ -3978,6 +3976,359 @@ msgstr "diputar"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "tidak terkirim"
+
+#. Translators: the Window menu on macOS.
+#: src/macos.rs:146 src/ui/settings.rs:1046
+msgid "Window"
+msgstr "Jendela"
+
+#. Translators: a dark theme.
+#: src/settings.rs:60 src/ui/settings.rs:906
+msgid "Dark"
+msgstr "Gelap"
+
+#. Translators: a light theme.
+#: src/settings.rs:61 src/ui/settings.rs:905
+msgid "Light"
+msgstr "Terang"
+
+#: src/settings.rs:62
+msgid "Follow system"
+msgstr "Ikuti sistem"
+
+#: src/ui/chats.rs:700 src/ui/loading.rs:178 src/ui/settings_list.rs:358
+msgid "Log out"
+msgstr "Keluar"
+
+#: src/ui/chats.rs:1905 src/ui/settings.rs:1324
+msgid "Messages"
+msgstr "Pesan"
+
+#: src/ui/settings.rs:624 src/ui/settings.rs:1753
+msgid "Back (Esc)"
+msgstr "Kembali (Esc)"
+
+#: src/ui/settings.rs:808
+msgid "Each account keeps its own theme."
+msgstr "Setiap akun menyimpan temanya sendiri."
+
+#: src/ui/settings.rs:829 src/ui/settings.rs:2840
+msgid "Loading local themes…"
+msgstr "Memuat tema lokal…"
+
+#: src/ui/settings.rs:830
+msgid "The selected theme is not available. The last one stays in use. See the log."
+msgstr "Tema yang dipilih tidak tersedia. Tema terakhir tetap digunakan. Lihat log."
+
+#: src/ui/settings.rs:835
+msgid "The themes folder could not be read. See the log."
+msgstr "Folder tema tidak dapat dibaca. Lihat log."
+
+#: src/ui/settings.rs:837
+msgid "The themes folder has more than 512 files. Remove some to list your themes."
+msgstr "Folder tema berisi lebih dari 512 file. Hapus sebagian untuk menampilkan daftar tema Anda."
+
+#: src/ui/settings.rs:841
+msgid "Only 128 themes can be listed. Remove some files to see the rest."
+msgstr "Hanya 128 tema yang dapat ditampilkan. Hapus beberapa file untuk melihat sisanya."
+
+#: src/ui/settings.rs:845
+msgid "The Omarchy colours could not be loaded. The last ones stay in use. See the log."
+msgstr "Warna Omarchy tidak dapat dimuat. Warna terakhir tetap digunakan. Lihat log."
+
+#: src/ui/settings.rs:849
+msgid "Custom themes could not be loaded. Run zapfast reload-themes to try again."
+msgstr "Tema kustom tidak dapat dimuat. Jalankan zapfast reload-themes untuk mencoba lagi."
+
+#: src/ui/settings.rs:929
+msgid "The background behind your chats."
+msgstr "Latar belakang di balik chat Anda."
+
+#: src/ui/settings.rs:952
+msgid "Text and language"
+msgstr "Teks dan bahasa"
+
+#: src/ui/settings.rs:970
+msgid "System uses your desktop's font. Inter looks the same everywhere."
+msgstr "Sistem menggunakan font desktop Anda. Inter terlihat sama di mana saja."
+
+#: src/ui/settings.rs:1049
+msgid "Uses ZapFast's own title bar and window buttons."
+msgstr "Menggunakan bilah judul dan tombol jendela milik ZapFast."
+
+#: src/ui/settings.rs:1070
+msgid "Maps and address search"
+msgstr "Peta dan pencarian alamat"
+
+#: src/ui/settings.rs:1071
+msgid "Places you search or view are sent to Photon and OpenStreetMap."
+msgstr "Tempat yang Anda cari atau lihat dikirim ke Photon dan OpenStreetMap."
+
+#: src/ui/settings.rs:1079
+msgid "Gets older messages from your phone for the open, pinned and recent chats."
+msgstr "Mengambil pesan lama dari ponsel Anda untuk chat yang terbuka, disematkan, dan terbaru."
+
+#: src/ui/settings.rs:1103
+msgid "Keep deleted messages"
+msgstr "Simpan pesan yang dihapus"
+
+#: src/ui/settings.rs:1104
+msgid "What others delete stays here, with a mark only you see."
+msgstr "Yang dihapus orang lain tetap ada di sini, dengan tanda yang hanya Anda lihat."
+
+#: src/ui/settings.rs:1113 src/ui/settings.rs:1119
+msgid "Sync lists with WhatsApp"
+msgstr "Sinkronkan daftar dengan WhatsApp"
+
+#: src/ui/settings.rs:1114
+msgid "Keeps your lists the same here and on your phone."
+msgstr "Menjaga daftar Anda tetap sama di sini dan di ponsel."
+
+#: src/ui/settings.rs:1135
+msgid "Opens your locked chats here. It hides them but does not encrypt them."
+msgstr "Membuka chat terkunci di sini. Chat disembunyikan, tetapi tidak dienkripsi."
+
+#: src/ui/settings.rs:1191
+msgid "After a notification, the chat stays quiet for 10 minutes or until you open it. Mentions and replies to you still notify."
+msgstr "Setelah notifikasi, chat tetap senyap selama 10 menit atau sampai Anda membukanya. Sebutan dan balasan untuk Anda tetap diberi notifikasi."
+
+#: src/ui/settings.rs:1220 src/ui/settings_list.rs:67
+msgid "Audio and video"
+msgstr "Audio dan video"
+
+#: src/ui/settings.rs:1226
+msgid "For voice messages and calls."
+msgstr "Untuk pesan suara dan panggilan."
+
+#: src/ui/settings.rs:1233
+msgid "For voice messages, videos, sounds and calls."
+msgstr "Untuk pesan suara, video, bunyi, dan panggilan."
+
+#: src/ui/settings.rs:1240
+msgid "For video calls."
+msgstr "Untuk panggilan video."
+
+#: src/ui/settings.rs:1242
+msgid "A sound already playing stays on its device. A change made during a call lasts only for that call."
+msgstr "Suara yang sedang diputar tetap di perangkatnya. Perubahan selama panggilan hanya berlaku untuk panggilan itu."
+
+#: src/ui/settings.rs:1304
+msgid "Who can see"
+msgstr "Siapa yang dapat melihat"
+
+#: src/ui/settings.rs:1328
+msgid "Only for this computer."
+msgstr "Hanya untuk komputer ini."
+
+#: src/ui/settings.rs:1333
+msgid "People see “typing…” while you write to them."
+msgstr "Orang lain melihat “mengetik…” saat Anda menulis kepada mereka."
+
+#: src/ui/settings.rs:1347
+msgid "Groups and calls"
+msgstr "Grup dan panggilan"
+
+#: src/ui/settings.rs:1356
+msgid "Security"
+msgstr "Keamanan"
+
+#: src/ui/settings.rs:1366
+msgid "They cannot message or call you."
+msgstr "Mereka tidak dapat mengirim pesan atau menelepon Anda."
+
+#: src/ui/settings.rs:1374
+msgid "App lock asks for a password at start and after a while unused. It adds no encryption. If you forget the password, you must unlink this computer."
+msgstr "Kunci aplikasi meminta kata sandi saat dimulai dan setelah beberapa lama tidak digunakan. Ini tidak menambah enkripsi. Jika lupa kata sandi, Anda harus memutuskan tautan komputer ini."
+
+#: src/ui/settings.rs:1384
+msgid "Show in the menu bar"
+msgstr "Tampilkan di bar menu"
+
+#: src/ui/settings.rs:1385
+msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
+msgstr "Menutup jendela membuat ZapFast tetap di Dock. Keluar dengan Ctrl+Q."
+
+#: src/ui/settings.rs:1408
+msgid "Checks GitHub once a day and sends only the app version."
+msgstr "Memeriksa GitHub sekali sehari dan hanya mengirim versi aplikasi."
+
+#: src/ui/settings.rs:1505
+msgid "Accounts"
+msgstr "Akun"
+
+#: src/ui/settings.rs:1558 src/ui/settings_list.rs:69
+msgid "Storage and files"
+msgstr "Penyimpanan dan file"
+
+#: src/ui/settings.rs:1581
+msgid "Change download folder…"
+msgstr "Ubah folder unduhan…"
+
+#: src/ui/settings.rs:1586
+msgid "Open download folder"
+msgstr "Buka folder unduhan"
+
+#: src/ui/settings.rs:1597
+msgid "Restore default folder"
+msgstr "Pulihkan folder default"
+
+#: src/ui/settings.rs:1629 src/ui/settings_list.rs:72
+msgid "Help and about"
+msgstr "Bantuan dan info"
+
+#. Translators: the app lock is switched on.
+#: src/ui/settings.rs:1721
+msgid "On"
+msgstr "Aktif"
+
+#: src/ui/settings.rs:1771
+msgid "App lock is on"
+msgstr "Kunci aplikasi aktif"
+
+#: src/ui/settings.rs:1772
+msgid "App lock is off"
+msgstr "Kunci aplikasi nonaktif"
+
+#: src/ui/settings.rs:1793
+msgid "Keeps other people on this computer out of your chats."
+msgstr "Mencegah orang lain di komputer ini membuka chat Anda."
+
+#: src/ui/settings.rs:1841
+msgid "Time without using ZapFast, even in the tray. Ctrl+Shift+L locks it now."
+msgstr "Waktu tanpa memakai ZapFast, meski di baki sistem. Ctrl+Shift+L menguncinya sekarang."
+
+#: src/ui/settings.rs:1890
+msgid "Use at least {count} characters. ZapFast asks for it at start and after the time you choose."
+msgstr "Gunakan minimal {count} karakter. ZapFast memintanya saat dimulai dan setelah waktu yang Anda pilih."
+
+#: src/ui/settings.rs:1892
+msgid "Type your current password, then a new one with at least {count} characters."
+msgstr "Ketik kata sandi saat ini, lalu kata sandi baru minimal {count} karakter."
+
+#: src/ui/settings.rs:1894
+msgid "Type your password to turn the lock off."
+msgstr "Ketik kata sandi Anda untuk menonaktifkan kunci."
+
+#: src/ui/settings.rs:1920
+msgid "New password"
+msgstr "Kata sandi baru"
+
+#: src/ui/settings.rs:1925
+msgid "Confirm new password"
+msgstr "Konfirmasi kata sandi baru"
+
+#: src/ui/settings.rs:2149
+msgid "Attachments downloaded to this computer. Clearing keeps your messages."
+msgstr "Lampiran yang diunduh ke komputer ini. Mengosongkannya tidak menghapus pesan Anda."
+
+#: src/ui/settings.rs:2417
+msgid "When a new message arrives."
+msgstr "Saat pesan baru masuk."
+
+#. Translators: after the name of an unplugged device.
+#: src/ui/settings.rs:2559
+msgid "not connected"
+msgstr "tidak terhubung"
+
+#: src/ui/settings_list.rs:79
+msgid "Profile, linked accounts"
+msgstr "Profil, akun tertaut"
+
+#: src/ui/settings_list.rs:80
+msgid "Last seen, read receipts, blocked contacts"
+msgstr "Terakhir dilihat, laporan dibaca"
+
+#: src/ui/settings_list.rs:81
+msgid "Sending, archived chats, history, media"
+msgstr "Pengiriman, arsip, riwayat, media"
+
+#: src/ui/settings_list.rs:82
+msgid "Alerts and sounds"
+msgstr "Peringatan dan suara"
+
+#: src/ui/settings_list.rs:83
+msgid "Microphone, speaker, camera"
+msgstr "Mikrofon, pengeras suara, kamera"
+
+#: src/ui/settings_list.rs:84
+msgid "Theme, font, wallpaper, zoom, language"
+msgstr "Tema, font, wallpaper, zoom, bahasa"
+
+#: src/ui/settings_list.rs:85
+msgid "Folders, space used, log"
+msgstr "Folder, ruang terpakai, log"
+
+#: src/ui/settings_list.rs:86
+msgid "Background, start-up, updates, network"
+msgstr "Saat mulai, pembaruan, jaringan"
+
+#: src/ui/settings_list.rs:87
+msgid "Quick actions with the keyboard"
+msgstr "Tindakan cepat dengan keyboard"
+
+#: src/ui/settings_list.rs:88
+msgid "Version, source code, credits"
+msgstr "Versi, kode sumber, kredit"
+
+#: src/ui/settings_list.rs:437
+msgid "Choose your notifications"
+msgstr "Pilih notifikasi Anda"
+
+#: src/ui/settings_list.rs:452
+msgid "Get notified about messages, groups or status updates."
+msgstr "Dapatkan notifikasi tentang pesan, grup, atau pembaruan status."
+
+#: src/ui/settings_list.rs:461
+msgid "Choose now"
+msgstr "Pilih sekarang"
+
+#: 
+msgid "Chat themes"
+msgstr "Tema chat"
+
+#: 
+msgid "Themes"
+msgstr "Tema"
+
+#: 
+msgid "See all"
+msgstr "Lihat semua"
+
+#: 
+msgid "This changes the colour and wallpaper of the chat."
+msgstr "Mengubah warna dan wallpaper chat."
+
+#: 
+msgid "Doodles"
+msgstr "Coretan"
+
+#: 
+msgid "Customize"
+msgstr "Sesuaikan"
+
+#: 
+msgid "Chat bubble"
+msgstr "Gelembung chat"
+
+#: 
+msgid "Notification dot"
+msgstr "Titik notifikasi"
+
+#: 
+msgid "Solid color"
+msgstr "Warna polos"
+
+#: 
+msgid "Send image"
+msgstr "Kirim gambar"
+
+#: 
+msgid "Ready-made"
+msgstr "Siap pakai"
+
+#: src/ui/widgets.rs:2243
+msgid "Redesign by {name}"
+msgstr "Desain ulang oleh {name}"
 
 #~ msgid "Back to the chats"
 #~ msgstr "Kembali ke chat"

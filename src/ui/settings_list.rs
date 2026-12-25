@@ -2,9 +2,12 @@
 //! profile card and one row per category, as the reference lays them out.
 //! The category picked opens its page in the pane beside the list.
 
+use std::borrow::Cow;
+
 use egui::{Align, Frame, Layout, Margin, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::app::App;
+use crate::i18n::Locale;
 use crate::model::{Action, Dialog, Page};
 use crate::theme::{self, Icon};
 
@@ -54,33 +57,35 @@ impl Category {
         }
     }
 
-    fn title(self) -> &'static str {
+    fn title(self, locale: Locale) -> Cow<'static, str> {
+        use crate::i18n::gettext;
         match self {
-            Category::Account => "Account",
-            Category::Privacy => "Privacy",
-            Category::Chats => "Chats",
-            Category::Notifications => "Notifications",
-            Category::Devices => "Audio and video",
-            Category::Appearance => "Appearance",
-            Category::Storage => "Storage and files",
-            Category::System => "System",
-            Category::Shortcuts => "Keyboard shortcuts",
-            Category::Help => "Help and about",
+            Category::Account => gettext(locale, "Account"),
+            Category::Privacy => gettext(locale, "Privacy"),
+            Category::Chats => gettext(locale, "Chats"),
+            Category::Notifications => gettext(locale, "Notifications"),
+            Category::Devices => gettext(locale, "Audio and video"),
+            Category::Appearance => gettext(locale, "Appearance"),
+            Category::Storage => gettext(locale, "Storage and files"),
+            Category::System => gettext(locale, "System"),
+            Category::Shortcuts => gettext(locale, "Keyboard shortcuts"),
+            Category::Help => gettext(locale, "Help and about"),
         }
     }
 
-    fn description(self) -> &'static str {
+    pub fn description(self, locale: Locale) -> Cow<'static, str> {
+        use crate::i18n::gettext;
         match self {
-            Category::Account => "Profile, linked accounts",
-            Category::Privacy => "Last seen, read receipts, blocked contacts",
-            Category::Chats => "Sending, archived chats, history, media",
-            Category::Notifications => "Alerts and sounds",
-            Category::Devices => "Microphone, speaker, camera",
-            Category::Appearance => "Theme, font, wallpaper, zoom, language",
-            Category::Storage => "Automatic downloads, folders, space used",
-            Category::System => "Background, start-up, updates, network",
-            Category::Shortcuts => "Quick actions with the keyboard",
-            Category::Help => "Version, source code, credits",
+            Category::Account => gettext(locale, "Profile, linked accounts"),
+            Category::Privacy => gettext(locale, "Last seen, read receipts, blocked contacts"),
+            Category::Chats => gettext(locale, "Sending, archived chats, history, media"),
+            Category::Notifications => gettext(locale, "Alerts and sounds"),
+            Category::Devices => gettext(locale, "Microphone, speaker, camera"),
+            Category::Appearance => gettext(locale, "Theme, font, wallpaper, zoom, language"),
+            Category::Storage => gettext(locale, "Folders, space used, log"),
+            Category::System => gettext(locale, "Background, start-up, updates, network"),
+            Category::Shortcuts => gettext(locale, "Quick actions with the keyboard"),
+            Category::Help => gettext(locale, "Version, source code, credits"),
         }
     }
 }
@@ -302,7 +307,7 @@ fn profile(app: &mut App, ui: &mut egui::Ui) {
 fn category_row(app: &mut App, ui: &mut egui::Ui, category: Category) {
     let palette = app.palette;
     let locale = app.locale;
-    let title = crate::i18n::gettext(locale, category.title());
+    let title = category.title(locale);
     let picked = app.settings_category == Some(category);
     let (rect, response) = row(ui, ROW_HEIGHT, &title);
     paint_card(app, ui, rect, &response, picked);
@@ -328,7 +333,7 @@ fn category_row(app: &mut App, ui: &mut egui::Ui, category: Category) {
         ui,
         pos2(left, rect.center().y + 11.0),
         width,
-        &crate::i18n::gettext(locale, category.description()),
+        &category.description(locale),
         theme::regular(14.0),
         palette.secondary,
     );
@@ -459,7 +464,8 @@ fn tip(app: &mut App, ui: &mut egui::Ui) {
     );
     job.wrap = egui::text::TextWrapping {
         max_width: (card_right - 20.0 - left).max(0.0),
-        max_rows: 2,
+        // Longer languages need a third line to reach the link.
+        max_rows: 3,
         ..Default::default()
     };
     let galley = ui.painter().layout_job(job);

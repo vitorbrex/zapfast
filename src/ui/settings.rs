@@ -75,21 +75,27 @@ fn row_icon(source: &str) -> Option<Icon> {
         "Wallpaper" => Icon::Image,
         "Zoom" => Icon::Maximize,
         "Custom title bar" => Icon::PanelLeft,
-        "Open themes folder" => Icon::Inbox,
+        "Open themes folder" => Icon::Palette,
         "How to make a theme" => Icon::Lightbulb,
         // Chats
         "Enter sends" => Icon::Send,
         "Download files automatically" => Icon::Download,
-        "Fetch older history" => Icon::RotateLeft,
-        "Pause other media while recording or playing" => Icon::MicOff,
+        "Maps and address search" => Icon::MapPin,
+        "Fetch older history" => Icon::Clock,
+        "Pause other media while recording or playing" => Icon::Pause,
         "Keep chats archived" => Icon::Archive,
-        "Keep deleted messages" => Icon::Trash,
+        // An eye: what others delete stays visible. A bin would read as
+        // "this deletes something".
+        "Keep deleted messages" => Icon::Eye,
+        "Sync lists with WhatsApp" => Icon::ListChecks,
         "Locked chats code" => Icon::Key,
         // Notifications
         "Desktop notifications" => Icon::Bell,
-        "Show message content in notifications" => Icon::ViewOnce,
+        "Show message content in notifications" => Icon::MessageCircle,
         "Limit repeat notifications" => Icon::BellOff,
-        "Play sounds for group messages" => Icon::Music,
+        "Message sound" => Icon::Music,
+        "Play sounds for group messages" => Icon::Users,
+        "Mention sound" => Icon::User,
         // Audio and video
         "Microphone" => Icon::Mic,
         "Speaker" => Icon::Volume2,
@@ -100,9 +106,9 @@ fn row_icon(source: &str) -> Option<Icon> {
         "Profile photo" => Icon::Camera,
         "About" => Icon::Contact,
         "Read receipts" => Icon::CheckCheck,
-        "Send read receipts" => Icon::Send,
+        "Send read receipts" => Icon::Eye,
         "Show when you are typing" => Icon::Keyboard,
-        "Groups" => Icon::UserPlus,
+        "Groups" => Icon::Users,
         "Calls" => Icon::Phone,
         "App lock" => Icon::Shield,
         "Lock after" => Icon::Timer,
@@ -113,7 +119,7 @@ fn row_icon(source: &str) -> Option<Icon> {
         "Show in the menu bar" => Icon::Monitor,
         "Keep running when the window closes" => Icon::Minimize,
         "Start at login" => Icon::Play,
-        "Check for updates" => Icon::RotateRight,
+        "Check for updates" => Icon::Refresh,
         "Proxy" => Icon::Link,
         "GIPHY API key" => Icon::Gif,
         // Account
@@ -823,23 +829,22 @@ fn theme_status(locale: Locale, status: fastframe_theme::Status) -> Text {
         Status::Loading => translated(locale, "Loading local themes…"),
         Status::SelectedUnavailable => translated(
             locale,
-            "The selected theme is unavailable. Keeping the last usable appearance. See the log for details.",
+            "The selected theme is not available. The last one stays in use. See the log.",
         ),
-        Status::Problem(Problem::Unreadable) => translated(
-            locale,
-            "The themes folder could not be read. See the log for details.",
-        ),
+        Status::Problem(Problem::Unreadable) => {
+            translated(locale, "The themes folder could not be read. See the log.")
+        }
         Status::Problem(Problem::TooManyEntries) => translated(
             locale,
-            "The themes folder has more than 512 entries. Keep fewer files there to list the custom palettes.",
+            "The themes folder has more than 512 files. Remove some to list your themes.",
         ),
         Status::Problem(Problem::TooManyThemes) => translated(
             locale,
-            "Only 128 custom palettes can be listed. Keep fewer JSON files in the themes folder to see the rest.",
+            "Only 128 themes can be listed. Remove some files to see the rest.",
         ),
         Status::Problem(Problem::OmarchyUnreadable) => translated(
             locale,
-            "The Omarchy palette could not be loaded. Keeping the last usable appearance. See the log for details.",
+            "The Omarchy colours could not be loaded. The last ones stay in use. See the log.",
         ),
         Status::Problem(Problem::LoaderFailed | _) => translated(
             locale,
@@ -964,7 +969,7 @@ fn sections(app: &App) -> Vec<Section> {
             translated(locale, "Font"),
             translated(
                 locale,
-                "System is your desktop's interface font. Inter looks the same on every computer.",
+                "System uses your desktop's font. Inter looks the same everywhere.",
             ),
             label(app.settings.font),
             fonts,
@@ -1041,10 +1046,7 @@ fn sections(app: &App) -> Vec<Section> {
         appearance.group(Some(translated(locale, "Window")));
         appearance.switch(
             translated(locale, "Custom title bar"),
-            translated(
-                locale,
-                "Draw ZapFast's own title bar and window buttons instead of the desktop's.",
-            ),
+            translated(locale, "Uses ZapFast's own title bar and window buttons."),
             app.settings.custom_titlebar,
             |on, app| app.actions.push(Action::SetCustomTitlebar(on)),
         );
@@ -1068,7 +1070,7 @@ fn sections(app: &App) -> Vec<Section> {
         translated(locale, "Maps and address search"),
         translated(
             locale,
-            "Sends the places you search and view to Photon and OpenStreetMap.",
+            "Places you search or view are sent to Photon and OpenStreetMap.",
         ),
         |settings| &mut settings.show_maps,
     );
@@ -1076,7 +1078,7 @@ fn sections(app: &App) -> Vec<Section> {
         translated(locale, "Fetch older history"),
         translated(
             locale,
-            "Asks your phone in the background for older messages in the open, pinned and ten most recent chats.",
+            "Gets older messages from your phone for the open, pinned and recent chats.",
         ),
         |settings| &mut settings.history_prefetch,
     );
@@ -1101,7 +1103,7 @@ fn sections(app: &App) -> Vec<Section> {
         translated(locale, "Keep deleted messages"),
         translated(
             locale,
-            "Messages and photos others delete for everyone stay here with a mark only you see.",
+            "What others delete stays here, with a mark only you see.",
         ),
         app.settings.keep_deleted_messages,
         |keep, app| app.actions.push(Action::SetKeepDeletedMessages(keep)),
@@ -1109,10 +1111,7 @@ fn sections(app: &App) -> Vec<Section> {
     chats.group(None);
     chats.row(
         translated(locale, "Sync lists with WhatsApp"),
-        translated(
-            locale,
-            "Lists you make here or on your phone stay the same in both. Turning this off keeps your lists on this computer.",
-        ),
+        translated(locale, "Keeps your lists the same here and on your phone."),
         move |ui, app| {
             let mut sync = app.settings.sync_whatsapp_lists;
             let response = widgets::switch(ui, &mut sync);
@@ -1135,7 +1134,7 @@ fn sections(app: &App) -> Vec<Section> {
         translated(locale, "Locked chats code"),
         translated(
             locale,
-            "Opens the Locked tab on this computer. It hides chats, it does not encrypt them.",
+            "Opens your locked chats here. It hides them but does not encrypt them.",
         ),
         move |ui, app| {
             // The buffer lives in egui memory: the hash is the only
@@ -1191,7 +1190,7 @@ fn sections(app: &App) -> Vec<Section> {
                 translated(locale, "Limit repeat notifications"),
                 translated(
                     locale,
-                    "After one notification, a chat stays quiet for 10 minutes. Opening the chat resets this. In groups, mentions and replies to you still notify.",
+                    "After a notification, the chat stays quiet for 10 minutes or until you open it. Mentions and replies to you still notify.",
                 ),
                 selected.label(locale),
                 limits,
@@ -1242,7 +1241,7 @@ fn sections(app: &App) -> Vec<Section> {
     );
     devices.note(translated(
         locale,
-        "A sound already playing finishes where it started. During a call you can still switch devices, for that call only.",
+        "A sound already playing stays on its device. A change made during a call lasts only for that call.",
     ));
 
     let mut privacy = Section::new(translated(locale, "Privacy"));
@@ -1268,7 +1267,7 @@ fn sections(app: &App) -> Vec<Section> {
         None
     };
     // Adds one account value as a row, saying whether it is an Except list.
-    let privacy_row = |privacy: &mut Section, kind: PrivacyKind| -> bool {
+    let privacy_row = |privacy: &mut Section, kind: PrivacyKind, description: Text| -> bool {
         let Some(current) = app.account_privacy.get(kind) else {
             return false;
         };
@@ -1284,7 +1283,7 @@ fn sections(app: &App) -> Vec<Section> {
         let enabled = editable && !app.account_privacy.pending(kind);
         privacy.choice(
             title,
-            "",
+            description,
             current.label(locale),
             options,
             enabled,
@@ -1315,7 +1314,7 @@ fn sections(app: &App) -> Vec<Section> {
         PrivacyKind::Profile,
         PrivacyKind::About,
     ] {
-        except |= privacy_row(&mut privacy, kind);
+        except |= privacy_row(&mut privacy, kind, "".into());
     }
     // The people an Except list leaves out are chosen on the phone.
     if except {
@@ -1323,29 +1322,34 @@ fn sections(app: &App) -> Vec<Section> {
     }
 
     privacy.group(Some(translated(locale, "Messages")));
-    privacy_row(&mut privacy, PrivacyKind::ReadReceipts);
-    privacy.account_toggle(translated(locale, "Send read receipts"), "", |settings| {
-        &mut settings.send_read_receipts
-    });
-    privacy.account_toggle(
-        translated(locale, "Show when you are typing"),
-        translated(locale, "People see “typing…” while you write to them."),
-        |settings| &mut settings.send_typing,
-    );
     let receipts_note = if app.account_receipts_off {
         translated(locale, "Off for your account, so only groups get them.")
     } else {
         translated(locale, "Let people see when you read their messages.")
     };
     let receipts_hint = hint(PrivacyKind::ReadReceipts);
-    privacy.note(Text {
-        shown: format!("{} {}", receipts_note.shown, receipts_hint.shown).into(),
-        source: format!("{} {}", receipts_note.source, receipts_hint.source).into(),
-    });
+    privacy_row(
+        &mut privacy,
+        PrivacyKind::ReadReceipts,
+        Text {
+            shown: format!("{} {}", receipts_note.shown, receipts_hint.shown).into(),
+            source: format!("{} {}", receipts_note.source, receipts_hint.source).into(),
+        },
+    );
+    privacy.account_toggle(
+        translated(locale, "Send read receipts"),
+        translated(locale, "Only for this computer."),
+        |settings| &mut settings.send_read_receipts,
+    );
+    privacy.account_toggle(
+        translated(locale, "Show when you are typing"),
+        translated(locale, "People see “typing…” while you write to them."),
+        |settings| &mut settings.send_typing,
+    );
 
     privacy.group(Some(translated(locale, "Groups and calls")));
-    let groups = privacy_row(&mut privacy, PrivacyKind::GroupAdd);
-    let calls = privacy_row(&mut privacy, PrivacyKind::CallAdd);
+    let groups = privacy_row(&mut privacy, PrivacyKind::GroupAdd, "".into());
+    let calls = privacy_row(&mut privacy, PrivacyKind::CallAdd, "".into());
     if groups || calls {
         privacy.note(translated(locale, "Change who is excluded on your phone."));
     } else {
@@ -1372,7 +1376,7 @@ fn sections(app: &App) -> Vec<Section> {
     );
     privacy.note(translated(
         locale,
-        "Asks for a password at start and after a while unused. It keeps people using this computer out of your chats and encrypts nothing more. A forgotten password means unlinking.",
+        "App lock asks for a password at start and after a while unused. It adds no encryption. If you forget the password, you must unlink this computer.",
     ));
 
     let mut system = Section::new(translated(locale, "System"));
@@ -1406,7 +1410,7 @@ fn sections(app: &App) -> Vec<Section> {
         translated(locale, "Check for updates"),
         translated(
             locale,
-            "Asks the ZapFast Redesign page on GitHub once a day, sending only the version.",
+            "Checks GitHub once a day and sends only the app version.",
         ),
         |settings| &mut settings.check_for_updates,
     );
@@ -1554,7 +1558,7 @@ fn sections(app: &App) -> Vec<Section> {
         });
     }
 
-    let mut files = Section::new(translated(locale, "Files"));
+    let mut files = Section::new(translated(locale, "Storage and files"));
     // The account on screen: each number keeps its own archive and media.
     let state = app.account().dirs.state.clone();
     let open_folder = gettext(locale, "Open folder").into_owned();
@@ -1625,7 +1629,7 @@ fn sections(app: &App) -> Vec<Section> {
         move |app| app.actions.push(Action::OpenLog(log)),
     );
 
-    let mut about_section = Section::new(translated(locale, "About"));
+    let mut about_section = Section::new(translated(locale, "Help and about"));
     about_section.block(vec!["ZapFast".into()], about);
     if let Some(update) = &app.update {
         let label = gettext(locale, "Update to {version}").replace("{version}", &update.version);
@@ -1791,7 +1795,7 @@ fn app_lock_page(ui: &mut egui::Ui, app: &mut App) {
                 egui::RichText::new(
                     gettext(
                         locale,
-                        "Keeps people using this computer out of your chats.",
+                        "Keeps other people on this computer out of your chats.",
                     )
                     .as_ref(),
                 )
@@ -1839,7 +1843,7 @@ fn app_lock_page(ui: &mut egui::Ui, app: &mut App) {
         translated(locale, "Lock after"),
         keyed(translated(
             locale,
-            "Time without using ZapFast, also counted while it is in the tray. Ctrl+Shift+L locks it at once.",
+            "Time without using ZapFast, even in the tray. Ctrl+Shift+L locks it now.",
         )),
         selected.label(locale),
         options,
@@ -1886,9 +1890,9 @@ fn app_lock_form(ui: &mut egui::Ui, app: &mut App) {
     let count = MIN_PASSWORD_CHARS.to_string();
     let width = FORM_WIDTH.min(ui.available_width());
     let support = match mode {
-        FormMode::Set => gettext(locale, "Use at least {count} characters. ZapFast asks for it when it starts and after the time you choose.")
+        FormMode::Set => gettext(locale, "Use at least {count} characters. ZapFast asks for it at start and after the time you choose.")
             .replace("{count}", &count),
-        FormMode::Change => gettext(locale, "Type the password you use now, then the new one, at least {count} characters.")
+        FormMode::Change => gettext(locale, "Type your current password, then a new one with at least {count} characters.")
             .replace("{count}", &count),
         FormMode::TurnOff => gettext(locale, "Type your password to turn the lock off.").into_owned(),
     };
@@ -2411,7 +2415,10 @@ fn sound_text(locale: Locale, mention: bool) -> (Text, Text) {
             translated(locale, "When a group mentions you or replies to you."),
         )
     } else {
-        (translated(locale, "Message sound"), Text::default())
+        (
+            translated(locale, "Message sound"),
+            translated(locale, "When a new message arrives."),
+        )
     }
 }
 
@@ -2683,6 +2690,68 @@ mod tests {
                 "{category:?} has no {row}: {sources:?}"
             );
         }
+    }
+
+    /// Every named row leads with an icon, so its text lines up with the
+    /// rows around it.
+    #[test]
+    fn every_named_row_has_an_icon() {
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let app = app(root.path());
+        let bare: Vec<_> = sections(&app)
+            .into_iter()
+            .flat_map(|section| section.entries)
+            .filter(|(row, _)| !row.title.source.is_empty() && row.icon.is_none())
+            .map(|(row, _)| row.title.source.to_string())
+            .collect();
+        assert!(bare.is_empty(), "rows without an icon: {bare:?}");
+    }
+
+    /// Every row, section title, and category reads in the picked language:
+    /// a sentence that comes back in English is missing from its catalog.
+    #[test]
+    fn every_setting_is_translated_in_every_language() {
+        use crate::i18n::Locale;
+        use crate::ui::settings_list::Category;
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let mut app = app(root.path());
+        let mut english = Vec::new();
+        // Some rows take text that is already translated as their source, as
+        // an account's name: only real English sentences are compared.
+        app.locale = Locale::English;
+        let sources: std::collections::HashSet<String> = sections(&app)
+            .into_iter()
+            .flat_map(|section| section.entries)
+            .flat_map(|(row, _)| [row.title.source, row.description.source])
+            .map(|source| source.to_string())
+            .collect();
+        for locale in Locale::ALL {
+            app.locale = locale;
+            for section in sections(&app) {
+                for (row, _) in section.entries {
+                    for text in [row.title, row.description] {
+                        // One word may be the same in both languages.
+                        if locale != Locale::English
+                            && text.source.contains(' ')
+                            && text.source != "GIPHY API key"
+                            // The same words in Italian and in Dutch.
+                            && text.source != "Account 1"
+                            && sources.contains(text.source.as_ref())
+                            && text.shown == text.source
+                        {
+                            english.push(format!("{locale:?}: {}", text.source));
+                        }
+                    }
+                }
+            }
+            for category in Category::ALL {
+                let shown = category.description(locale);
+                if locale != Locale::English && shown == category.description(Locale::English) {
+                    english.push(format!("{locale:?}: {shown}"));
+                }
+            }
+        }
+        assert!(english.is_empty(), "still in English: {english:#?}");
     }
 
     /// The options of a device row: the default, what is plugged in, and a

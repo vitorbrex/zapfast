@@ -758,7 +758,7 @@ mod tests {
 
     #[test]
     fn indonesian_catalog_translates() {
-        assert_eq!(gettext(Locale::Indonesian, "Chats"), "Pesan");
+        assert_eq!(gettext(Locale::Indonesian, "Chats"), "Chat");
         assert_eq!(gettext(Locale::Indonesian, "Search"), "Cari");
         assert_eq!(gettext(Locale::Indonesian, "Settings"), "Pengaturan");
         assert_eq!(gettext(Locale::Indonesian, "Type a message"), "Ketik pesan");

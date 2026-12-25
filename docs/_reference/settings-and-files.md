@@ -39,12 +39,12 @@ message offers the download again, without a restart.
 A download is reported as complete only after its local path is recorded in
 the archive. If that write fails, the attachment shows a failure instead;
 the downloaded file is kept in its destination.
-**Settings > Files > Storage used** shows how much space the account on screen
+**Settings > Storage and files > Storage used** shows how much space the account on screen
 has in its media cache, split into images, videos and GIFs, stickers, and other
 files. **Clear…** there deletes that account's cached attachments after asking:
 its messages, its other caches, and the other accounts' files stay, and so do
 files in a download folder you chose.
-**Settings > Files > Change…** sends new downloads to another folder, leaving
+**Settings > Storage and files > Change…** sends new downloads to another folder, leaving
 earlier ones in place. New downloads use one fixed layout inside that folder:
 `<account>/<chat name>/file`, where the account folder is the account's phone
 number, such as `+15550001111` (`Account 1` until the number is known). Chat
@@ -150,6 +150,8 @@ name or description, in the interface language or in English.
   Javanese, Sundanese, Dutch, and Polish are available; otherwise English. Auto picks Brazilian Portuguese
   for a Brazilian system and European Portuguese for any other Portuguese one.
   Message contents, names, and logs are never translated.
+- **Font**: **System** uses your desktop's font, and **Inter** looks the same
+  on every computer.
 - **Custom title bar** (Windows and Linux, off by default): ZapFast draws
   its own title bar instead of the desktop's. The window buttons sit in the
   top corner of whichever pane is there (the open chat's header, the info
@@ -169,6 +171,10 @@ name or description, in the interface language or in English.
 - **Download files automatically**: attachments up to 64 MiB download as they
   come into view. When off, click one to download it. Visible stickers still
   download automatically. Larger attachments download only when clicked.
+- **Maps and address search**: suggest addresses in the location dialog and show
+  maps. On by default. It sends the places you search for to Photon and the area
+  of each map you view to OpenStreetMap. Maps are kept in the `maps` folder of the
+  media cache for 30 days.
 - **Fetch older history**: off by default, and set for
   each number. When on, ZapFast asks the phone for older messages without you
   scrolling: the open chat first, then pinned chats and the ten most recently
@@ -193,6 +199,8 @@ name or description, in the interface language or in English.
   delete for everyone stay readable here, marked **Deleted for everyone**. The
   mark is stored on this computer and never sent. Turning it off affects later
   deletions; messages already kept stay. Applies to all accounts here.
+- **Sync lists with WhatsApp**: keep your chat lists the same here and on your
+  phone.
 - **Pause other media while recording or playing**: pause music and videos in
   other apps while you record, or while a voice message, audio, or video plays
   with sound, and resume them afterwards. Linux and Windows only.
@@ -281,10 +289,6 @@ changing anything saved. The lists are read again each time Settings opens.
   Flatpak the desktop's background portal asks first.
 - **Check for updates**: ask GitHub once a day whether a newer ZapFast Redesign
   release exists.
-- **Maps and address search**: suggest addresses in the location dialog and show
-  maps. On by default. It sends the places you search for to Photon and the area
-  of each map you view to OpenStreetMap. Maps are kept in the `maps` folder of the
-  media cache for 30 days.
 - **Proxy**: for the WhatsApp connection, media, profile pictures, GIF search,
   Signal sticker imports, link previews for the messages you write, maps and
   address search, and update checks. It accepts `socks5h://host:port` (the proxy resolves names, as Tor
@@ -306,7 +310,7 @@ changing anything saved. The lists are read again each time Settings opens.
   `FASTSAPP_GIPHY_KEY` remains a fallback for existing builds.
 
 **Account** edits your WhatsApp name, About, and picture, and unlinks this
-computer. **Files** shows the archive, the downloads folder (which you can
+computer. **Storage and files** shows the archive, the downloads folder (which you can
 change; earlier downloads stay where they are), and this run's log.
 
 Some choices are made where they are used and remembered in `settings.json`:
@@ -373,7 +377,7 @@ SHA-256 checksums of its files in `checksums.txt`.
 
 Each run starts `zapfast.log` afresh and records warnings and errors, never
 message contents, phone numbers, or keys. Include the end of this file when
-reporting an issue. **Settings > Files > Log > Open** shows it. The run before
+reporting an issue. **Settings > Storage and files > Log > Open** shows it. The run before
 is kept beside it as `zapfast.previous.log`: if ZapFast froze and you had to
 restart it, that file holds what happened.
 

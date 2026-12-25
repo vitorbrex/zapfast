@@ -538,7 +538,7 @@ msgstr "提及提示音"
 
 #: src/ui/chats.rs:2274
 msgid "Custom"
-msgstr ""
+msgstr "自定义"
 
 #: src/ui/chats.rs:2279 src/ui/settings.rs:2005
 msgid "Choose a file…"
@@ -1683,7 +1683,7 @@ msgstr "自动下载文件"
 
 #: src/ui/settings.rs:438
 msgid "Files up to 64 MiB download as they come into view."
-msgstr "文件进入视野后自动下载，最大 64 MiB。"
+msgstr "64 MiB 以内的文件会在滚动到时自动下载。"
 
 #: src/ui/settings.rs:443
 msgid "Fetch older history"
@@ -1786,9 +1786,8 @@ msgid "Show when you are typing"
 msgstr "显示“正在输入”"
 
 #: src/ui/settings.rs:593
-#, fuzzy
 msgid "Blocked contacts"
-msgstr "所有联系人"
+msgstr "已屏蔽的联系人"
 
 #: src/ui/settings.rs:599
 #, fuzzy
@@ -1798,7 +1797,7 @@ msgstr "管理标签"
 #: src/ui/settings.rs:615
 msgid ""
 "Could not load your account privacy. Trying again when ZapFast reconnects."
-msgstr "无法加载账号隐私设置。ZapFast 重新连接后会再试一次。"
+msgstr "无法加载账号隐私设置。ZapFast 重新连接后会再试。"
 
 #: src/ui/settings.rs:620
 msgid "Connect to WhatsApp to change your account privacy."
@@ -1991,7 +1990,7 @@ msgstr "设置密码…"
 
 #: src/ui/settings.rs:942 src/ui/settings.rs:949
 msgid "Lock after"
-msgstr "锁定时间"
+msgstr "自动锁定"
 
 #: src/ui/settings.rs:952
 msgid ""
@@ -2051,9 +2050,8 @@ msgid "Turn off"
 msgstr "关闭"
 
 #: src/ui/settings.rs:1149
-#, fuzzy
 msgid "Open themes folder"
-msgstr "打开文件夹"
+msgstr "打开主题文件夹"
 
 #: src/ui/settings.rs:1160
 msgid "How to make a theme"
@@ -3987,6 +3985,359 @@ msgstr "已播放"
 #, fuzzy
 msgid "not sent"
 msgstr "回车发送"
+
+#. Translators: the Window menu on macOS.
+#: src/macos.rs:146 src/ui/settings.rs:1046
+msgid "Window"
+msgstr "窗口"
+
+#. Translators: a dark theme.
+#: src/settings.rs:60 src/ui/settings.rs:906
+msgid "Dark"
+msgstr "深色"
+
+#. Translators: a light theme.
+#: src/settings.rs:61 src/ui/settings.rs:905
+msgid "Light"
+msgstr "浅色"
+
+#: src/settings.rs:62
+msgid "Follow system"
+msgstr "跟随系统"
+
+#: src/ui/chats.rs:700 src/ui/loading.rs:178 src/ui/settings_list.rs:358
+msgid "Log out"
+msgstr "退出登录"
+
+#: src/ui/chats.rs:1905 src/ui/settings.rs:1324
+msgid "Messages"
+msgstr "消息"
+
+#: src/ui/settings.rs:624 src/ui/settings.rs:1753
+msgid "Back (Esc)"
+msgstr "返回 (Esc)"
+
+#: src/ui/settings.rs:808
+msgid "Each account keeps its own theme."
+msgstr "每个账号单独保存主题。"
+
+#: src/ui/settings.rs:829 src/ui/settings.rs:2875
+msgid "Loading local themes…"
+msgstr "正在加载本地主题…"
+
+#: src/ui/settings.rs:830
+msgid "The selected theme is not available. The last one stays in use. See the log."
+msgstr "所选主题不可用，仍沿用上一个主题。请查看日志。"
+
+#: src/ui/settings.rs:835
+msgid "The themes folder could not be read. See the log."
+msgstr "无法读取主题文件夹。请查看日志。"
+
+#: src/ui/settings.rs:837
+msgid "The themes folder has more than 512 files. Remove some to list your themes."
+msgstr "主题文件夹中的文件超过 512 个。请移除一些，才能列出主题。"
+
+#: src/ui/settings.rs:841
+msgid "Only 128 themes can be listed. Remove some files to see the rest."
+msgstr "最多只能列出 128 个主题。请移除一些文件以查看其余主题。"
+
+#: src/ui/settings.rs:845
+msgid "The Omarchy colours could not be loaded. The last ones stay in use. See the log."
+msgstr "无法加载 Omarchy 配色，仍沿用上一次的配色。请查看日志。"
+
+#: src/ui/settings.rs:849
+msgid "Custom themes could not be loaded. Run zapfast reload-themes to try again."
+msgstr "无法加载自定义主题。请运行 zapfast reload-themes 重试。"
+
+#: src/ui/settings.rs:929
+msgid "The background behind your chats."
+msgstr "聊天界面的背景。"
+
+#: src/ui/settings.rs:952
+msgid "Text and language"
+msgstr "文字和语言"
+
+#: src/ui/settings.rs:970
+msgid "System uses your desktop's font. Inter looks the same everywhere."
+msgstr "“系统”使用电脑的桌面字体。Inter 在任何设备上外观都一样。"
+
+#: src/ui/settings.rs:1049
+msgid "Uses ZapFast's own title bar and window buttons."
+msgstr "使用 ZapFast 自带的标题栏和窗口按钮。"
+
+#: src/ui/settings.rs:1070
+msgid "Maps and address search"
+msgstr "地图和地址搜索"
+
+#: src/ui/settings.rs:1071
+msgid "Places you search or view are sent to Photon and OpenStreetMap."
+msgstr "你搜索或查看的地点会发送给 Photon 和 OpenStreetMap。"
+
+#: src/ui/settings.rs:1079
+msgid "Gets older messages from your phone for the open, pinned and recent chats."
+msgstr "从手机获取当前打开、置顶和最近聊天的更早消息。"
+
+#: src/ui/settings.rs:1103
+msgid "Keep deleted messages"
+msgstr "保留已删除的消息"
+
+#: src/ui/settings.rs:1104
+msgid "What others delete stays here, with a mark only you see."
+msgstr "别人删除的内容会保留在这里，并带有仅你可见的标记。"
+
+#: src/ui/settings.rs:1113 src/ui/settings.rs:1119
+msgid "Sync lists with WhatsApp"
+msgstr "与 WhatsApp 同步列表"
+
+#: src/ui/settings.rs:1114
+msgid "Keeps your lists the same here and on your phone."
+msgstr "让这里和手机上的列表保持一致。"
+
+#: src/ui/settings.rs:1135
+msgid "Opens your locked chats here. It hides them but does not encrypt them."
+msgstr "在此处打开已锁定的聊天。只会隐藏聊天，不会加密。"
+
+#: src/ui/settings.rs:1191
+msgid "After a notification, the chat stays quiet for 10 minutes or until you open it. Mentions and replies to you still notify."
+msgstr "发出通知后，该聊天会静默 10 分钟，或直到你打开它。提及你和回复你的消息仍会通知。"
+
+#: src/ui/settings.rs:1220 src/ui/settings_list.rs:67
+msgid "Audio and video"
+msgstr "音频和视频"
+
+#: src/ui/settings.rs:1226
+msgid "For voice messages and calls."
+msgstr "用于语音消息和通话。"
+
+#: src/ui/settings.rs:1233
+msgid "For voice messages, videos, sounds and calls."
+msgstr "用于语音消息、视频、声音和通话。"
+
+#: src/ui/settings.rs:1240
+msgid "For video calls."
+msgstr "用于视频通话。"
+
+#: src/ui/settings.rs:1242
+msgid "A sound already playing stays on its device. A change made during a call lasts only for that call."
+msgstr "正在播放的声音仍使用原设备。通话中所做的更改仅对本次通话有效。"
+
+#: src/ui/settings.rs:1304
+msgid "Who can see"
+msgstr "谁可以看到"
+
+#: src/ui/settings.rs:1328
+msgid "Only for this computer."
+msgstr "仅适用于此电脑。"
+
+#: src/ui/settings.rs:1333
+msgid "People see “typing…” while you write to them."
+msgstr "你输入时，对方会看到“正在输入…”。"
+
+#: src/ui/settings.rs:1347
+msgid "Groups and calls"
+msgstr "群组和通话"
+
+#: src/ui/settings.rs:1356
+msgid "Security"
+msgstr "安全"
+
+#: src/ui/settings.rs:1366
+msgid "They cannot message or call you."
+msgstr "他们无法给你发消息或打电话。"
+
+#: src/ui/settings.rs:1374
+msgid "App lock asks for a password at start and after a while unused. It adds no encryption. If you forget the password, you must unlink this computer."
+msgstr "应用锁会在启动时以及一段时间未使用后要求输入密码。它不会增加任何加密。如果忘记密码，必须取消关联此电脑。"
+
+#: src/ui/settings.rs:1384
+msgid "Show in the menu bar"
+msgstr "在菜单栏中显示"
+
+#: src/ui/settings.rs:1385
+msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
+msgstr "关闭窗口后，ZapFast 仍保留在程序坞中。按 Ctrl+Q 退出。"
+
+#: src/ui/settings.rs:1408
+msgid "Checks GitHub once a day and sends only the app version."
+msgstr "每天检查一次 GitHub，且只发送应用版本号。"
+
+#: src/ui/settings.rs:1505
+msgid "Accounts"
+msgstr "账号"
+
+#: src/ui/settings.rs:1558 src/ui/settings_list.rs:69
+msgid "Storage and files"
+msgstr "存储和文件"
+
+#: src/ui/settings.rs:1581
+msgid "Change download folder…"
+msgstr "更改下载文件夹…"
+
+#: src/ui/settings.rs:1586
+msgid "Open download folder"
+msgstr "打开下载文件夹"
+
+#: src/ui/settings.rs:1597
+msgid "Restore default folder"
+msgstr "恢复默认文件夹"
+
+#: src/ui/settings.rs:1629 src/ui/settings_list.rs:72
+msgid "Help and about"
+msgstr "帮助和关于"
+
+#. Translators: the app lock is switched on.
+#: src/ui/settings.rs:1721
+msgid "On"
+msgstr "已开启"
+
+#: src/ui/settings.rs:1771
+msgid "App lock is on"
+msgstr "应用锁已开启"
+
+#: src/ui/settings.rs:1772
+msgid "App lock is off"
+msgstr "应用锁已关闭"
+
+#: src/ui/settings.rs:1793
+msgid "Keeps other people on this computer out of your chats."
+msgstr "防止使用此电脑的其他人查看你的聊天。"
+
+#: src/ui/settings.rs:1841
+msgid "Time without using ZapFast, even in the tray. Ctrl+Shift+L locks it now."
+msgstr "未使用 ZapFast 的时长，在托盘中时也会计时。按 Ctrl+Shift+L 可立即锁定。"
+
+#: src/ui/settings.rs:1890
+msgid "Use at least {count} characters. ZapFast asks for it at start and after the time you choose."
+msgstr "请使用至少 {count} 个字符。ZapFast 会在启动时和你选择的时间后要求输入。"
+
+#: src/ui/settings.rs:1892
+msgid "Type your current password, then a new one with at least {count} characters."
+msgstr "请输入当前密码，再输入至少 {count} 个字符的新密码。"
+
+#: src/ui/settings.rs:1894
+msgid "Type your password to turn the lock off."
+msgstr "输入密码以关闭应用锁。"
+
+#: src/ui/settings.rs:1920
+msgid "New password"
+msgstr "新密码"
+
+#: src/ui/settings.rs:1925
+msgid "Confirm new password"
+msgstr "确认新密码"
+
+#: src/ui/settings.rs:2149
+msgid "Attachments downloaded to this computer. Clearing keeps your messages."
+msgstr "下载到此电脑的附件。清除后消息仍会保留。"
+
+#: src/ui/settings.rs:2417
+msgid "When a new message arrives."
+msgstr "收到新消息时。"
+
+#. Translators: after the name of an unplugged device.
+#: src/ui/settings.rs:2559
+msgid "not connected"
+msgstr "未连接"
+
+#: src/ui/settings_list.rs:79
+msgid "Profile, linked accounts"
+msgstr "个人资料、已关联账号"
+
+#: src/ui/settings_list.rs:80
+msgid "Last seen, read receipts, blocked contacts"
+msgstr "最后上线时间、已读回执"
+
+#: src/ui/settings_list.rs:81
+msgid "Sending, archived chats, history, media"
+msgstr "发送、已归档聊天、历史记录、媒体"
+
+#: src/ui/settings_list.rs:82
+msgid "Alerts and sounds"
+msgstr "提醒和声音"
+
+#: src/ui/settings_list.rs:83
+msgid "Microphone, speaker, camera"
+msgstr "麦克风、扬声器、摄像头"
+
+#: src/ui/settings_list.rs:84
+msgid "Theme, font, wallpaper, zoom, language"
+msgstr "主题、字体、壁纸、缩放、语言"
+
+#: src/ui/settings_list.rs:85
+msgid "Folders, space used, log"
+msgstr "文件夹、已用空间、日志"
+
+#: src/ui/settings_list.rs:86
+msgid "Background, start-up, updates, network"
+msgstr "后台运行、启动、更新、网络"
+
+#: src/ui/settings_list.rs:87
+msgid "Quick actions with the keyboard"
+msgstr "用键盘快速操作"
+
+#: src/ui/settings_list.rs:88
+msgid "Version, source code, credits"
+msgstr "版本、源代码、致谢"
+
+#: src/ui/settings_list.rs:437
+msgid "Choose your notifications"
+msgstr "选择通知方式"
+
+#: src/ui/settings_list.rs:452
+msgid "Get notified about messages, groups or status updates."
+msgstr "接收消息、群组或状态更新的通知。"
+
+#: src/ui/settings_list.rs:461
+msgid "Choose now"
+msgstr "立即选择"
+
+#: 
+msgid "Chat themes"
+msgstr "聊天主题"
+
+#: 
+msgid "Themes"
+msgstr "主题"
+
+#: 
+msgid "See all"
+msgstr "查看全部"
+
+#: 
+msgid "This changes the colour and wallpaper of the chat."
+msgstr "更改聊天的颜色和壁纸。"
+
+#: 
+msgid "Doodles"
+msgstr "涂鸦"
+
+#: 
+msgid "Customize"
+msgstr "自定义"
+
+#: 
+msgid "Chat bubble"
+msgstr "聊天气泡"
+
+#: 
+msgid "Notification dot"
+msgstr "通知圆点"
+
+#: 
+msgid "Solid color"
+msgstr "纯色"
+
+#: 
+msgid "Send image"
+msgstr "发送图片"
+
+#: 
+msgid "Ready-made"
+msgstr "预设"
+
+#: src/ui/widgets.rs:2243
+msgid "Redesign by {name}"
+msgstr "由 {name} 重新设计"
 
 #~ msgid "Back to the chats"
 #~ msgstr "返回聊天"

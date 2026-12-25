@@ -544,7 +544,7 @@ msgstr "Erwähnungston"
 
 #: src/ui/chats.rs:2274
 msgid "Custom"
-msgstr ""
+msgstr "Benutzerdefiniert"
 
 #: src/ui/chats.rs:2279 src/ui/settings.rs:2005
 msgid "Choose a file…"
@@ -1852,9 +1852,8 @@ msgid "Show when you are typing"
 msgstr "Zeigen, wenn du schreibst"
 
 #: src/ui/settings.rs:593
-#, fuzzy
 msgid "Blocked contacts"
-msgstr "Alle Kontakte"
+msgstr "Blockierte Kontakte"
 
 #: src/ui/settings.rs:599
 #, fuzzy
@@ -1864,9 +1863,7 @@ msgstr "Labels verwalten"
 #: src/ui/settings.rs:615
 msgid ""
 "Could not load your account privacy. Trying again when ZapFast reconnects."
-msgstr ""
-"Die Datenschutzeinstellungen deines Kontos konnten nicht geladen werden. "
-"Neuer Versuch, wenn ZapFast sich wieder verbindet."
+msgstr "Die Privatsphäre deines Kontos konnte nicht geladen werden. Neuer Versuch, sobald ZapFast wieder verbunden ist."
 
 #: src/ui/settings.rs:620
 msgid "Connect to WhatsApp to change your account privacy."
@@ -1930,8 +1927,7 @@ msgstr "{proxy} aus der Umgebung wird verwendet."
 
 #: src/ui/settings.rs:732
 msgid "For WhatsApp, media, and updates. Empty uses ALL_PROXY or HTTPS_PROXY."
-msgstr ""
-"Für WhatsApp, Medien und Updates. Leer verwendet ALL_PROXY oder HTTPS_PROXY."
+msgstr "Für WhatsApp, Medien und Updates. Ist das Feld leer, wird ALL_PROXY oder HTTPS_PROXY verwendet."
 
 #: src/ui/settings.rs:735
 msgid "Proxy"
@@ -2129,13 +2125,12 @@ msgid "Turn off"
 msgstr "Ausschalten"
 
 #: src/ui/settings.rs:1149
-#, fuzzy
 msgid "Open themes folder"
-msgstr "Ordner öffnen"
+msgstr "Designordner öffnen"
 
 #: src/ui/settings.rs:1160
 msgid "How to make a theme"
-msgstr "So erstellst du ein Theme"
+msgstr "So erstellst du ein Design"
 
 #: src/ui/settings.rs:1201 src/ui/settings.rs:1210
 msgid "Auto"
@@ -3146,7 +3141,7 @@ msgstr "Wer dich zu Gruppen hinzufügen kann."
 
 #: src/privacy.rs:60
 msgid "For your whole account. Groups always send them."
-msgstr "Für dein ganzes Konto. Gruppen senden sie immer."
+msgstr "Für dein ganzes Konto. In Gruppen werden sie immer gesendet."
 
 #: src/privacy.rs:139
 msgctxt "privacy"
@@ -4112,6 +4107,359 @@ msgstr "Abgespielt"
 #, fuzzy
 msgid "not sent"
 msgstr "Enter sendet"
+
+#. Translators: the Window menu on macOS.
+#: src/macos.rs:146 src/ui/settings.rs:1046
+msgid "Window"
+msgstr "Fenster"
+
+#. Translators: a dark theme.
+#: src/settings.rs:60 src/ui/settings.rs:906
+msgid "Dark"
+msgstr "Dunkel"
+
+#. Translators: a light theme.
+#: src/settings.rs:61 src/ui/settings.rs:905
+msgid "Light"
+msgstr "Hell"
+
+#: src/settings.rs:62
+msgid "Follow system"
+msgstr "Wie das System"
+
+#: src/ui/chats.rs:700 src/ui/loading.rs:178 src/ui/settings_list.rs:358
+msgid "Log out"
+msgstr "Abmelden"
+
+#: src/ui/chats.rs:1905 src/ui/settings.rs:1324
+msgid "Messages"
+msgstr "Nachrichten"
+
+#: src/ui/settings.rs:624 src/ui/settings.rs:1753
+msgid "Back (Esc)"
+msgstr "Zurück (Esc)"
+
+#: src/ui/settings.rs:808
+msgid "Each account keeps its own theme."
+msgstr "Jedes Konto behält sein eigenes Design."
+
+#: src/ui/settings.rs:829 src/ui/settings.rs:2840
+msgid "Loading local themes…"
+msgstr "Lokale Designs werden geladen…"
+
+#: src/ui/settings.rs:830
+msgid "The selected theme is not available. The last one stays in use. See the log."
+msgstr "Das ausgewählte Design ist nicht verfügbar. Das letzte bleibt aktiv. Siehe Protokoll."
+
+#: src/ui/settings.rs:835
+msgid "The themes folder could not be read. See the log."
+msgstr "Der Designordner konnte nicht gelesen werden. Siehe Protokoll."
+
+#: src/ui/settings.rs:837
+msgid "The themes folder has more than 512 files. Remove some to list your themes."
+msgstr "Der Designordner enthält mehr als 512 Dateien. Entferne einige, um deine Designs anzuzeigen."
+
+#: src/ui/settings.rs:841
+msgid "Only 128 themes can be listed. Remove some files to see the rest."
+msgstr "Es können nur 128 Designs angezeigt werden. Entferne einige Dateien, um den Rest zu sehen."
+
+#: src/ui/settings.rs:845
+msgid "The Omarchy colours could not be loaded. The last ones stay in use. See the log."
+msgstr "Die Omarchy-Farben konnten nicht geladen werden. Die letzten bleiben aktiv. Siehe Protokoll."
+
+#: src/ui/settings.rs:849
+msgid "Custom themes could not be loaded. Run zapfast reload-themes to try again."
+msgstr "Eigene Designs konnten nicht geladen werden. Führe zapfast reload-themes aus, um es erneut zu versuchen."
+
+#: src/ui/settings.rs:929
+msgid "The background behind your chats."
+msgstr "Der Hintergrund hinter deinen Chats."
+
+#: src/ui/settings.rs:952
+msgid "Text and language"
+msgstr "Text und Sprache"
+
+#: src/ui/settings.rs:970
+msgid "System uses your desktop's font. Inter looks the same everywhere."
+msgstr "„System“ verwendet die Schrift deines Desktops. Inter sieht überall gleich aus."
+
+#: src/ui/settings.rs:1049
+msgid "Uses ZapFast's own title bar and window buttons."
+msgstr "Verwendet die eigene Titelleiste und die Fensterschaltflächen von ZapFast."
+
+#: src/ui/settings.rs:1070
+msgid "Maps and address search"
+msgstr "Karten und Adresssuche"
+
+#: src/ui/settings.rs:1071
+msgid "Places you search or view are sent to Photon and OpenStreetMap."
+msgstr "Orte, die du suchst oder ansiehst, werden an Photon und OpenStreetMap gesendet."
+
+#: src/ui/settings.rs:1079
+msgid "Gets older messages from your phone for the open, pinned and recent chats."
+msgstr "Lädt für den geöffneten Chat sowie für angeheftete und kürzlich aktive Chats ältere Nachrichten von deinem Telefon."
+
+#: src/ui/settings.rs:1103
+msgid "Keep deleted messages"
+msgstr "Gelöschte Nachrichten behalten"
+
+#: src/ui/settings.rs:1104
+msgid "What others delete stays here, with a mark only you see."
+msgstr "Was andere löschen, bleibt hier, mit einer Markierung, die nur du siehst."
+
+#: src/ui/settings.rs:1113 src/ui/settings.rs:1119
+msgid "Sync lists with WhatsApp"
+msgstr "Listen mit WhatsApp synchronisieren"
+
+#: src/ui/settings.rs:1114
+msgid "Keeps your lists the same here and on your phone."
+msgstr "Hält deine Listen hier und auf deinem Telefon gleich."
+
+#: src/ui/settings.rs:1135
+msgid "Opens your locked chats here. It hides them but does not encrypt them."
+msgstr "Öffnet hier deine gesperrten Chats. Der Code blendet sie aus, verschlüsselt sie aber nicht."
+
+#: src/ui/settings.rs:1191
+msgid "After a notification, the chat stays quiet for 10 minutes or until you open it. Mentions and replies to you still notify."
+msgstr "Nach einer Benachrichtigung bleibt der Chat 10 Minuten lang oder bis zum Öffnen still. Erwähnungen und Antworten an dich werden weiterhin gemeldet."
+
+#: src/ui/settings.rs:1220 src/ui/settings_list.rs:67
+msgid "Audio and video"
+msgstr "Audio und Video"
+
+#: src/ui/settings.rs:1226
+msgid "For voice messages and calls."
+msgstr "Für Sprachnachrichten und Anrufe."
+
+#: src/ui/settings.rs:1233
+msgid "For voice messages, videos, sounds and calls."
+msgstr "Für Sprachnachrichten, Videos, Töne und Anrufe."
+
+#: src/ui/settings.rs:1240
+msgid "For video calls."
+msgstr "Für Videoanrufe."
+
+#: src/ui/settings.rs:1242
+msgid "A sound already playing stays on its device. A change made during a call lasts only for that call."
+msgstr "Ein bereits laufender Ton bleibt auf seinem Gerät. Eine Änderung während eines Anrufs gilt nur für diesen Anruf."
+
+#: src/ui/settings.rs:1304
+msgid "Who can see"
+msgstr "Wer kann Folgendes sehen"
+
+#: src/ui/settings.rs:1328
+msgid "Only for this computer."
+msgstr "Nur für diesen Computer."
+
+#: src/ui/settings.rs:1333
+msgid "People see “typing…” while you write to them."
+msgstr "Andere sehen „schreibt…“, während du ihnen schreibst."
+
+#: src/ui/settings.rs:1347
+msgid "Groups and calls"
+msgstr "Gruppen und Anrufe"
+
+#: src/ui/settings.rs:1356
+msgid "Security"
+msgstr "Sicherheit"
+
+#: src/ui/settings.rs:1366
+msgid "They cannot message or call you."
+msgstr "Sie können dir nicht schreiben und dich nicht anrufen."
+
+#: src/ui/settings.rs:1374
+msgid "App lock asks for a password at start and after a while unused. It adds no encryption. If you forget the password, you must unlink this computer."
+msgstr "Die App-Sperre fragt beim Start und nach längerer Inaktivität nach einem Passwort. Sie verschlüsselt nichts zusätzlich. Wenn du das Passwort vergisst, musst du diesen Computer abmelden."
+
+#: src/ui/settings.rs:1384
+msgid "Show in the menu bar"
+msgstr "In der Menüleiste anzeigen"
+
+#: src/ui/settings.rs:1385
+msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
+msgstr "Beim Schließen des Fensters bleibt ZapFast im Dock. Beenden mit Strg+Q."
+
+#: src/ui/settings.rs:1408
+msgid "Checks GitHub once a day and sends only the app version."
+msgstr "Prüft einmal täglich auf GitHub und sendet nur die App-Version."
+
+#: src/ui/settings.rs:1505
+msgid "Accounts"
+msgstr "Konten"
+
+#: src/ui/settings.rs:1558 src/ui/settings_list.rs:69
+msgid "Storage and files"
+msgstr "Speicher und Dateien"
+
+#: src/ui/settings.rs:1581
+msgid "Change download folder…"
+msgstr "Download-Ordner ändern…"
+
+#: src/ui/settings.rs:1586
+msgid "Open download folder"
+msgstr "Download-Ordner öffnen"
+
+#: src/ui/settings.rs:1597
+msgid "Restore default folder"
+msgstr "Standardordner wiederherstellen"
+
+#: src/ui/settings.rs:1629 src/ui/settings_list.rs:72
+msgid "Help and about"
+msgstr "Hilfe und Info"
+
+#. Translators: the app lock is switched on.
+#: src/ui/settings.rs:1721
+msgid "On"
+msgstr "Ein"
+
+#: src/ui/settings.rs:1771
+msgid "App lock is on"
+msgstr "App-Sperre ist eingeschaltet"
+
+#: src/ui/settings.rs:1772
+msgid "App lock is off"
+msgstr "App-Sperre ist ausgeschaltet"
+
+#: src/ui/settings.rs:1793
+msgid "Keeps other people on this computer out of your chats."
+msgstr "Schützt deine Chats vor anderen Personen an diesem Computer."
+
+#: src/ui/settings.rs:1841
+msgid "Time without using ZapFast, even in the tray. Ctrl+Shift+L locks it now."
+msgstr "Zeit ohne Nutzung von ZapFast, auch im Tray. Strg+Umschalt+L sperrt sofort."
+
+#: src/ui/settings.rs:1890
+msgid "Use at least {count} characters. ZapFast asks for it at start and after the time you choose."
+msgstr "Verwende mindestens {count} Zeichen. ZapFast fragt beim Start und nach der gewählten Zeit danach."
+
+#: src/ui/settings.rs:1892
+msgid "Type your current password, then a new one with at least {count} characters."
+msgstr "Gib dein aktuelles Passwort ein, dann ein neues mit mindestens {count} Zeichen."
+
+#: src/ui/settings.rs:1894
+msgid "Type your password to turn the lock off."
+msgstr "Gib dein Passwort ein, um die Sperre auszuschalten."
+
+#: src/ui/settings.rs:1920
+msgid "New password"
+msgstr "Neues Passwort"
+
+#: src/ui/settings.rs:1925
+msgid "Confirm new password"
+msgstr "Neues Passwort bestätigen"
+
+#: src/ui/settings.rs:2149
+msgid "Attachments downloaded to this computer. Clearing keeps your messages."
+msgstr "Auf diesen Computer heruntergeladene Anhänge. Beim Leeren bleiben deine Nachrichten erhalten."
+
+#: src/ui/settings.rs:2417
+msgid "When a new message arrives."
+msgstr "Wenn eine neue Nachricht eingeht."
+
+#. Translators: after the name of an unplugged device.
+#: src/ui/settings.rs:2559
+msgid "not connected"
+msgstr "nicht verbunden"
+
+#: src/ui/settings_list.rs:79
+msgid "Profile, linked accounts"
+msgstr "Profil, verknüpfte Konten"
+
+#: src/ui/settings_list.rs:80
+msgid "Last seen, read receipts, blocked contacts"
+msgstr "Zuletzt online, Lesebestätigungen"
+
+#: src/ui/settings_list.rs:81
+msgid "Sending, archived chats, history, media"
+msgstr "Senden, archivierte Chats, Verlauf"
+
+#: src/ui/settings_list.rs:82
+msgid "Alerts and sounds"
+msgstr "Hinweise und Töne"
+
+#: src/ui/settings_list.rs:83
+msgid "Microphone, speaker, camera"
+msgstr "Mikrofon, Lautsprecher, Kamera"
+
+#: src/ui/settings_list.rs:84
+msgid "Theme, font, wallpaper, zoom, language"
+msgstr "Design, Schrift, Hintergrund, Sprache"
+
+#: src/ui/settings_list.rs:85
+msgid "Folders, space used, log"
+msgstr "Ordner, belegter Speicher, Protokoll"
+
+#: src/ui/settings_list.rs:86
+msgid "Background, start-up, updates, network"
+msgstr "Autostart, Updates, Netzwerk"
+
+#: src/ui/settings_list.rs:87
+msgid "Quick actions with the keyboard"
+msgstr "Schnelle Aktionen per Tastatur"
+
+#: src/ui/settings_list.rs:88
+msgid "Version, source code, credits"
+msgstr "Version, Quellcode, Mitwirkende"
+
+#: src/ui/settings_list.rs:437
+msgid "Choose your notifications"
+msgstr "Wähle deine Benachrichtigungen"
+
+#: src/ui/settings_list.rs:452
+msgid "Get notified about messages, groups or status updates."
+msgstr "Lass dich über Nachrichten, Gruppen oder Status-Updates benachrichtigen."
+
+#: src/ui/settings_list.rs:461
+msgid "Choose now"
+msgstr "Jetzt auswählen"
+
+#: 
+msgid "Chat themes"
+msgstr "Chat-Designs"
+
+#: 
+msgid "Themes"
+msgstr "Designs"
+
+#: 
+msgid "See all"
+msgstr "Alle ansehen"
+
+#: 
+msgid "This changes the colour and wallpaper of the chat."
+msgstr "Ändert Farbe und Hintergrund des Chats."
+
+#: 
+msgid "Doodles"
+msgstr "Kritzeleien"
+
+#: 
+msgid "Customize"
+msgstr "Anpassen"
+
+#: 
+msgid "Chat bubble"
+msgstr "Sprechblase"
+
+#: 
+msgid "Notification dot"
+msgstr "Benachrichtigungspunkt"
+
+#: 
+msgid "Solid color"
+msgstr "Einfarbig"
+
+#: 
+msgid "Send image"
+msgstr "Bild senden"
+
+#: 
+msgid "Ready-made"
+msgstr "Vorgefertigt"
+
+#: src/ui/widgets.rs:2243
+msgid "Redesign by {name}"
+msgstr "Neugestaltung von {name}"
 
 #~ msgid "Back to the chats"
 #~ msgstr "Zurück zu den Chats"

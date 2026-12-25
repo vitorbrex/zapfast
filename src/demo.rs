@@ -5011,7 +5011,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                             longitude: MAPPED.longitude,
                             name: Some("Baker Street station".into()),
                             address: Some(
-                                "Marylebone Road, London, NW1 5LD, United Kingdom".into(),
+                                "Marylebone Road, Marylebone, City of Westminster, London, NW1 5LD, United Kingdom".into(),
                             ),
                         },
                     )

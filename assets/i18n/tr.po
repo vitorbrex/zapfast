@@ -1639,7 +1639,7 @@ msgstr "Görünüm"
 
 #: src/ui/settings.rs:349
 msgid "Follow system uses your Omarchy colours."
-msgstr "Sistemi takip et, Omarchy renklerinizi kullanır."
+msgstr "“Sistemi takip et” seçeneği Omarchy renklerinizi kullanır."
 
 #: src/ui/settings.rs:353 src/ui/settings.rs:1140
 msgid "Theme"
@@ -1734,7 +1734,7 @@ msgstr "Kayıt yaparken veya oynatırken diğer medyaları duraklat"
 
 #: src/ui/settings.rs:454
 msgid "Music and videos in other apps resume afterwards."
-msgstr "Diğer uygulamalardaki müzik ve videolar daha sonra devam eder."
+msgstr "Diğer uygulamalardaki müzik ve videolar ardından devam eder."
 
 #: src/ui/settings.rs:459 src/ui/settings.rs:468
 msgid "Keep chats archived"
@@ -1823,9 +1823,8 @@ msgid "Show when you are typing"
 msgstr "Yazıyor bilgisini göster"
 
 #: src/ui/settings.rs:593
-#, fuzzy
 msgid "Blocked contacts"
-msgstr "Tüm kişiler"
+msgstr "Engellenen kişiler"
 
 #: src/ui/settings.rs:599
 #, fuzzy
@@ -1835,9 +1834,7 @@ msgstr "Etiketleri yönet"
 #: src/ui/settings.rs:615
 msgid ""
 "Could not load your account privacy. Trying again when ZapFast reconnects."
-msgstr ""
-"Hesap gizliliğiniz yüklenemedi. ZapFast yeniden bağlandığında tekrar "
-"denenecek."
+msgstr "Hesap gizliliği yüklenemedi. ZapFast yeniden bağlandığında tekrar denenecek."
 
 #: src/ui/settings.rs:620
 msgid "Connect to WhatsApp to change your account privacy."
@@ -1905,7 +1902,7 @@ msgstr ""
 
 #: src/ui/settings.rs:735
 msgid "Proxy"
-msgstr "Vekil sunucu (Proxy)"
+msgstr "Proxy"
 
 #: src/ui/settings.rs:755
 msgid "GIPHY API key"
@@ -2004,7 +2001,7 @@ msgstr "Temizle…"
 
 #: src/ui/settings.rs:867
 msgid "Log"
-msgstr "Günlük (Log)"
+msgstr "Günlük"
 
 #: src/ui/settings.rs:874
 msgid "Open"
@@ -4048,6 +4045,359 @@ msgstr "oynatıldı"
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr "gönderilmedi"
+
+#. Translators: the Window menu on macOS.
+#: src/macos.rs:146 src/ui/settings.rs:1046
+msgid "Window"
+msgstr "Pencere"
+
+#. Translators: a dark theme.
+#: src/settings.rs:60 src/ui/settings.rs:906
+msgid "Dark"
+msgstr "Koyu"
+
+#. Translators: a light theme.
+#: src/settings.rs:61 src/ui/settings.rs:905
+msgid "Light"
+msgstr "Açık"
+
+#: src/settings.rs:62
+msgid "Follow system"
+msgstr "Sistemi takip et"
+
+#: src/ui/chats.rs:700 src/ui/loading.rs:178 src/ui/settings_list.rs:358
+msgid "Log out"
+msgstr "Çıkış yap"
+
+#: src/ui/chats.rs:1905 src/ui/settings.rs:1324
+msgid "Messages"
+msgstr "Mesajlar"
+
+#: src/ui/settings.rs:624 src/ui/settings.rs:1753
+msgid "Back (Esc)"
+msgstr "Geri (Esc)"
+
+#: src/ui/settings.rs:808
+msgid "Each account keeps its own theme."
+msgstr "Her hesap kendi temasını korur."
+
+#: src/ui/settings.rs:829 src/ui/settings.rs:2840
+msgid "Loading local themes…"
+msgstr "Yerel temalar yükleniyor…"
+
+#: src/ui/settings.rs:830
+msgid "The selected theme is not available. The last one stays in use. See the log."
+msgstr "Seçilen tema kullanılamıyor. Son tema kullanılmaya devam ediyor. Günlüğe bakın."
+
+#: src/ui/settings.rs:835
+msgid "The themes folder could not be read. See the log."
+msgstr "Temalar klasörü okunamadı. Günlüğe bakın."
+
+#: src/ui/settings.rs:837
+msgid "The themes folder has more than 512 files. Remove some to list your themes."
+msgstr "Temalar klasöründe 512'den fazla dosya var. Temalarınızı listelemek için bazılarını kaldırın."
+
+#: src/ui/settings.rs:841
+msgid "Only 128 themes can be listed. Remove some files to see the rest."
+msgstr "Yalnızca 128 tema listelenebilir. Kalanları görmek için bazı dosyaları kaldırın."
+
+#: src/ui/settings.rs:845
+msgid "The Omarchy colours could not be loaded. The last ones stay in use. See the log."
+msgstr "Omarchy renkleri yüklenemedi. Son renkler kullanılmaya devam ediyor. Günlüğe bakın."
+
+#: src/ui/settings.rs:849
+msgid "Custom themes could not be loaded. Run zapfast reload-themes to try again."
+msgstr "Özel temalar yüklenemedi. Tekrar denemek için zapfast reload-themes komutunu çalıştırın."
+
+#: src/ui/settings.rs:929
+msgid "The background behind your chats."
+msgstr "Sohbetlerinizin arka planı."
+
+#: src/ui/settings.rs:952
+msgid "Text and language"
+msgstr "Metin ve dil"
+
+#: src/ui/settings.rs:970
+msgid "System uses your desktop's font. Inter looks the same everywhere."
+msgstr "“Sistem”, masaüstünüzün yazı tipini kullanır. Inter her yerde aynı görünür."
+
+#: src/ui/settings.rs:1049
+msgid "Uses ZapFast's own title bar and window buttons."
+msgstr "ZapFast'in kendi başlık çubuğunu ve pencere düğmelerini kullanır."
+
+#: src/ui/settings.rs:1070
+msgid "Maps and address search"
+msgstr "Haritalar ve adres arama"
+
+#: src/ui/settings.rs:1071
+msgid "Places you search or view are sent to Photon and OpenStreetMap."
+msgstr "Aradığınız veya görüntülediğiniz yerler Photon ve OpenStreetMap'e gönderilir."
+
+#: src/ui/settings.rs:1079
+msgid "Gets older messages from your phone for the open, pinned and recent chats."
+msgstr "Açık, sabitlenmiş ve son sohbetlerin eski mesajlarını telefonunuzdan getirir."
+
+#: src/ui/settings.rs:1103
+msgid "Keep deleted messages"
+msgstr "Silinen mesajları sakla"
+
+#: src/ui/settings.rs:1104
+msgid "What others delete stays here, with a mark only you see."
+msgstr "Başkalarının sildikleri, yalnızca sizin gördüğünüz bir işaretle burada kalır."
+
+#: src/ui/settings.rs:1113 src/ui/settings.rs:1119
+msgid "Sync lists with WhatsApp"
+msgstr "Listeleri WhatsApp ile senkronize et"
+
+#: src/ui/settings.rs:1114
+msgid "Keeps your lists the same here and on your phone."
+msgstr "Listeleriniz burada ve telefonunuzda aynı kalır."
+
+#: src/ui/settings.rs:1135
+msgid "Opens your locked chats here. It hides them but does not encrypt them."
+msgstr "Kilitli sohbetlerinizi burada açar. Onları gizler ama şifrelemez."
+
+#: src/ui/settings.rs:1191
+msgid "After a notification, the chat stays quiet for 10 minutes or until you open it. Mentions and replies to you still notify."
+msgstr "Bildirimden sonra sohbet 10 dakika boyunca veya siz açana kadar sessiz kalır. Sizden bahsedilmesi ve size verilen yanıtlar yine bildirilir."
+
+#: src/ui/settings.rs:1220 src/ui/settings_list.rs:67
+msgid "Audio and video"
+msgstr "Ses ve video"
+
+#: src/ui/settings.rs:1226
+msgid "For voice messages and calls."
+msgstr "Sesli mesajlar ve aramalar için."
+
+#: src/ui/settings.rs:1233
+msgid "For voice messages, videos, sounds and calls."
+msgstr "Sesli mesajlar, videolar, sesler ve aramalar için."
+
+#: src/ui/settings.rs:1240
+msgid "For video calls."
+msgstr "Görüntülü aramalar için."
+
+#: src/ui/settings.rs:1242
+msgid "A sound already playing stays on its device. A change made during a call lasts only for that call."
+msgstr "Çalmakta olan ses kendi cihazında kalır. Arama sırasında yapılan değişiklik yalnızca o arama için geçerlidir."
+
+#: src/ui/settings.rs:1304
+msgid "Who can see"
+msgstr "Kimler görebilir"
+
+#: src/ui/settings.rs:1328
+msgid "Only for this computer."
+msgstr "Yalnızca bu bilgisayar için."
+
+#: src/ui/settings.rs:1333
+msgid "People see “typing…” while you write to them."
+msgstr "Siz onlara yazarken kişiler “yazıyor…” ifadesini görür."
+
+#: src/ui/settings.rs:1347
+msgid "Groups and calls"
+msgstr "Gruplar ve aramalar"
+
+#: src/ui/settings.rs:1356
+msgid "Security"
+msgstr "Güvenlik"
+
+#: src/ui/settings.rs:1366
+msgid "They cannot message or call you."
+msgstr "Size mesaj gönderemez ve sizi arayamazlar."
+
+#: src/ui/settings.rs:1374
+msgid "App lock asks for a password at start and after a while unused. It adds no encryption. If you forget the password, you must unlink this computer."
+msgstr "Uygulama kilidi, başlangıçta ve bir süre kullanılmadığında parola ister. Şifreleme eklemez. Parolayı unutursanız bu bilgisayarın bağlantısını kaldırmanız gerekir."
+
+#: src/ui/settings.rs:1384
+msgid "Show in the menu bar"
+msgstr "Menü çubuğunda göster"
+
+#: src/ui/settings.rs:1385
+msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
+msgstr "Pencere kapatıldığında ZapFast Dock'ta kalır. Ctrl+Q ile çıkın."
+
+#: src/ui/settings.rs:1408
+msgid "Checks GitHub once a day and sends only the app version."
+msgstr "GitHub'ı günde bir kez denetler ve yalnızca uygulama sürümünü gönderir."
+
+#: src/ui/settings.rs:1505
+msgid "Accounts"
+msgstr "Hesaplar"
+
+#: src/ui/settings.rs:1558 src/ui/settings_list.rs:69
+msgid "Storage and files"
+msgstr "Depolama ve dosyalar"
+
+#: src/ui/settings.rs:1581
+msgid "Change download folder…"
+msgstr "İndirme klasörünü değiştir…"
+
+#: src/ui/settings.rs:1586
+msgid "Open download folder"
+msgstr "İndirme klasörünü aç"
+
+#: src/ui/settings.rs:1597
+msgid "Restore default folder"
+msgstr "Varsayılan klasörü geri yükle"
+
+#: src/ui/settings.rs:1629 src/ui/settings_list.rs:72
+msgid "Help and about"
+msgstr "Yardım ve hakkında"
+
+#. Translators: the app lock is switched on.
+#: src/ui/settings.rs:1721
+msgid "On"
+msgstr "Açık"
+
+#: src/ui/settings.rs:1771
+msgid "App lock is on"
+msgstr "Uygulama kilidi açık"
+
+#: src/ui/settings.rs:1772
+msgid "App lock is off"
+msgstr "Uygulama kilidi kapalı"
+
+#: src/ui/settings.rs:1793
+msgid "Keeps other people on this computer out of your chats."
+msgstr "Bu bilgisayardaki diğer kişilerin sohbetlerinize erişmesini engeller."
+
+#: src/ui/settings.rs:1841
+msgid "Time without using ZapFast, even in the tray. Ctrl+Shift+L locks it now."
+msgstr "Sistem tepsisindeyken bile ZapFast'in kullanılmadığı süre. Ctrl+Shift+L hemen kilitler."
+
+#: src/ui/settings.rs:1890
+msgid "Use at least {count} characters. ZapFast asks for it at start and after the time you choose."
+msgstr "En az {count} karakter kullanın. ZapFast parolayı başlangıçta ve seçtiğiniz süreden sonra ister."
+
+#: src/ui/settings.rs:1892
+msgid "Type your current password, then a new one with at least {count} characters."
+msgstr "Mevcut parolanızı, ardından en az {count} karakterli yeni bir parola yazın."
+
+#: src/ui/settings.rs:1894
+msgid "Type your password to turn the lock off."
+msgstr "Kilidi kapatmak için parolanızı yazın."
+
+#: src/ui/settings.rs:1920
+msgid "New password"
+msgstr "Yeni parola"
+
+#: src/ui/settings.rs:1925
+msgid "Confirm new password"
+msgstr "Yeni parolayı onaylayın"
+
+#: src/ui/settings.rs:2149
+msgid "Attachments downloaded to this computer. Clearing keeps your messages."
+msgstr "Bu bilgisayara indirilen ekler. Temizlediğinizde mesajlarınız silinmez."
+
+#: src/ui/settings.rs:2417
+msgid "When a new message arrives."
+msgstr "Yeni bir mesaj geldiğinde."
+
+#. Translators: after the name of an unplugged device.
+#: src/ui/settings.rs:2559
+msgid "not connected"
+msgstr "bağlı değil"
+
+#: src/ui/settings_list.rs:79
+msgid "Profile, linked accounts"
+msgstr "Profil, bağlı hesaplar"
+
+#: src/ui/settings_list.rs:80
+msgid "Last seen, read receipts, blocked contacts"
+msgstr "Son görülme, okundu bilgisi"
+
+#: src/ui/settings_list.rs:81
+msgid "Sending, archived chats, history, media"
+msgstr "Gönderme, arşiv, geçmiş, medya"
+
+#: src/ui/settings_list.rs:82
+msgid "Alerts and sounds"
+msgstr "Uyarılar ve sesler"
+
+#: src/ui/settings_list.rs:83
+msgid "Microphone, speaker, camera"
+msgstr "Mikrofon, hoparlör, kamera"
+
+#: src/ui/settings_list.rs:84
+msgid "Theme, font, wallpaper, zoom, language"
+msgstr "Tema, yazı tipi, duvar kâğıdı, dil"
+
+#: src/ui/settings_list.rs:85
+msgid "Folders, space used, log"
+msgstr "Klasörler, kullanılan alan, günlük"
+
+#: src/ui/settings_list.rs:86
+msgid "Background, start-up, updates, network"
+msgstr "Başlangıç, güncellemeler, ağ"
+
+#: src/ui/settings_list.rs:87
+msgid "Quick actions with the keyboard"
+msgstr "Klavyeyle hızlı işlemler"
+
+#: src/ui/settings_list.rs:88
+msgid "Version, source code, credits"
+msgstr "Sürüm, kaynak kod, katkıda bulunanlar"
+
+#: src/ui/settings_list.rs:437
+msgid "Choose your notifications"
+msgstr "Bildirimlerinizi seçin"
+
+#: src/ui/settings_list.rs:452
+msgid "Get notified about messages, groups or status updates."
+msgstr "Mesajlar, gruplar veya durum güncellemeleri için bildirim alın."
+
+#: src/ui/settings_list.rs:461
+msgid "Choose now"
+msgstr "Şimdi seç"
+
+#: 
+msgid "Chat themes"
+msgstr "Sohbet temaları"
+
+#: 
+msgid "Themes"
+msgstr "Temalar"
+
+#: 
+msgid "See all"
+msgstr "Tümünü gör"
+
+#: 
+msgid "This changes the colour and wallpaper of the chat."
+msgstr "Sohbetin rengini ve duvar kâğıdını değiştirir."
+
+#: 
+msgid "Doodles"
+msgstr "Karalamalar"
+
+#: 
+msgid "Customize"
+msgstr "Özelleştir"
+
+#: 
+msgid "Chat bubble"
+msgstr "Sohbet balonu"
+
+#: 
+msgid "Notification dot"
+msgstr "Bildirim noktası"
+
+#: 
+msgid "Solid color"
+msgstr "Düz renk"
+
+#: 
+msgid "Send image"
+msgstr "Görsel gönder"
+
+#: 
+msgid "Ready-made"
+msgstr "Hazır"
+
+#: src/ui/widgets.rs:2243
+msgid "Redesign by {name}"
+msgstr "Yeniden tasarım: {name}"
 
 #~ msgid "Back to the chats"
 #~ msgstr "Sohbetlere dön"

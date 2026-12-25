@@ -4107,8 +4107,16 @@ fn estimated_height(message: &Message, width: f32, new_day: bool, notices: usize
         // The map across the card, then the title and its lines, if any.
         Content::Location { name, address, .. } => {
             let map = (bubble.min(LOCATION_CARD_WIDTH) * LOCATION_MAP_SHAPE).round();
-            let lines = usize::from(name.is_some()) + usize::from(address.is_some());
-            map + lines as f32 * 19.0
+            // The name takes a row, the address as many as it wraps to.
+            let per_row = (bubble.min(LOCATION_CARD_WIDTH) / 7.5).max(1.0);
+            let rows = |text: &Option<String>| {
+                text.as_ref().map_or(0.0, |text| {
+                    (text.chars().count() as f32 / per_row)
+                        .ceil()
+                        .clamp(1.0, PLACE_ROWS as f32)
+                })
+            };
+            map + (rows(name) + rows(address)) * 20.0
         }
         Content::LiveLocation { .. } => {
             (bubble.min(LOCATION_CARD_WIDTH) * LOCATION_MAP_SHAPE).round() + 3.0 * 19.0
@@ -7372,7 +7380,10 @@ fn same_run(message: &Message, next: &Message) -> bool {
 fn bubble_margin(palette: &Palette, message: &Message, over_picture: bool) -> Margin {
     if bare_picture(palette, message) {
         Margin::ZERO
-    } else if over_picture && palette.bubbles != theme::BubbleStyle::Messages {
+    } else if over_picture
+        && palette.bubbles != theme::BubbleStyle::Messages
+        && !carries_card(message)
+    {
         Margin {
             left: 10,
             right: 10,
@@ -7395,14 +7406,15 @@ fn opens_with_box(message: &Message) -> bool {
                 card: Some(card), ..
             } => card.document.is_some(),
             Content::Video { note, .. } => !note && message.thumbnail.is_none(),
+            Content::Location { .. } | Content::LiveLocation { .. } => true,
             _ => false,
         }
 }
 
-/// The thin rim of bubble left around a link's or a file's card.
+/// The thin rim of bubble left around a link's or a file's card, or a map.
 const CARD_INSET: i8 = 4;
 
-/// Whether a message shares a link or a file as a card, which reaches past
+/// Whether a message shares a link, a file or a map as a card, which reaches past
 /// the text's margin to a thin rim of the bubble.
 fn carries_card(message: &Message) -> bool {
     match &message.content {
@@ -7414,6 +7426,7 @@ fn carries_card(message: &Message) -> bool {
         Content::Video { note, media, .. } => {
             !note && message.thumbnail.is_none() && media.path.is_none()
         }
+        Content::Location { .. } | Content::LiveLocation { .. } => true,
         _ => false,
     }
 }
@@ -7421,7 +7434,7 @@ fn carries_card(message: &Message) -> bool {
 /// How far a card reaches past the bubble's text on either side. A quote
 /// above a card reaches as far, so the two share their edges.
 fn card_bleed(palette: &Palette, message: &Message) -> f32 {
-    if carries_card(message) {
+    if carries_card(message) && !bare_picture(palette, message) {
         f32::from(text_margin(palette).left - CARD_INSET)
     } else {
         0.0
@@ -7502,7 +7515,11 @@ fn bubble_frame(
     // A box at the very top (a quote, a link's card, a file) sits as far
     // from the bubble's top as from its side, so the two read as one even
     // frame; the bubble's text margin above a line of words would crowd it.
-    if !(show_sender && view.chat.is_group()) && !message.forwarded && opens_with_box(message) {
+    if !(show_sender && view.chat.is_group())
+        && !message.forwarded
+        && opens_with_box(message)
+        && !bare_picture(&palette, message)
+    {
         margin.top = if carries_card(message) {
             CARD_INSET
         } else {
@@ -7514,6 +7531,10 @@ fn bubble_frame(
     if let Content::Document { caption, .. } = &message.content
         && caption.as_deref().is_none_or(str::is_empty)
     {
+        margin.bottom = CARD_INSET;
+    }
+    // A map alone, with the time over it, keeps one thin rim all around.
+    if over_picture && carries_card(message) && !bare_picture(&palette, message) {
         margin.bottom = CARD_INSET;
     }
     // `max_width` is the room the bubble may take. The frame adds its margin
@@ -8063,7 +8084,8 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
         message.content,
         Content::Location { .. } | Content::LiveLocation { .. }
     ) {
-        return Some(LOCATION_CARD_WIDTH.min(cap));
+        let bleed = card_bleed(&view.palette, message);
+        return Some((LOCATION_CARD_WIDTH - 2.0 * bleed).min(cap));
     }
     if matches!(message.content, Content::Contact { .. }) {
         return Some(CONTACT_CARD_WIDTH.min(cap));
@@ -10988,20 +11010,19 @@ fn content(
         } => {
             // A spot that names no place, as one sent from here, is its map
             // alone, with the time over it, as WhatsApp shows it. A named one
-            // keeps its name and address under the map; the map is the way
-            // to open it, so the bare coordinates are left out.
-            let title = match (name, address) {
-                (None, None) => None,
-                (Some(name), _) => Some(name.clone()),
-                (None, Some(_)) => Some(crate::i18n::gettext(view.locale, "Location").into_owned()),
+            // keeps its name, a link to the map, and its whole address under
+            // it. An address without a name is the link itself.
+            let (title, detail) = match (name, address) {
+                (Some(name), address) => (Some(name), address.clone()),
+                (None, address) => (address.as_ref(), None),
             };
             let map = location_card(
                 ui,
                 view,
                 message,
                 &message.id,
-                title.as_deref(),
-                address.clone(),
+                title.map(String::as_str),
+                detail,
                 None,
                 (*latitude, *longitude),
                 actions,
@@ -12936,8 +12957,9 @@ fn preview_layout(
     .rect
 }
 
-/// A location as a card: a map across the top, then, when there is one, a
-/// pinned title and its detail lines. The map is WhatsApp's preview when it
+/// A location as a card: a map across the top, then, when there is one, its
+/// title and detail lines. A place's title is a link and its address is
+/// written out; a live location's title carries a pin. The map is WhatsApp's preview when it
 /// sent one, else the real one around the spot. The whole card opens the spot in a map.
 /// Returns where the map was laid out.
 #[expect(clippy::too_many_arguments)]
@@ -12956,14 +12978,18 @@ fn location_card(
     let radius = picture_radius(&palette, message);
     // A bounded, left-aligned layout: own bubbles inherit right-to-left flow,
     // which would otherwise stretch the card and make its width oscillate.
-    let card = ui.available_width().min(LOCATION_CARD_WIDTH);
+    let bleed = card_bleed(&palette, message);
+    let live = matches!(message.content, Content::LiveLocation { .. });
+    let card = ui.available_width().min(LOCATION_CARD_WIDTH - 2.0 * bleed);
     let inner = ui.allocate_ui_with_layout(vec2(card, 0.0), Layout::top_down(Align::Min), |ui| {
         ui.set_width(card);
         ui.spacing_mut().item_spacing.y = 2.0;
-        let (map, _) = ui.allocate_exact_size(
-            vec2(card, (card * LOCATION_MAP_SHAPE).round()),
+        let width = card + 2.0 * bleed;
+        let (slot, _) = ui.allocate_exact_size(
+            vec2(card, (width * LOCATION_MAP_SHAPE).round()),
             Sense::hover(),
         );
+        let map = slot.expand2(vec2(bleed, 0.0));
         if ui.is_rect_visible(map) {
             match message
                 .thumbnail
@@ -13007,30 +13033,28 @@ fn location_card(
         }
         if let Some(title) = title {
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                theme::icon(ui, Icon::MapPin, 16.0, palette.accent);
-                widgets::rich_text(
-                    ui,
-                    title,
-                    theme::TextStyle::LabelButton.font(),
-                    palette.text,
-                );
-            });
-            if let Some(detail) = detail {
-                widgets::rich_text(
-                    ui,
-                    &detail,
-                    theme::TextStyle::Caption.font(),
-                    palette.secondary,
-                );
+            if live {
+                ui.horizontal(|ui| {
+                    theme::icon(ui, Icon::MapPin, 16.0, palette.accent);
+                    widgets::rich_text(
+                        ui,
+                        title,
+                        theme::TextStyle::LabelButton.font(),
+                        palette.text,
+                    );
+                });
+            } else {
+                let font = theme::TextStyle::Body.font();
+                widgets::link_line(ui, title, font, palette.link, card, PLACE_ROWS)
+                    .show(ui, palette.link);
             }
-            if let Some(note) = note {
-                widgets::rich_text(
-                    ui,
-                    &note,
-                    theme::TextStyle::Caption.font(),
-                    palette.secondary,
-                );
+            let (style, colour) = if live {
+                (theme::TextStyle::Caption, palette.secondary)
+            } else {
+                (theme::TextStyle::Body, palette.text)
+            };
+            for text in [detail, note].into_iter().flatten() {
+                widgets::role_line(ui, &text, style, colour, card, PLACE_ROWS).show(ui, colour);
             }
         }
         map
@@ -13052,6 +13076,10 @@ fn location_card(
     }
     inner.inner
 }
+
+/// The rows a place's name or address may take: enough for a full postal
+/// address, and a bound on what a sender can make the bubble grow to.
+const PLACE_ROWS: usize = 6;
 
 /// A location's map is this much as tall as it is wide.
 const LOCATION_MAP_SHAPE: f32 = 0.56;
@@ -17917,6 +17945,15 @@ mod reaction_tests {
             Some("12 St James's Square")
         )));
         assert_eq!(picture_radius(&Palette::dark(), &spot(None, None)), 6.0);
+        // Named or not, the map keeps the thin rim of a shared card, except
+        // where Messages draws it without a bubble.
+        let rim = f32::from(CARD_INSET);
+        for spot in [spot(None, None), spot(Some("Ada's place"), None)] {
+            let palette = Palette::dark();
+            let margin = bubble_margin(&palette, &spot, time_over_picture(&spot));
+            assert_eq!(f32::from(margin.left) - card_bleed(&palette, &spot), rim);
+        }
+        assert_eq!(card_bleed(&Palette::messages(), &spot(None, None)), 0.0);
     }
 
     #[test]

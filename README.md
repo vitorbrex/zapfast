@@ -73,7 +73,7 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
 
 - [x] **Kept messages.** Turn it on in Settings > Chats and messages or photos that someone deletes stay in your chat with a "Deleted for everyone" mark that only you see. It is off by default.
 - [x] **Edit with a preview.** The bubble changes as you type, on your own chat background. You can edit the caption of a photo, video or document too.
-- [x] **Location with a real map.** Type an address or the name of a place and pick a suggestion. The name and address go with the pin.
+- [x] **Location with a real map.** Type an address or the name of a place and pick a suggestion. The bubble shows the map, the name as a link and the full address.
 - [x] **Pinned messages.** A cleaner bar in the chat and a side panel with everything that is pinned.
 - [x] **Message menu.** Reactions on top, actions below in clear groups.
 - [x] **Quick reaction.** Move the pointer over a bubble and the reaction button appears.
@@ -90,6 +90,7 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
 - [x] **Filters in New chat**, the same ones as in the chat list.
 - [x] **Status.** Viewed updates have their own group and the side rail shows when there is something new. Click a profile picture with a ring to open that status.
 - [x] **Business accounts.** See the cover picture and the business hours of a contact. If your own account is a business one, you can change its cover.
+- [x] **Clearer settings.** Every setting has an icon and a shorter description, translated into the 15 languages of the app.
 - [x] **Loading screen** with the progress of your chats.
 - [x] **Fewer repeated notifications.** The app waits a second, so what you already read on the phone does not notify again.
 - [x] **Updates from this redesign.** The app looks for new versions here, not in the main project.
@@ -155,6 +156,10 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
 </tr>
 <tr>
 <td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/120-carregamento-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/120-carregamento-escuro.png" alt="Loading screen with progress"></a><br><strong>Loading screen</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/121-configuracoes-conversas-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/121-configuracoes-conversas-claro.png" alt="Chat settings with an icon on every row"></a><br><strong>Clearer settings</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/122-configuracoes-portugues-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/122-configuracoes-portugues-claro.png" alt="Chat settings in Portuguese"></a><br><strong>Settings in your language</strong></td>
 </tr>
 </table>
 
