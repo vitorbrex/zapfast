@@ -181,7 +181,7 @@ Issues reported on the main project, fixed in this branch:
 - **Back from the tray on Windows** ([#1459](https://github.com/crmne/zapfast/issues/1459)): a second launch can bring the window waiting in the tray to the front.
 - **Call icons**: calls in the chat list show a phone or camera icon, red when missed.
 
-**[Screenshots by version →](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots)**
+**[Screenshots by version →](https://github.com/vitorbrex/zapfast/blob/redesign-docs/docs/screenshots/README.md)**
 Each version has its own page, in dark and light. The design rules are in [DESIGN.md](DESIGN.md).
 
 This is still work in progress. Some parts still need work, and I will keep sending updates. Feedback is welcome in [crmne/zapfast#1455](https://github.com/crmne/zapfast/issues/1455).
