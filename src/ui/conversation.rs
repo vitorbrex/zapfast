@@ -3003,8 +3003,7 @@ pub(crate) fn composer_tools_menu(
                 ) {
                     app.actions.push(Action::OpenCamera);
                 }
-                // Pictures picked here keep their own bytes instead of
-                // becoming compressed photos.
+                // Files picked here are sent under their original names as documents.
                 let document = crate::i18n::gettext(app.locale, "Send as document");
                 if attach_item(
                     ui,
