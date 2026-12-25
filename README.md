@@ -37,11 +37,11 @@ Dutch, French, German, Indonesian, Italian, Javanese, Polish, Portuguese
 
 **Dark mode**
 
-<img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/01-chat-escuro.png" alt="ZapFast in dark mode: chat list, side rail, bubbles, reactions, voice messages, a document and a link preview">
+<img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/110-conversa-escuro.png" alt="ZapFast in dark mode: chat list, side rail, bubbles, reactions, voice messages, a document and a link preview">
 
 **Light mode**
 
-<img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/02-chat-claro.png" alt="ZapFast in light mode: the same chat with the light theme">
+<img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/110-conversa-claro.png" alt="ZapFast in light mode: the same chat with the light theme">
 
 ## What's new in this redesign
 
@@ -58,7 +58,7 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
   </tr>
   <tr>
     <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/86-grupo-info-escuro.png" alt="Group info with the member list"><br><strong>Group and contact info</strong><br>Members, media and actions in one panel.</td>
-    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/28-configuracoes-claro.png" alt="Settings with search"><br><strong>Settings</strong><br>One list style, search, and the same inputs, buttons and dialogs everywhere.</td>
+    <td width="50%"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/121-configuracoes-conversas-claro.png" alt="Settings with search"><br><strong>Settings</strong><br>One list style, search, and the same inputs, buttons and dialogs everywhere.</td>
   </tr>
 </table>
 
@@ -69,7 +69,9 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
 
 ### New in v0.22.2-9
 
-**[Download for Windows and Linux](https://github.com/vitorbrex/zapfast/releases/tag/redesign-v0.22.2-9)**. Based on ZapFast 0.22.2.
+**[Download for Windows and Linux](https://github.com/vitorbrex/zapfast/releases/tag/redesign-v0.22.2-9)** · **[See the screenshots of this version](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-9)**
+
+Based on ZapFast 0.22.2.
 
 - [x] **Kept messages.** Turn it on in Settings > Chats and messages or photos that someone deletes stay in your chat with a "Deleted for everyone" mark that only you see. It is off by default.
 - [x] **Edit with a preview.** The bubble changes as you type, on your own chat background. You can edit the caption of a photo, video or document too.
@@ -179,8 +181,8 @@ Issues reported on the main project, fixed in this branch:
 - **Back from the tray on Windows** ([#1459](https://github.com/crmne/zapfast/issues/1459)): a second launch can bring the window waiting in the tray to the front.
 - **Call icons**: calls in the chat list show a phone or camera icon, red when missed.
 
-**[See all the screenshots, dark and light →](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots)**
-Click the link to open the folder with every screen of the redesign. The design rules are in [DESIGN.md](DESIGN.md).
+**[Screenshots by version →](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots)**
+Each version has its own page, in dark and light. The design rules are in [DESIGN.md](DESIGN.md).
 
 This is still work in progress. Some parts still need work, and I will keep sending updates. Feedback is welcome in [crmne/zapfast#1455](https://github.com/crmne/zapfast/issues/1455).
 
