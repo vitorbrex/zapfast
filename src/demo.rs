@@ -31974,6 +31974,39 @@ mod bubble_detail_tests {
         }
     }
 
+    /// Our voice message opens with our photo and theirs ends with the
+    /// sender's, with the microphone on the side of the waveform.
+    #[test]
+    fn a_voice_message_puts_the_photo_on_its_speakers_side() {
+        for from_me in [true, false] {
+            let mut app = app();
+            apply_flags(&mut app, Some("audio-types"));
+            let chat = app.open_chat.clone().unwrap();
+            for row in &mut app.conversations.get_mut(&chat).unwrap().messages {
+                row.from_me = from_me;
+            }
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            frames(&mut app, &ctx, egui::vec2(1180.0, 780.0));
+            let bubble = crate::ui::conversation::bubble_id(&chat, "audio-original");
+            let at = |part: &str| rect(&ctx, bubble.with(part)).expect("drawn");
+            let (photo, wave, mic) = (at("voice-photo"), at("voice-waveform"), at("mic"));
+            assert!(at("rect").contains_rect(photo), "from me: {from_me}");
+            if from_me {
+                assert!(photo.right() < wave.left());
+                assert!(mic.center().x > photo.center().x);
+                let me = app.me.clone().unwrap();
+                assert!(
+                    app.avatars.contains_key(&me) || app.avatar_requests.contains(&me),
+                    "our own photo is asked for"
+                );
+            } else {
+                assert!(photo.left() > wave.right());
+                assert!(mic.center().x < photo.center().x);
+            }
+        }
+    }
+
     /// Both audio types keep their own player treatment and forwarding label
     /// across themes, bubble sides, download states, and narrow layouts.
     #[test]

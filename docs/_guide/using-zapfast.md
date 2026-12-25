@@ -620,7 +620,11 @@ yet.
 ## Voice messages
 
 Voice messages play in the chat with a seekable waveform; audio files show a
-music icon and a seek bar instead. Click or drag along either to seek. Audio longer than an hour (less for a file with
+music icon and a seek bar instead. In development builds, a voice message
+shows the photo of whoever recorded it: yours on the left of the ones you
+send, theirs on the right of the ones you receive. The microphone on the photo
+is an outline until the message is played, then fills in the colour of the
+read ticks. Click or drag along either to seek. Audio longer than an hour (less for a file with
 more than two channels or above 48 kHz) does not play in ZapFast. Pausing releases the sound output so it can
 sleep; playing again resumes from the same position. The chip beside the waveform or seek bar
 cycles the playback speed between 1x, 1.5x, and 2x. Right-click the

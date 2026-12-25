@@ -3756,6 +3756,50 @@ fn shows_sender_pictures(chat: &Chat) -> bool {
     chat.is_group()
 }
 
+/// Whose photos the voice messages among `messages` wear: ours on our own,
+/// the sender's on theirs, and the contact's in a one-to-one chat, whose
+/// messages may name the sender by another id.
+fn voice_speakers(messages: &[Message], chat: &Chat, me: Option<&str>) -> HashSet<String> {
+    let mut speakers = HashSet::new();
+    for message in messages {
+        if !matches!(
+            message.content,
+            Content::Audio {
+                voice_note: true,
+                ..
+            }
+        ) {
+            continue;
+        }
+        if message.from_me {
+            speakers.extend(me.map(str::to_owned));
+        } else {
+            speakers.insert(message.sender.clone());
+            if !chat.is_group() {
+                speakers.insert(chat.id.clone());
+            }
+        }
+    }
+    speakers
+}
+
+/// The photo on a voice message recorded by `who`. Only the contact of a
+/// one-to-one chat may be found under the chat's id: our own voice message
+/// never wears theirs, nor a member's the group's.
+fn voice_picture<'a>(
+    avatars: &'a HashMap<String, Option<PathBuf>>,
+    chat: &Chat,
+    message: &Message,
+    who: &str,
+) -> Option<&'a Path> {
+    let known = |id: &str| avatars.get(id).and_then(|picture| picture.as_deref());
+    known(who).or_else(|| {
+        (!message.from_me && !chat.is_group())
+            .then(|| known(&chat.id))
+            .flatten()
+    })
+}
+
 /// The last messages of a chat drawn with the conversation's own bubbles, for
 /// the chat beside a call: pictures, stickers, voice notes, documents and the
 /// rest look and act as in the chat itself. Nothing here sends or opens
@@ -3786,6 +3830,10 @@ pub(crate) fn call_chat_bubbles(
                 avatars.insert(message.sender.clone(), picture);
             }
         }
+    }
+    for speaker in voice_speakers(&messages, &chat, app.me.as_deref()) {
+        let picture = app.avatar(&speaker);
+        avatars.insert(speaker, picture);
     }
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
@@ -4040,6 +4088,12 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
         // A typing participant may not have a visible message.
         senders.extend(typing.iter().map(|(id, _, _)| id.clone()));
     }
+    // A voice message wears the photo of whoever recorded it, in every chat.
+    senders.extend(voice_speakers(
+        &conversation.messages,
+        chat,
+        app.me.as_deref(),
+    ));
     // Reaction-only participants and our own picture appear in the popup in
     // direct chats too, where message-sender avatars are not drawn.
     senders.extend(
@@ -14029,6 +14083,13 @@ fn voice_player(
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            // Our own voice note opens with our photo and theirs ends with
+            // the sender's, so the side tells who speaks as well.
+            let own_slot = (voice_note && message.from_me).then(|| {
+                let (slot, _) = ui.allocate_exact_size(Vec2::splat(PLAYER_ROW), Sense::hover());
+                ui.add_space(4.0);
+                slot
+            });
             match (&media.path, &media.state) {
                 (None, MediaState::Downloading) => waiting(ui, download_fraction(view, message)),
                 (None, _) => {
@@ -14150,6 +14211,11 @@ fn voice_player(
                         &bars,
                         started.then_some(fraction),
                         knob,
+                        theme::voice_badge_fill(
+                            &palette,
+                            message.from_me,
+                            message.status == Delivery::Played,
+                        ),
                     );
                 }
                 if !voice_note && rect.width() >= 12.0 {
@@ -14179,7 +14245,9 @@ fn voice_player(
                     }
                 }
             }
-            ui.add_space(4.0);
+            if own_slot.is_none() {
+                ui.add_space(4.0);
+            }
             if !voice_note {
                 let (slot, response) =
                     ui.allocate_exact_size(Vec2::splat(PLAYER_ROW), Sense::hover());
@@ -14198,7 +14266,9 @@ fn voice_player(
                 });
             }
             // The voice note's avatar slot.
-            let avatar_slot = if voice_note {
+            let avatar_slot = if let Some(slot) = own_slot {
+                slot
+            } else if voice_note {
                 ui.allocate_exact_size(Vec2::splat(PLAYER_ROW), Sense::hover())
                     .0
             } else {
@@ -14261,11 +14331,7 @@ fn voice_player(
                         (view.names_or)(&message.sender, message.sender_name.as_deref()),
                     ),
                 };
-                let picture = view
-                    .avatars
-                    .get(who)
-                    .or_else(|| view.avatars.get(&view.chat.id))
-                    .and_then(|picture| picture.as_deref());
+                let picture = voice_picture(view.avatars, view.chat, message, who);
                 widgets::paint_avatar(
                     ui,
                     &palette,
@@ -14276,7 +14342,12 @@ fn voice_player(
                 );
                 let badge = Rect::from_center_size(
                     pos2(
-                        avatar_slot.left() + MIC_BADGE / 2.0,
+                        // On the side that faces the waveform.
+                        if message.from_me {
+                            avatar_slot.right() - MIC_BADGE / 2.0
+                        } else {
+                            avatar_slot.left() + MIC_BADGE / 2.0
+                        },
                         avatar_slot.bottom() - MIC_BADGE / 2.0,
                     ),
                     Vec2::splat(MIC_BADGE),
@@ -14289,9 +14360,20 @@ fn voice_player(
                 ui.painter()
                     .circle_filled(badge.center(), MIC_BADGE / 2.0 + MIC_RING, bubble);
                 let fill = theme::voice_badge_fill(&palette, message.from_me, heard);
-                let glyph = bubble;
-                ui.painter()
-                    .circle_filled(badge.center(), MIC_BADGE / 2.0, fill);
+                // Filled once heard, an outline until then: the state does
+                // not rest on the colour alone.
+                let glyph = if heard {
+                    ui.painter()
+                        .circle_filled(badge.center(), MIC_BADGE / 2.0, fill);
+                    bubble
+                } else {
+                    ui.painter().circle_stroke(
+                        badge.center(),
+                        MIC_BADGE / 2.0 - 0.75,
+                        Stroke::new(1.5, fill),
+                    );
+                    fill
+                };
                 theme::paint_icon(ui, Icon::Mic, badge, 12.0, glyph);
                 if !matches!(media.state, MediaState::Failed(_)) {
                     let key = bubble_id(&view.chat.id, &message.id);
@@ -14302,6 +14384,7 @@ fn voice_player(
                     };
                     ui.ctx().data_mut(|data| {
                         data.insert_temp(key.with("mic"), badge);
+                        data.insert_temp(key.with("voice-photo"), avatar_slot);
                         if let Some(state) = state {
                             data.insert_temp(key.with(state), badge);
                         }
@@ -16960,6 +17043,81 @@ mod reaction_tests {
             forwarded: false,
             thumbnail: None,
         }
+    }
+
+    fn media(w: Option<u32>, h: Option<u32>) -> crate::model::Media {
+        crate::model::Media {
+            mime: "image/jpeg".into(),
+            size: 1,
+            width: w,
+            height: h,
+            album: None,
+            path: None,
+            state: MediaState::Idle,
+        }
+    }
+
+    fn voice_note(from_me: bool, sender: &str) -> Message {
+        let mut message = with_reactions(Vec::new());
+        message.from_me = from_me;
+        message.sender = sender.into();
+        message.content = Content::Audio {
+            media: media(None, None),
+            seconds: Some(5),
+            voice_note: true,
+            waveform: Vec::new(),
+        };
+        message
+    }
+
+    #[test]
+    fn a_voice_message_wears_the_photo_of_whoever_recorded_it() {
+        let me = "me@s.whatsapp.net";
+        let contact = "a@s.whatsapp.net";
+        let chat = Chat::new(contact.into(), "Ada".into());
+        let photo = |name: &str| Some(PathBuf::from(name));
+        let mut avatars = HashMap::from([(contact.to_owned(), photo("ada.jpg"))]);
+
+        // Ours, before our photo is known: never the contact's.
+        let ours = voice_note(true, me);
+        assert_eq!(voice_picture(&avatars, &chat, &ours, me), None);
+        avatars.insert(me.to_owned(), photo("me.jpg"));
+        assert_eq!(
+            voice_picture(&avatars, &chat, &ours, me),
+            Some(Path::new("me.jpg"))
+        );
+
+        // Theirs, sent under their other id: the contact's photo.
+        let theirs = voice_note(false, "1@lid");
+        assert_eq!(
+            voice_picture(&avatars, &chat, &theirs, "1@lid"),
+            Some(Path::new("ada.jpg"))
+        );
+
+        // A member without a photo does not wear the group's.
+        let group = Chat::new("g@g.us".into(), "Group".into());
+        avatars.insert(group.id.clone(), photo("group.jpg"));
+        assert_eq!(voice_picture(&avatars, &group, &theirs, "1@lid"), None);
+    }
+
+    #[test]
+    fn the_photos_of_everyone_who_recorded_are_asked_for() {
+        let me = "me@s.whatsapp.net";
+        let chat = Chat::new("a@s.whatsapp.net".into(), "Ada".into());
+        let messages = [
+            voice_note(true, me),
+            voice_note(false, "1@lid"),
+            with_reactions(Vec::new()),
+        ];
+        let asked = voice_speakers(&messages, &chat, Some(me));
+        assert_eq!(
+            asked,
+            HashSet::from([me.to_owned(), "1@lid".to_owned(), chat.id.clone()])
+        );
+
+        let group = Chat::new("g@g.us".into(), "Group".into());
+        let asked = voice_speakers(&messages[1..], &group, Some(me));
+        assert_eq!(asked, HashSet::from(["1@lid".to_owned()]));
     }
 
     #[test]

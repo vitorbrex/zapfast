@@ -6358,6 +6358,7 @@ pub fn recording_bar(
                     &take_peaks(bar.levels, count),
                     progress,
                     progress.map(|_| response.hovered()),
+                    palette.accent,
                 );
                 let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 if response.clicked()
@@ -6494,7 +6495,8 @@ pub fn recording_waveform(ui: &Ui, palette: &Palette, rect: Rect, levels: &[f32]
 /// The waveform of a voice message in `rect`: bars at rest in a quiet
 /// tone, the played part in the accent, and a knob at the position when
 /// `knob` is `Some` (`true` while the pointer is over the waveform).
-/// `progress` is 0.0 to 1.0 once the clip has started.
+/// `progress` is 0.0 to 1.0 once the clip has started; `knob_color` paints
+/// the knob.
 pub fn voice_waveform(
     ui: &Ui,
     palette: &Palette,
@@ -6502,6 +6504,7 @@ pub fn voice_waveform(
     bars: &[u8],
     progress: Option<f32>,
     knob: Option<bool>,
+    knob_color: Color32,
 ) {
     let pitch = theme::voice::PITCH;
     let count = (rect.width() / pitch).floor() as usize;
@@ -6537,7 +6540,7 @@ pub fn voice_waveform(
         };
         let x = played_until.clamp(rect.left() + radius, rect.right() - radius);
         ui.painter()
-            .circle_filled(pos2(x, rect.center().y), radius, palette.accent);
+            .circle_filled(pos2(x, rect.center().y), radius, knob_color);
     }
 }
 

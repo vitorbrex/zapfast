@@ -2093,10 +2093,11 @@ pub fn readable_on(background: Color32, color: Color32, toward: Color32, target:
     }
 }
 
-/// Fill of the microphone badge on a voice note's avatar: the accent when
-/// heard, the secondary colour when not, each pushed toward the bubble's text
-/// colour only as far as needed to stand 3:1 off the bubble. The glyph on it
-/// is the bubble colour, so it meets the same ratio.
+/// Colour of the microphone badge and the resting knob of a voice note: the
+/// read ticks' colour once heard (the text's where the two would look
+/// alike); until then the accent on theirs, which
+/// waits for us, and the secondary colour on ours. Each is pushed toward the
+/// bubble's text colour only as far as needed to stand 3:1 off the bubble.
 pub fn voice_badge_fill(palette: &Palette, own: bool, heard: bool) -> Color32 {
     let bubble = if own {
         palette.bubble_out
@@ -2104,13 +2105,36 @@ pub fn voice_badge_fill(palette: &Palette, own: bool, heard: bool) -> Color32 {
         palette.bubble_in
     };
     let ink = palette.on_bubble(own);
-    let base = if heard { ink.accent } else { ink.secondary };
     // Toward the bubble's text, or the extreme that stands furthest from it.
     let toward = [ink.text, Color32::WHITE, Color32::BLACK]
         .into_iter()
         .find(|color| contrast(*color, bubble) >= 3.0)
         .unwrap_or(Color32::BLACK);
-    readable_on(bubble, base, toward, 3.0)
+    let shown = |color| readable_on(bubble, color, toward, 3.0);
+    // A theme whose accent is the read ticks' colour would show both states
+    // alike.
+    let waiting = if own || near(ink.accent, ink.read) {
+        shown(ink.secondary)
+    } else {
+        shown(ink.accent)
+    };
+    if !heard {
+        return waiting;
+    }
+    // On a saturated bubble both may end up the same; heard is then the
+    // stronger one, the text's own colour.
+    let played = shown(ink.read);
+    if near(played, waiting) {
+        toward
+    } else {
+        played
+    }
+}
+
+/// Whether two colours are too close to tell two states apart.
+fn near(a: Color32, b: Color32) -> bool {
+    let apart = |a: u8, b: u8| u32::from(a.abs_diff(b));
+    apart(a.r(), b.r()) + apart(a.g(), b.g()) + apart(a.b(), b.b()) < 90
 }
 
 /// `color` as it shows over the opaque `under`: a translucent colour
@@ -2870,6 +2894,11 @@ mod tests {
                         "{name}, own {own}, heard {heard}: badge {ratio:.2}:1"
                     );
                 }
+                assert_ne!(
+                    voice_badge_fill(&palette, own, false),
+                    voice_badge_fill(&palette, own, true),
+                    "{name}, own {own}: heard and unheard look alike"
+                );
             }
         }
     }
