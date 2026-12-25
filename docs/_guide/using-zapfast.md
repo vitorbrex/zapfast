@@ -99,10 +99,13 @@ chose different ones. In a chat you can send to, click an emoji in the
 summary at the top of that list to react with the same emoji (yours is
 ringed, and clicking it takes your reaction back), or click **You** in the
 list to remove your reaction.
-Editing uses the composer, for your own text messages and the captions of
-photos, videos, and documents within 15 minutes of sending (media sent without
-a caption cannot gain one). Press Escape to cancel. If WhatsApp refuses an
-edit, the message keeps its earlier text.
+**Edit** opens a window for your own text messages and the captions of photos,
+videos, and documents within 15 minutes of sending (media sent without a
+caption cannot gain one). It shows the message on the chat's own wallpaper, and
+the preview changes as you type. Click the check, or press your send key, to
+save. Press Escape, click the cross, or click outside the window to cancel.
+Text you had not sent yet stays in the composer. If WhatsApp refuses an edit,
+the message keeps its earlier text.
 
 **Development builds** also show when your message was delivered and read when
 you click its time or ticks, as on WhatsApp.

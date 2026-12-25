@@ -3191,6 +3191,17 @@ mod type_scale {
         ("conversation.rs", "composer", "with the composer task"),
         (
             "conversation.rs",
+            "composer_field",
+            "with the composer task",
+        ),
+        (
+            "conversation.rs",
+            "parked_composer",
+            "with the composer task",
+        ),
+        ("conversation.rs", "edit_body", "with the composer task"),
+        (
+            "conversation.rs",
             "recording_strip",
             "with the composer task",
         ),

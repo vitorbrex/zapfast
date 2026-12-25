@@ -587,6 +587,8 @@ pub struct App {
     pub reply_to: Option<crate::model::ReplyTarget>,
     /// Outgoing message being edited.
     pub editing: Option<String>,
+    /// The draft an open edit set aside, given back when it ends.
+    parked_edit: Option<ParkedDraft>,
     composing: bool,
     last_keystroke: Option<Instant>,
     /// The search pane beside the open chat: its query, day filter and the
@@ -1924,6 +1926,7 @@ impl App {
             mention_selected: 0,
             reply_to: None,
             editing: None,
+            parked_edit: None,
             unsent_voice: None,
             composing: false,
             last_keystroke: None,
@@ -2298,13 +2301,14 @@ impl App {
 
     fn park_composer(&mut self) {
         if let Some(previous) = self.open_chat.clone() {
+            self.end_edit();
             self.save_attachment_draft(&previous);
             let draft = std::mem::take(&mut self.composer);
             if self.is_untouched_prefill(&previous, &draft) {
                 // A link's text is not the reader's, so the draft they wrote
                 // stays exactly as it was.
                 self.composer_mentions.clear();
-            } else if self.editing.take().is_some() || draft.trim().is_empty() {
+            } else if draft.trim().is_empty() {
                 self.drafts.remove(&previous);
                 self.draft_mentions.remove(&previous);
                 self.composer_mentions.clear();
@@ -2323,6 +2327,7 @@ impl App {
         self.forget_unstaged_pictures();
         self.reply_to = None;
         self.editing = None;
+        self.parked_edit = None;
         self.camera = None;
         self.emoji_start = None;
         self.mention_start = None;
@@ -2463,6 +2468,7 @@ impl App {
         self.sweep = None;
         self.reply_to = None;
         self.editing = None;
+        self.parked_edit = None;
         self.reaction_target = None;
         self.reaction_anchor = None;
         self.picker = None;
@@ -3630,6 +3636,7 @@ impl App {
             self.forget_unstaged_pictures();
             self.reply_to = None;
             self.editing = None;
+            self.parked_edit = None;
             self.picker = None;
             self.reaction_target = None;
             self.reaction_anchor = None;
@@ -4792,7 +4799,7 @@ impl App {
     /// message is not a draft.
     fn has_draft(&self, chat: &str) -> bool {
         if self.open_chat.as_deref() == Some(chat) {
-            (self.editing.is_none() && !self.composer.trim().is_empty()) || !self.pending.is_empty()
+            !self.unsent_text().trim().is_empty() || !self.pending.is_empty()
         } else {
             self.parked_draft(chat)
         }
@@ -5876,8 +5883,7 @@ impl App {
                     conversation.messages.retain(|message| message.id != id);
                 }
                 if live && self.editing.as_deref() == Some(id.as_str()) {
-                    self.editing = None;
-                    self.composer.clear();
+                    self.end_edit();
                 }
                 self.forget_viewer_item(&chat, &id);
                 // A photo that left the chat leaves the album on screen.
@@ -6919,7 +6925,11 @@ impl App {
         // Nothing earlier is left here, and the phone no longer has it either.
         let open = self.open_chat.as_deref() == Some(id);
         let editing = self.editing.clone();
-        let reply = self.reply_to.clone();
+        let reply = self.reply_to.clone().or_else(|| {
+            self.parked_edit
+                .as_ref()
+                .and_then(|parked| parked.reply_to.clone())
+        });
         let reaction = self.reaction_target.clone();
         let (editing_gone, reply_gone, reaction_gone) = {
             let conversation = self.conversations.entry(id.to_owned()).or_default();
@@ -6944,12 +6954,13 @@ impl App {
         };
         if open && live {
             if editing_gone {
-                self.editing = None;
-                self.composer.clear();
-                self.composer_mentions.clear();
+                self.end_edit();
             }
             if reply_gone {
                 self.reply_to = None;
+                if let Some(parked) = &mut self.parked_edit {
+                    parked.reply_to = None;
+                }
             }
             if reaction_gone {
                 self.reaction_target = None;
@@ -7122,13 +7133,14 @@ impl App {
         self.open_message_menu = None;
         if let Some(chat) = self.open_chat.take() {
             self.invalidate_composer_undo();
+            self.end_edit();
             self.save_attachment_draft(&chat);
             self.stop_composing(&chat);
             let draft = std::mem::take(&mut self.composer);
             if self.is_untouched_prefill(&chat, &draft) {
                 // A link's text is not the reader's; theirs stays.
                 self.composer_mentions.clear();
-            } else if self.editing.take().is_none() && !draft.trim().is_empty() {
+            } else if !draft.trim().is_empty() {
                 self.drafts.insert(chat.clone(), draft);
                 let mentions = std::mem::take(&mut self.composer_mentions);
                 self.draft_mentions.insert(chat.clone(), mentions);
@@ -7997,6 +8009,8 @@ impl App {
             self.emoji_jump = None;
             self.jump_highlight = None;
             if let Some(previous) = self.open_chat.take() {
+                // An unfinished edit is dropped; the draft it covered stays.
+                self.end_edit();
                 self.save_attachment_draft(&previous);
                 let draft = std::mem::take(&mut self.composer);
                 // Text a link brought, and the reader never changed, is not
@@ -8004,8 +8018,7 @@ impl App {
                 // is theirs, and is kept as any other text is.
                 let untouched_prefill = self.is_untouched_prefill(&previous, &draft);
                 self.prefilled = None;
-                // Discard an unfinished edit instead of keeping it as a draft.
-                if self.editing.take().is_some() || draft.trim().is_empty() {
+                if draft.trim().is_empty() {
                     self.drafts.remove(&previous);
                     self.draft_mentions.remove(&previous);
                     self.composer_mentions.clear();
@@ -8041,6 +8054,7 @@ impl App {
             self.reply_to = attachments.quoting;
             self.recording = attachments.recording;
             self.editing = None;
+            self.parked_edit = None;
             // A starred row's pending quote belongs to its own chat too.
             if self
                 .reply_when_loaded
@@ -8411,7 +8425,8 @@ impl App {
         self.emoji_start = None;
         self.mention_start = None;
         self.stop_composing(&chat);
-        if let Some(id) = self.editing.take() {
+        if let Some(id) = self.editing.clone() {
+            self.end_edit();
             if let Some(message) = self
                 .conversations
                 .get_mut(&chat)
@@ -9657,8 +9672,13 @@ impl App {
                 text,
                 quoting,
             } => {
+                let edited = self.editing.is_some();
                 self.send_text(chat, text, quoting);
-                self.reply_to = None;
+                if edited {
+                    self.set_composer_cursor(ctx, self.composer.chars().count());
+                } else {
+                    self.reply_to = None;
+                }
             }
             Action::SendLocation {
                 chat,
@@ -10189,12 +10209,8 @@ impl App {
             Action::Reply(id) => {
                 // Replying while editing starts a new message: the edited
                 // text must not go out as the reply.
-                if self.editing.take().is_some() {
-                    self.composer.clear();
-                    self.composer_mentions.clear();
-                    self.emoji_start = None;
-                    self.mention_start = None;
-                    self.set_composer_cursor(ctx, 0);
+                if self.end_edit() {
+                    self.set_composer_cursor(ctx, self.composer.chars().count());
                 }
                 self.reply_to = Some(id.clone().into());
                 self.focus_composer = true;
@@ -10498,9 +10514,15 @@ impl App {
                         })
                         .map(str::to_owned);
                 if let Some(text) = text {
+                    if self.editing.is_none() {
+                        self.parked_edit = Some(ParkedDraft {
+                            text: std::mem::take(&mut self.composer),
+                            mentions: std::mem::take(&mut self.composer_mentions),
+                            reply_to: self.reply_to.take(),
+                        });
+                    }
                     self.editing = Some(id);
                     self.composer_tools_open = false;
-                    self.reply_to = None;
                     let cursor = text.chars().count();
                     self.composer = text;
                     self.composer_mentions.clear();
@@ -10511,12 +10533,8 @@ impl App {
                 }
             }
             Action::CancelEdit => {
-                if self.editing.take().is_some() {
-                    self.composer.clear();
-                    self.composer_mentions.clear();
-                    self.emoji_start = None;
-                    self.mention_start = None;
-                    self.set_composer_cursor(ctx, 0);
+                if self.end_edit() {
+                    self.set_composer_cursor(ctx, self.composer.chars().count());
                 }
             }
             Action::DeleteForEveryone { chat, id } => {
@@ -14774,14 +14792,38 @@ impl App {
         self.files.flush(fastframe_file::FLUSH_TIMEOUT);
     }
 
+    /// Ends an open edit and gives back the draft it set aside.
+    fn end_edit(&mut self) -> bool {
+        if self.editing.take().is_none() {
+            return false;
+        }
+        let parked = self.parked_edit.take().unwrap_or_default();
+        self.composer = parked.text;
+        self.composer_mentions = parked.mentions;
+        self.reply_to = parked.reply_to;
+        self.emoji_start = None;
+        self.mention_start = None;
+        true
+    }
+
+    /// The unsent text of the open chat, also while an edit covers it.
+    pub(crate) fn unsent_text(&self) -> &str {
+        if self.editing.is_some() {
+            self.parked_edit
+                .as_ref()
+                .map_or("", |parked| parked.text.as_str())
+        } else {
+            &self.composer
+        }
+    }
+
     /// Stores the open chat's unsent text, which otherwise only moves into
     /// the archive when another chat opens.
     fn flush_open_draft(&self) {
         if let Some(chat) = self.open_chat.as_deref()
-            && self.editing.is_none()
-            && !self.is_untouched_prefill(chat, &self.composer)
+            && !self.is_untouched_prefill(chat, self.unsent_text())
         {
-            self.store_draft(chat, &self.composer);
+            self.store_draft(chat, self.unsent_text());
         }
     }
 
@@ -14892,6 +14934,14 @@ fn mention_refs(ids: &[String]) -> Vec<crate::model::MentionRef> {
 /// How long after Ctrl/Cmd goes up a V release still completes the paste
 /// shortcut: a quick tap often lets go of the modifier first (#494).
 const PASTE_RELEASE_GRACE: f64 = 0.5;
+
+/// The unsent message an edit set aside.
+#[derive(Clone, Debug, Default)]
+struct ParkedDraft {
+    text: String,
+    mentions: Vec<ComposerMention>,
+    reply_to: Option<crate::model::ReplyTarget>,
+}
 
 /// Follows the Ctrl/Cmd+V shortcut across frames.
 ///

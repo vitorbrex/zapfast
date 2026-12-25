@@ -86,9 +86,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         reaction_picker(app, ctx);
         return;
     }
-    let Some(tab) = app.picker else {
+    let Some(mut tab) = app.picker else {
         return;
     };
+    // An edit changes text, so its window offers emoji alone.
+    let editing = app.editing.is_some();
+    if editing {
+        tab = PickerTab::Emoji;
+    }
+    let footer_height = if editing { 0.0 } else { FOOTER_HEIGHT };
     let palette = app.palette;
     let Some(anchor) = app.picker_anchor else {
         return;
@@ -116,7 +122,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     ui.set_height(height);
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     ui.allocate_ui_with_layout(
-                        vec2(width, height - FOOTER_HEIGHT),
+                        vec2(width, height - footer_height),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| match tab {
                             PickerTab::Emoji => emoji_tab(app, ui, &palette),
@@ -124,14 +130,21 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                             PickerTab::Stickers => sticker_tab(app, ui, &palette),
                         },
                     );
-                    let (footer, _) =
-                        ui.allocate_exact_size(vec2(width, FOOTER_HEIGHT), Sense::hover());
-                    tabs(app, ui, &palette, tab, footer);
+                    if !editing {
+                        let (footer, _) =
+                            ui.allocate_exact_size(vec2(width, FOOTER_HEIGHT), Sense::hover());
+                        tabs(app, ui, &palette, tab, footer);
+                    }
                 });
         });
     // Close on outside clicks, except on the toggle button, a sticker menu, or
     // a dialog the picker opened.
     let rect = area.response.rect;
+    // The edit window shares this layer order and may have come up last. A
+    // menu the panel opened stays over both.
+    if editing && !egui::Popup::is_any_open(ctx) {
+        ctx.move_to_top(area.response.layer_id);
+    }
     let clicked_outside = !egui::Popup::is_any_open(ctx)
         && app.dialog.is_none()
         && ctx.input(|input| {

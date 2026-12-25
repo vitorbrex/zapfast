@@ -12,6 +12,7 @@ pub mod chats;
 pub mod communities;
 pub mod conversation;
 pub mod dialogs;
+pub(crate) mod edit_message;
 pub(crate) mod focus;
 mod glass;
 pub mod image_editor;
@@ -77,6 +78,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let main_navigation = app.is_linked()
         && app.chat_view()
         && app.dialog.is_none()
+        // The edit window keeps Tab among its own controls.
+        && app.editing.is_none()
         && !app.show_update
         && app.picker.is_none()
         && app.reaction_target.is_none()
@@ -144,6 +147,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // dialog, a picture's viewer) must stand over the call screen.
     let over_call = app.call.is_some() && app.call_chat_open && !app.call_surface_hidden;
     if !over_call {
+        edit_message::show(app, ctx);
         picker::show(app, ctx);
         dialogs::show(app, ctx);
         avatar_crop::show(app, ctx);
@@ -153,6 +157,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     call::show(app, ctx);
     call_float::show(app, ctx);
     if over_call {
+        edit_message::show(app, ctx);
         picker::show(app, ctx);
         dialogs::show(app, ctx);
         avatar_crop::show(app, ctx);
@@ -480,6 +485,7 @@ fn central_frame(app: &App) -> Frame {
 fn history_buttons(app: &mut App, ctx: &egui::Context) {
     if app.image_preview.is_some()
         || app.dialog.is_some()
+        || app.editing.is_some()
         || app.show_update
         || app.picker.is_some()
         || app.reaction_target.is_some()

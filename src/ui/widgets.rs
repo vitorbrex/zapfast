@@ -6688,7 +6688,7 @@ mod raw_controls {
             "show",
             "checkbox of an option, not a button",
         ),
-        ("conversation.rs", "composer", "message composer"),
+        ("conversation.rs", "composer_field", "message composer"),
         (
             "dialogs.rs",
             "new_contact",
@@ -6841,6 +6841,11 @@ mod spacing_scale {
         ("settings.rs", "*", "with the Settings task"),
         ("settings_list.rs", "*", "with the Settings task"),
         ("widgets.rs", "setting_row", "with the Settings task"),
+        (
+            "edit_message.rs",
+            "CROSS_INSET",
+            "the cross glyph's own empty edge, for optical alignment",
+        ),
         ("conversation.rs", "RUN_GAP", "Apple Messages measure"),
         (
             "conversation.rs",

@@ -320,6 +320,14 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             });
         } else if app.lists.is_some() {
             actions.push(Action::ListsBack);
+        } else if app.editing.is_some()
+            && app.picker.is_none()
+            && app.reaction_target.is_none()
+            && app.emoji_start.is_none()
+            && app.mention_start.is_none()
+        {
+            // The edit window stands over everything below.
+            actions.push(Action::CancelEdit);
         } else if recording {
             actions.push(Action::CancelRecording);
         } else if app.picker.is_some() || app.reaction_target.is_some() {

@@ -27893,6 +27893,169 @@ mod tests {
         assert_eq!(cursor, Some(0));
     }
 
+    /// Opens the edit window on the sample chat's last own text message,
+    /// with an unsent draft already in the composer.
+    fn editing_over_a_draft() -> (
+        App,
+        egui::Context,
+        tokio::sync::mpsc::UnboundedReceiver<crate::backend::Command>,
+        String,
+    ) {
+        let mut app = app();
+        let (backend, commands) = crate::backend::Backend::recording();
+        app.backend = backend;
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        let chat = sample_ids()[0].to_owned();
+        let own = app.conversations[&chat]
+            .messages
+            .iter()
+            .rev()
+            .find(|message| message.from_me && matches!(message.content, Content::Text { .. }))
+            .map(|message| message.id.clone())
+            .expect("an own text message");
+        app.composer = "Not sent yet".into();
+        render(&mut app, &ctx);
+        app.actions.push(crate::model::Action::Edit(own.clone()));
+        render(&mut app, &ctx);
+        assert_eq!(app.editing.as_deref(), Some(own.as_str()));
+        assert_ne!(app.composer, "Not sent yet");
+        (app, ctx, commands, own)
+    }
+
+    fn saved_edits(
+        commands: &mut tokio::sync::mpsc::UnboundedReceiver<crate::backend::Command>,
+    ) -> Vec<String> {
+        std::iter::from_fn(|| commands.try_recv().ok())
+            .filter_map(|command| match command {
+                crate::backend::Command::EditText { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_edit_preview_follows_what_is_typed() {
+        let (mut app, ctx, _commands, own) = editing_over_a_draft();
+        app.composer = "Fresh words".into();
+        render(&mut app, &ctx);
+        let texts = shown_texts(&mut app, &ctx);
+        let shown = texts
+            .iter()
+            .filter(|text| text.starts_with("Fresh words"))
+            .count();
+        assert_eq!(shown, 2, "the preview and the field: {texts:?}");
+        // The message in the chat keeps its text until the edit is saved.
+        let chat = sample_ids()[0];
+        let kept = app.conversations[chat]
+            .message(&own)
+            .and_then(|message| message.content.editable_text().map(str::to_owned));
+        assert_ne!(kept.as_deref(), Some("Fresh words"));
+        // The covered composer still shows the draft.
+        assert!(texts.iter().any(|text| text == "Not sent yet"), "{texts:?}");
+    }
+
+    fn shown_texts(app: &mut App, ctx: &egui::Context) -> Vec<String> {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1180.0, 780.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                let ctx = ui.ctx().clone();
+                app.background_frame(&ctx);
+                app.frame_ui(ui);
+            },
+        );
+        output.textures_delta.clear();
+        drawn_text(&output.shapes)
+    }
+
+    #[test]
+    fn leaving_or_saving_an_edit_gives_the_draft_back() {
+        let escape = |app: &mut App, ctx: &egui::Context| {
+            frame_with(
+                app,
+                ctx,
+                vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+            );
+            render(app, ctx);
+        };
+        let (mut app, ctx, mut commands, _) = editing_over_a_draft();
+        app.composer = "Thrown away".into();
+        escape(&mut app, &ctx);
+        assert!(app.editing.is_none());
+        assert_eq!(app.composer, "Not sent yet");
+        assert!(saved_edits(&mut commands).is_empty());
+
+        let (mut app, ctx, mut commands, _) = editing_over_a_draft();
+        app.composer = "Better".into();
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        render(&mut app, &ctx);
+        assert!(app.editing.is_none());
+        assert_eq!(app.composer, "Not sent yet");
+        assert_eq!(saved_edits(&mut commands), ["Better"]);
+    }
+
+    #[test]
+    fn an_empty_or_unchanged_edit_sends_nothing() {
+        let enter = |app: &mut App, ctx: &egui::Context| {
+            frame_with(app, ctx, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+            render(app, ctx);
+        };
+        let (mut app, ctx, mut commands, _) = editing_over_a_draft();
+        app.composer = "  ".into();
+        enter(&mut app, &ctx);
+        assert!(app.editing.is_some(), "an empty edit stays open");
+        assert!(saved_edits(&mut commands).is_empty());
+
+        let (mut app, ctx, mut commands, _) = editing_over_a_draft();
+        enter(&mut app, &ctx);
+        assert!(app.editing.is_none(), "an unchanged edit just closes");
+        assert_eq!(app.composer, "Not sent yet");
+        assert!(saved_edits(&mut commands).is_empty());
+    }
+
+    #[test]
+    fn an_edit_does_not_follow_to_another_chat() {
+        let (mut app, ctx, mut commands, _) = editing_over_a_draft();
+        let (first, second) = (sample_ids()[0].to_owned(), sample_ids()[1].to_owned());
+        app.actions.push(crate::model::Action::OpenChat(second));
+        render(&mut app, &ctx);
+        assert!(app.editing.is_none());
+        assert_ne!(app.composer, "Not sent yet");
+        app.actions.push(crate::model::Action::OpenChat(first));
+        render(&mut app, &ctx);
+        assert_eq!(app.composer, "Not sent yet");
+        assert!(saved_edits(&mut commands).is_empty());
+    }
+
+    #[test]
+    fn the_emoji_panel_opens_over_the_edit_window() {
+        let (mut app, ctx, _commands, _) = editing_over_a_draft();
+        app.actions.push(crate::model::Action::TogglePicker(
+            crate::model::PickerTab::Emoji,
+        ));
+        render(&mut app, &ctx);
+        assert!(app.picker.is_some());
+        let layers: Vec<_> = ctx.memory(|memory| memory.layer_ids().collect());
+        let at = |id: egui::Id| {
+            layers
+                .iter()
+                .position(|layer| layer.id == id)
+                .expect("on screen")
+        };
+        assert!(at(crate::ui::picker::area_id()) > at(crate::ui::edit_message::modal_id()));
+    }
+
     #[test]
     fn arrow_up_in_an_empty_composer_edits_the_previous_own_message() {
         let mut app = app();
