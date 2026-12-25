@@ -4073,6 +4073,8 @@ pub enum Action {
         composing: bool,
     },
     MarkRead(ChatId),
+    /// Mark every unread chat of the active account as read, except locked ones.
+    MarkAllRead,
     /// Marks a read chat unread, here and on the phone; does not invent a
     /// pending count.
     MarkUnread(ChatId),

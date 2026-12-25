@@ -1019,6 +1019,11 @@ way.
 A ring around someone's picture means they posted a status: click the picture
 to open it. The rest of the row opens the chat.
 
+To clear every unread count at once, open the menu at the top of the chat list
+and choose **Mark all as read**. It covers the current account, archived chats
+included. Locked chats stay unread, and read receipts follow your account
+preference.
+
 Right-click a chat to pin, favorite, archive, mark as unread, or mute it for
 eight hours, one week, or indefinitely. These changes also apply on your
 phone. **Clear chat** is in this menu and in the chat header's menu; it needs a

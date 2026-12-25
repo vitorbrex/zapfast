@@ -694,6 +694,8 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
     let new_group = crate::i18n::gettext(locale, "New group");
     let starred = crate::i18n::gettext(locale, "Starred messages");
     let lists = crate::i18n::gettext(locale, "Lists");
+    let read_all = crate::i18n::gettext(locale, "Mark all as read");
+    let any_unread = app.unread_unlocked_chats().next().is_some();
     let settings = crate::i18n::gettext(locale, "Settings");
     let log_out = crate::i18n::gettext(locale, "Log out");
     let mut chosen = None;
@@ -708,6 +710,7 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
                 (Icon::Users, new_group.as_ref(), Action::StartNewGroup),
                 (Icon::Star, starred.as_ref(), Action::ToggleStarred),
                 (Icon::Tag, lists.as_ref(), Action::OpenLists),
+                (Icon::CheckCheck, read_all.as_ref(), Action::MarkAllRead),
                 (Icon::PanelLeft, hide, Action::ToggleSidebar),
                 (
                     Icon::Settings,
@@ -716,6 +719,10 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
                 ),
             ];
             for (icon, label, action) in rows {
+                // Offered only while there is something to read.
+                if matches!(action, Action::MarkAllRead) && !any_unread {
+                    continue;
+                }
                 if widgets::menu_item(ui, &palette, Some(icon), label) {
                     chosen = Some(action);
                 }
