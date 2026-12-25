@@ -170,3 +170,48 @@ Inside the app the call stays in the bar at the bottom of the chat list. The flo
 | Custom list colour | Custom list colour |
 | ![Pinned messages panel](96-fixadas-midia-escuro.png) | ![Pinned messages panel](96-fixadas-midia-claro.png) |
 | Pinned messages panel | Pinned messages panel |
+
+## redesign-v0.22.2-9
+
+| Dark | Light |
+| --- | --- |
+| ![Kept messages](101-apagada-mantida-escuro.png) | ![Kept messages](101-apagada-mantida-claro.png) |
+| Kept messages | Kept messages |
+| ![Edit with a preview](102-editar-mensagem-escuro.png) | ![Edit with a preview](102-editar-mensagem-claro.png) |
+| Edit with a preview | Edit with a preview |
+| ![Search an address](103-localizacao-busca-escuro.png) | ![Search an address](103-localizacao-busca-claro.png) |
+| Search an address | Search an address |
+| ![Location with a real map](104-localizacao-enviada-escuro.png) | ![Location with a real map](104-localizacao-enviada-claro.png) |
+| Location with a real map | Location with a real map |
+| ![Pinned messages in the chat](105-fixadas-faixa-escuro.png) | ![Pinned messages in the chat](105-fixadas-faixa-claro.png) |
+| Pinned messages in the chat | Pinned messages in the chat |
+| ![Pinned messages panel](106-fixadas-painel-escuro.png) | ![Pinned messages panel](106-fixadas-painel-claro.png) |
+| Pinned messages panel | Pinned messages panel |
+| ![Message menu](107-menu-mensagem-escuro.png) | ![Message menu](107-menu-mensagem-claro.png) |
+| Message menu | Message menu |
+| ![Quick reaction](108-reacao-rapida-escuro.png) | ![Quick reaction](108-reacao-rapida-claro.png) |
+| Quick reaction | Quick reaction |
+| ![Voice messages](109-audio-ouvido-escuro.png) | ![Voice messages](109-audio-ouvido-claro.png) |
+| Voice messages | Voice messages |
+| ![Links and files](110-conversa-escuro.png) | ![Links and files](110-conversa-claro.png) |
+| Links and files | Links and files |
+| ![List tag on the chat](111-etiqueta-lista-escuro.png) | ![List tag on the chat](111-etiqueta-lista-claro.png) |
+| List tag on the chat | List tag on the chat |
+| ![Recent searches](112-pesquisas-recentes-escuro.png) | ![Recent searches](112-pesquisas-recentes-claro.png) |
+| Recent searches | Recent searches |
+| ![Mark all as read](113-menu-lista-escuro.png) | ![Mark all as read](113-menu-lista-claro.png) |
+| Mark all as read | Mark all as read |
+| ![Chat menu in groups](114-menu-conversa-escuro.png) | ![Chat menu in groups](114-menu-conversa-claro.png) |
+| Chat menu in groups | Chat menu in groups |
+| ![Filters in New chat](115-nova-conversa-filtros-escuro.png) | ![Filters in New chat](115-nova-conversa-filtros-claro.png) |
+| Filters in New chat | Filters in New chat |
+| ![Status list](116-status-lista-escuro.png) | ![Status list](116-status-lista-claro.png) |
+| Status list | Status list |
+| ![Status viewer](117-status-aberto-escuro.png) | ![Status viewer](117-status-aberto-claro.png) |
+| Status viewer | Status viewer |
+| ![Business account](118-conta-comercial-escuro.png) | ![Business account](118-conta-comercial-claro.png) |
+| Business account | Business account |
+| ![Your business cover](119-capa-comercial-escuro.png) | ![Your business cover](119-capa-comercial-claro.png) |
+| Your business cover | Your business cover |
+| ![Loading screen](120-carregamento-escuro.png) | ![Loading screen](120-carregamento-claro.png) |
+| Loading screen | Loading screen |
