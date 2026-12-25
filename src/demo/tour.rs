@@ -925,6 +925,16 @@ mod tests {
         frame(app, tour, ctx, Vec::new());
     }
 
+    /// A clock at noon. Just after midnight the sample messages fall on two
+    /// days, and the day separators push the first ones out of view.
+    fn midday() -> crate::util::fixed_clock::Guard {
+        crate::util::fixed_clock::set(crate::util::fixed_clock::Clock {
+            now: 1_800_014_400,
+            zone: jiff::tz::TimeZone::UTC,
+            twelve_hour: false,
+        })
+    }
+
     /// The starred panel lists the message itself, and the open chat knows
     /// which messages are starred, which is what its footer paints from.
     #[test]
@@ -1219,6 +1229,7 @@ mod tests {
     /// chat list's Info, which also opens that chat.
     #[test]
     fn every_entry_opens_the_info_panel_beside_the_chat() {
+        let _clock = midday();
         let mut app = super::super::tests::app();
         prepare(&mut app);
         let ctx = egui::Context::default();
@@ -1573,6 +1584,7 @@ mod tests {
     /// media section: what was shared with them stays in the locked folder.
     #[test]
     fn a_locked_members_panel_has_no_media_section() {
+        let _clock = midday();
         use crate::backend::Command;
         let mut app = super::super::tests::app();
         prepare(&mut app);
