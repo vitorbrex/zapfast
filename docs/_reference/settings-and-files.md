@@ -273,10 +273,8 @@ changing anything saved. The lists are read again each time Settings opens.
   not bring it back. On macOS this is a login item under System Settings >
   General > Login Items, which macOS may ask you to allow there; inside a
   Flatpak the desktop's background portal asks first.
-- **Check for updates**: ask GitHub once a day whether a newer release exists.
-- **Download updates automatically**: download and verify a new release in the
-  background; restarting stays your choice. Package managers and Flatpak update
-  ZapFast themselves.
+- **Check for updates**: ask GitHub once a day whether a newer ZapFast Redesign
+  release exists.
 - **Proxy**: for the WhatsApp connection, media, profile pictures, GIF search,
   Signal sticker imports, link previews for the messages you write, and update
   checks. It accepts `socks5h://host:port` (the proxy resolves names, as Tor
@@ -351,19 +349,15 @@ opens the other.
 ## Updates
 
 With **Check for updates** on, ZapFast asks GitHub once a day for a newer
-release. **Update** in the banner downloads and verifies it, and **Restart to
-update** installs it when convenient. Downloads are checked against the
-release's SHA-256 checksums, whose manifest must carry a valid Ed25519
-publisher signature; a missing or invalid signature stops the update. The
-updater keeps a backup and restores it if the new version cannot start.
-Release builds also carry GitHub provenance attestations
-(`gh attestation verify FILE -R crmne/zapfast`).
+release of the redesign, published at
+[vitorbrex/zapfast](https://github.com/vitorbrex/zapfast/releases). Releases of
+the upstream project are never offered.
 
-The in-app updater handles portable downloads (keep `zapfast-portable.txt`
-beside the executable), the Windows installer, and the macOS app in
-Applications. AUR, DEB, RPM, Flatpak, Nix, Cargo, and Homebrew installations
-update through their package manager; an AppImage is replaced by downloading
-the new one.
+**Update** in the banner opens a window with both versions, and **Download from
+GitHub** opens the release page. ZapFast does not download or install the
+update by itself, because these releases carry no publisher signature: close
+ZapFast and replace your copy with the downloaded one. Each release lists the
+SHA-256 checksums of its files in `checksums.txt`.
 
 ## The log
 

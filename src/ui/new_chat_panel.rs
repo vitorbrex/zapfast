@@ -227,9 +227,13 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
     let title = crate::i18n::gettext(app.locale, "New chat");
     header(app, ui, &title);
     let field = search(app, ui);
+    inset(ui, |ui| super::new_group::saved_chips(app, ui));
+    ui.add_space(8.0);
     let needle = crate::util::search_key(app.new_chat_search.trim());
-    let contacts = super::dialogs::contact_choices(app, &needle);
+    let mut contacts = super::dialogs::contact_choices(app, &needle);
+    // Asked of everyone: a chip never offers a known number as a new one.
     let typed = typed_number(app, &contacts);
+    super::new_group::keep_saved(app, &mut contacts);
     if field.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
         if let Some(id) = contacts.first() {
             start_chat(app, id);
@@ -240,13 +244,13 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
     let mut list = egui::ScrollArea::vertical()
         .id_salt("new-chat-panel-list")
         .auto_shrink([false, false]);
-    // Enter opens the first match, so each new search shows the list from its
-    // top. Holding it there every frame would fight the reader.
+    // Enter opens the first match, so each new search or chip shows the list
+    // from its top. Holding it there every frame would fight the reader.
     let searched = egui::Id::unique("new-chat-panel-searched");
-    let last = ui.data(|data| data.get_temp::<String>(searched));
-    if last.as_deref() != Some(needle.as_str()) {
+    let shown = (needle.clone(), app.new_chat_saved);
+    if ui.data(|data| data.get_temp(searched)) != Some(shown.clone()) {
         list = list.vertical_scroll_offset(0.0);
-        ui.data_mut(|data| data.insert_temp(searched, needle.clone()));
+        ui.data_mut(|data| data.insert_temp(searched, shown));
     }
     list.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;

@@ -658,8 +658,12 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     if ui.memory(|memory| memory.focused().is_none()) {
         search.request_focus();
     }
+    ui.add_space(4.0);
+    super::new_group::saved_chips(app, ui);
+    ui.add_space(4.0);
     let needle = crate::util::search_key(app.new_chat_search.trim());
-    let contacts = contact_choices(app, &needle);
+    let mut contacts = contact_choices(app, &needle);
+    super::new_group::keep_saved(app, &mut contacts);
     let offer_self = app.offers_self(&needle);
     if let Some(id) = contacts
         .first()
@@ -683,7 +687,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     let rows = 2 + listed;
     let spacing = ui.spacing().item_spacing.y;
     let content_height = rows as f32 * theme::ROW_HEIGHT + (rows - 1) as f32 * spacing;
-    let room = (ui.ctx().content_rect().height() - 280.0).clamp(100.0, 420.0);
+    let room = (ui.ctx().content_rect().height() - 328.0).clamp(100.0, 420.0);
     let list_height = content_height.min(room);
     egui::ScrollArea::vertical()
         .id_salt("new-chat-contacts")
@@ -749,7 +753,7 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
 /// The people New chat and New call offer, by name: the contacts and the
 /// one-to-one chats, without ourselves or a locked chat, matching `needle`
 /// (a `search_key`) by name or number.
-pub(super) fn contact_choices(app: &App, needle: &str) -> Vec<String> {
+pub(crate) fn contact_choices(app: &App, needle: &str) -> Vec<String> {
     use std::collections::HashMap;
 
     let me = app.me.as_deref();
@@ -1374,7 +1378,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
                 palette.text,
             );
             let version_label = crate::i18n::gettext(app.locale, "Version {version}")
-                .replace("{version}", env!("CARGO_PKG_VERSION"));
+                .replace("{version}", crate::updates::VERSION);
             theme::text(
                 ui,
                 version_label,

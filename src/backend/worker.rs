@@ -9991,19 +9991,10 @@ impl Worker {
                 });
                 self.emit(Event::InviteJoined { code, result });
             }
-            Command::InspectUpdate => {
-                let events = self.events.clone();
-                let waker = self.waker.clone();
-                tokio::task::spawn_blocking(move || {
-                    let result = crate::updates::updater()
-                        .map_err(|error| format!("{error:#}"))
-                        .and_then(|updater| {
-                            updater.installation().map_err(|reason| reason.to_string())
-                        });
-                    let _ = events.send(Event::UpdateSupport(result));
-                    waker.wake();
-                });
-            }
+            // The redesign's releases are unsigned: the person installs them.
+            Command::InspectUpdate => self.emit(Event::UpdateSupport(Err(
+                crate::updates::MANUAL_UPDATE.to_owned(),
+            ))),
             Command::DownloadUpdate { release, source } => {
                 let events = self.events.clone();
                 let waker = self.waker.clone();
@@ -10040,19 +10031,17 @@ impl Worker {
             Command::CheckForUpdates => {
                 let events = self.events.clone();
                 let waker = self.waker.clone();
-                tokio::task::spawn_blocking(move || {
-                    match crate::updates::updater().and_then(|updater| updater.check()) {
-                        Ok(Some(release)) => {
-                            let _ = events.send(Event::UpdateAvailable {
-                                version: release.version,
-                                url: release.url,
-                            });
-                            waker.wake();
-                        }
-                        Ok(None) => log::debug!("this is the newest release"),
-                        Err(error) => {
-                            log::debug!("could not check for a newer release: {error:#}")
-                        }
+                tokio::task::spawn_blocking(move || match crate::updates::check() {
+                    Ok(Some(release)) => {
+                        let _ = events.send(Event::UpdateAvailable {
+                            version: release.version,
+                            url: release.url,
+                        });
+                        waker.wake();
+                    }
+                    Ok(None) => log::debug!("this is the newest release"),
+                    Err(error) => {
+                        log::debug!("could not check for a newer release: {error:#}")
                     }
                 });
             }

@@ -848,7 +848,9 @@ word you type matches the start of a word in the name, in order: `will shak`
 finds William Shakespeare, and `j d` finds John Doe. A plain part of the name
 also works, such as `liam`. The first match is highlighted; press Enter to open
 its chat. The list is only as tall as its matches, up to the space the window
-leaves.
+leaves. **Contacts** and **Not saved**, under the search, show only the people
+you saved or only the numbers you did not; choose the same one again to show
+everyone.
 
 Connection and history-sync notices appear below the open chat’s header,
 leaving the chat list in place. In a narrow window showing only the list,

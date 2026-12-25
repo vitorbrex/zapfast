@@ -4059,7 +4059,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 use crate::updates::{DownloadState, Installation, Kind, Prepared};
                 app.update = Some(crate::updates::Release {
                     version: "99.0.0".to_owned(),
-                    url: "https://github.com/crmne/zapfast/releases/latest".to_owned(),
+                    url: "https://github.com/vitorbrex/zapfast/releases/latest".to_owned(),
                     published_at: None,
                 });
                 app.show_update = true;
@@ -4082,10 +4082,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     _ => DownloadState::Idle,
                 };
                 if part == "update-managed" {
-                    app.update_support = Some(Err(
-                        "Update this installation through your package manager or software center."
-                            .into(),
-                    ));
+                    app.update_support = Some(Err(crate::updates::MANUAL_UPDATE.into()));
                 }
             }
             "poll" => {
@@ -13705,6 +13702,37 @@ mod tests {
     /// New chat with hundreds of contacts draws the rows near the view only,
     /// in name order, and each new search shows its first match, however far
     /// the list was scrolled.
+    #[test]
+    fn new_chat_chips_split_saved_contacts_from_numbers() {
+        let (mut app, ctx) = new_group_dialog();
+        let everyone = accessible_labels(&mut app, &ctx);
+        for saved in [true, false] {
+            let press = |app: &mut App| {
+                let chip = ctx
+                    .data(|data| {
+                        data.get_temp::<egui::Rect>(crate::ui::new_group::saved_chip_id(saved))
+                    })
+                    .expect("the chip is drawn")
+                    .center();
+                press_at(app, &ctx, chip);
+            };
+            press(&mut app);
+            assert_eq!(app.new_chat_saved, Some(saved));
+            let mut shown = crate::ui::dialogs::contact_choices(&app, "");
+            crate::ui::new_group::keep_saved(&app, &mut shown);
+            assert!(shown.iter().all(|id| app.is_saved_contact(id) == saved));
+            assert_ne!(accessible_labels(&mut app, &ctx), everyone, "{saved}");
+            press(&mut app);
+            assert_eq!(app.new_chat_saved, None, "back to everyone");
+        }
+        app.new_chat_saved = Some(false);
+        app.apply(crate::model::Action::ShowDialog(Dialog::NewChat), &ctx);
+        assert_eq!(
+            app.new_chat_saved, None,
+            "each opening starts with everyone"
+        );
+    }
+
     #[test]
     fn new_chat_draws_only_the_rows_near_view() {
         let mut app = app();

@@ -113,7 +113,6 @@ fn row_icon(source: &str) -> Option<Icon> {
         "Keep running when the window closes" => Icon::Minimize,
         "Start at login" => Icon::Play,
         "Check for updates" => Icon::RotateRight,
-        "Download updates automatically" => Icon::Download,
         "Proxy" => Icon::Link,
         "GIPHY API key" => Icon::Gif,
         // Account
@@ -1389,17 +1388,9 @@ fn sections(app: &App) -> Vec<Section> {
         translated(locale, "Check for updates"),
         translated(
             locale,
-            "Asks GitHub once a day, sending only the ZapFast version.",
+            "Asks the ZapFast Redesign page on GitHub once a day, sending only the version.",
         ),
         |settings| &mut settings.check_for_updates,
-    );
-    system.toggle(
-        translated(locale, "Download updates automatically"),
-        translated(
-            locale,
-            "You still choose when to restart. Package managers and Flatpak update ZapFast themselves.",
-        ),
-        |settings| &mut settings.download_updates_automatically,
     );
     system.group(None);
     let environment = app
@@ -2374,7 +2365,7 @@ fn about(ui: &mut egui::Ui, app: &mut App) {
         ui.vertical(|ui| {
             theme::text(
                 ui,
-                format!("ZapFast {}", env!("CARGO_PKG_VERSION")),
+                format!("ZapFast Redesign {}", crate::updates::VERSION),
                 theme::semibold(16.0),
                 palette.text,
             );

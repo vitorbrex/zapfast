@@ -654,6 +654,9 @@ pub struct App {
     pub chat_lock_confirm: String,
     pub chat_lock_error: bool,
     pub new_chat_search: String,
+    /// The chip chosen over the "New chat" list: saved contacts, numbers not
+    /// saved, or everyone.
+    pub new_chat_saved: Option<bool>,
     /// Last answer from the slow code verifier, keyed by what was checked.
     chat_lock_check: std::cell::RefCell<Option<(String, Option<String>, bool)>>,
     /// Receipts of the message whose "Message info" is open.
@@ -1931,6 +1934,7 @@ impl App {
             chat_lock_confirm: String::new(),
             chat_lock_error: false,
             new_chat_search: String::new(),
+            new_chat_saved: None,
             chat_lock_check: Default::default(),
             message_receipts: None,
             receipts_watch: None,
@@ -6078,7 +6082,7 @@ impl App {
                 };
                 if self.update.as_ref() != Some(&notice) {
                     self.toast(
-                        crate::i18n::gettext(self.locale, "ZapFast {} is available")
+                        crate::i18n::gettext(self.locale, "ZapFast Redesign {} is available")
                             .replace("{}", &notice.version),
                     );
                 }
@@ -10934,6 +10938,7 @@ impl App {
                 }
                 if dialog == Dialog::NewChat {
                     self.new_chat_search.clear();
+                    self.new_chat_saved = None;
                     self.new_group = None;
                 }
                 if let Dialog::AddGroupMembers(chat) = &dialog {
@@ -23050,7 +23055,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.update = Some(crate::updates::Release {
             version: "99.0.0".into(),
-            url: "https://github.com/crmne/zapfast/releases/latest".into(),
+            url: "https://github.com/vitorbrex/zapfast/releases/latest".into(),
             published_at: None,
         });
         app.update_support = Some(Err("Use your package manager".into()));

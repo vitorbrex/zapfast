@@ -2181,7 +2181,7 @@ pub const AUTHOR_URL: &str = "https://paolino.me";
 pub const DESIGNER_URL: &str = "https://github.com/vitorbrex";
 
 /// "Built with love by Carmine Paolino" and, below it, "Redesign by
-/// Vitor Conceição", each name linking to its URL. Returns the URL of
+/// (Brexcode) Vitor Conceição", each name linking to its URL. Returns the URL of
 /// the name that was clicked, if any.
 pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> Option<&'static str> {
     // Translators: {name} is replaced by the author's name, shown as a link.
@@ -2208,7 +2208,7 @@ pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> Op
             palette,
             None,
             &redesign,
-            "Vitor Concei\u{e7}\u{e3}o",
+            "(Brexcode) Vitor Concei\u{e7}\u{e3}o",
             DESIGNER_URL,
         ) {
             clicked = Some(DESIGNER_URL);

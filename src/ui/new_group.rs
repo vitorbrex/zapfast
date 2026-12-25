@@ -147,17 +147,25 @@ fn body<R>(ui: &mut egui::Ui, id: &str, contents: impl FnOnce(&mut egui::Ui, f32
         .inner
 }
 
+/// The chosen chip: the group draft's, or else the "New chat" list's.
+fn saved_filter(app: &App) -> Option<bool> {
+    match &app.new_group {
+        Some(draft) => draft.saved,
+        None => app.new_chat_saved,
+    }
+}
+
 /// Stable id of a saved-contacts filter chip, for tests.
 pub fn saved_chip_id(saved: bool) -> egui::Id {
     egui::Id::unique(("new-group-saved-filter", saved))
 }
 
-/// The chips over a member list: saved contacts, or numbers not saved.
+/// The chips over a list of people: saved contacts, or numbers not saved.
 /// A second click on the chosen chip shows everyone again, as the chat
 /// list's chips do.
 pub(super) fn saved_chips(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let current = app.new_group.as_ref().and_then(|draft| draft.saved);
+    let current = saved_filter(app);
     let mut chosen = current;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(4.0, 8.0);
@@ -176,16 +184,15 @@ pub(super) fn saved_chips(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     });
-    if chosen != current
-        && let Some(draft) = app.new_group.as_mut()
-    {
-        draft.saved = chosen;
+    match app.new_group.as_mut() {
+        Some(draft) => draft.saved = chosen,
+        None => app.new_chat_saved = chosen,
     }
 }
 
 /// Keeps only the people the chosen chip shows.
-pub(super) fn keep_saved(app: &App, contacts: &mut Vec<String>) {
-    if let Some(saved) = app.new_group.as_ref().and_then(|draft| draft.saved) {
+pub(crate) fn keep_saved(app: &App, contacts: &mut Vec<String>) {
+    if let Some(saved) = saved_filter(app) {
         contacts.retain(|id| app.is_saved_contact(id) == saved);
     }
 }

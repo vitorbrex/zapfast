@@ -53,7 +53,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 });
             });
             ui.add_space(16.0);
-            versions(ui, &palette, env!("CARGO_PKG_VERSION"), &release.version);
+            versions(ui, &palette, crate::updates::VERSION, &release.version);
             // The body, if the state has one, sits 16 below the versions.
             let body = match &app.update_download {
                 DownloadState::Downloading { .. }

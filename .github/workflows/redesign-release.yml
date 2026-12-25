@@ -42,6 +42,13 @@ jobs:
             libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
             libpipewire-0.3-dev clang libclang-dev cmake perl
       - uses: actions/checkout@v7
+      # The app compares its own version with the tag to offer updates.
+      - name: The tag matches the app version
+        shell: bash
+        run: |
+          base=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          revision=$(sed -n 's/^pub const VERSION: .*"-\([0-9]*\)");.*/\1/p' src/updates.rs)
+          test "$GITHUB_REF_NAME" = "redesign-v$base-$revision"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -87,7 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'EOF'
-          ZapFast with the new design system (dark and light), built from the `redesign` branch of this fork. Based on ZapFast 0.22.1.
+          ZapFast with the new design system (dark and light), built from the `redesign` branch of this fork. Based on ZapFast 0.22.2.
 
           ## Download
 
