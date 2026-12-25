@@ -362,6 +362,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             actions.push(Action::CloseGroupDescription);
         } else if app.info_visible() && app.contact_edit.is_some() {
             actions.push(Action::CloseContactEdit);
+        } else if app.pins_visible() {
+            actions.push(Action::ClosePins);
         } else if app.info_visible() {
             // After what the composer was in the middle of: the media view
             // and the members page go back to the overview, and the
@@ -2329,6 +2331,21 @@ mod tests {
         app.show_archived = false;
         escape(&mut app, &ctx);
         assert!(app.actions.is_empty(), "the chats have nothing to leave");
+    }
+
+    #[test]
+    fn escape_closes_the_pinned_messages_list() {
+        let root = tempfile::tempdir().unwrap();
+        let mut app = App::headless(
+            crate::paths::AppDirs::under(root.path()),
+            crate::settings::Settings::default(),
+        )
+        .0;
+        app.page = Page::Chats;
+        app.open_chat = Some("fixture".into());
+        app.pins_panel = Some("fixture".into());
+        escape(&mut app, &egui::Context::default());
+        assert!(matches!(app.actions.as_slice(), [Action::ClosePins]));
     }
 
     #[test]

@@ -711,7 +711,7 @@ pub struct App {
     /// Demo/test: keep the open chat's header menu open.
     #[cfg(any(test, feature = "demo"))]
     pub open_header_menu: Option<ChatId>,
-    /// The chat whose pinned-messages list is open under its header.
+    /// The chat whose pinned-messages list is open beside it.
     pub pins_panel: Option<ChatId>,
     /// Demo/test: open the showcase chat list's menu.
     #[cfg(any(test, feature = "demo"))]
@@ -6724,6 +6724,7 @@ impl App {
         }
         // The pane takes the info panel's place beside the chat.
         self.close_info();
+        self.pins_panel = None;
         if !self.chat_search_open {
             self.chat_search_open = true;
             self.chat_search_month = crate::util::today();
@@ -6739,6 +6740,23 @@ impl App {
         self.info.is_some() && self.chat_view() && self.open_chat.is_some()
     }
 
+    /// Whether the open chat's pinned-messages list is on screen beside it.
+    pub fn pins_visible(&self) -> bool {
+        self.pins_panel.is_some() && self.pins_panel == self.open_chat && self.chat_view()
+    }
+
+    /// Opens the open chat's pinned-messages list in the info panel's place,
+    /// or closes it.
+    fn toggle_pins(&mut self, chat: ChatId) {
+        if self.pins_visible() {
+            self.pins_panel = None;
+        } else if self.open_chat.as_ref() == Some(&chat) && self.chat_view() {
+            self.close_chat_search();
+            self.close_info();
+            self.pins_panel = Some(chat);
+        }
+    }
+
     /// Opens the info panel on a chat's overview, in the search pane's
     /// place. The listing is asked for once per chat shown; opening the
     /// same chat again only returns to the overview.
@@ -6747,6 +6765,7 @@ impl App {
             return;
         }
         self.close_chat_search();
+        self.pins_panel = None;
         self.contact_edit = None;
         self.group_name_edit = None;
         self.group_description_edit = None;
@@ -7729,6 +7748,7 @@ impl App {
             // A search belongs to the chat it was typed in.
             self.close_chat_search();
             self.close_info();
+            self.pins_panel = None;
             self.reply_to = attachments.quoting;
             self.recording = attachments.recording;
             self.editing = None;
@@ -11576,6 +11596,11 @@ impl App {
             Action::OpenInfo(chat) => self.open_info(chat),
             Action::CloseInfo => {
                 self.close_info();
+                self.refocus_composer(ctx);
+            }
+            Action::TogglePins(chat) => self.toggle_pins(chat),
+            Action::ClosePins => {
+                self.pins_panel = None;
                 self.refocus_composer(ctx);
             }
             Action::ShowInfo(view) => {

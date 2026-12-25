@@ -21,7 +21,6 @@ use crate::theme::{self, Icon, Palette};
 use crate::wallpaper;
 
 use super::focus::{self, Stop, TabStop};
-use super::pins_panel;
 use super::widgets;
 
 /// Group-message avatar size.
@@ -102,7 +101,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
             messages(app, ui, &chat, bar.height());
         });
-        pins_panel::show(app, ui, &chat);
         // A vibrant window is flat, as Messages is: no shadows over the chat.
         return;
     }
@@ -110,7 +108,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     super::banner(app, ui);
     super::voice_bar::show(app, ui);
     pin_banner(app, ui, &chat);
-    pins_panel::show(app, ui, &chat);
     let review = attachment_review(app, ui, &chat);
     composer(app, ui, &chat, review);
     if review.is_some() {
@@ -273,13 +270,7 @@ fn pin_banner(app: &mut App, ui: &mut egui::Ui, chat: &Chat) {
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &described));
     if response.clicked() {
-        app.pins_panel = if app.pins_panel.as_ref() == Some(&chat.id) {
-            None
-        } else {
-            Some(chat.id.clone())
-        };
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(pins_panel::anchor_id(), bar));
+        app.actions.push(Action::TogglePins(chat.id.clone()));
     }
 }
 
@@ -1182,12 +1173,8 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         Some(header_icon),
                                         pins.rect.right(),
                                     );
-                                    ui.ctx().data_mut(|data| {
-                                        data.insert_temp(pins_panel::anchor_id(), pins.rect)
-                                    });
                                     if pins.clicked() {
-                                        app.pins_panel =
-                                            if open { None } else { Some(chat.id.clone()) };
+                                        app.actions.push(Action::TogglePins(chat.id.clone()));
                                     }
                                 }
                             }
@@ -16129,7 +16116,6 @@ END:VCARD"
         };
         // The line has to be laid out once before it can take a click.
         frame(vec![egui::Event::PointerMoved(at)], &mut app, 1.0);
-        let mut states = Vec::new();
         for _ in 0..3 {
             frame(
                 vec![egui::Event::PointerMoved(at), press(true)],
@@ -16138,14 +16124,12 @@ END:VCARD"
             );
             frame(vec![press(false)], &mut app, 0.05);
             // The click never walks the pins or opens a message itself.
+            let actions = std::mem::take(&mut app.actions);
             assert!(
-                app.actions
-                    .drain(..)
-                    .all(|action| !matches!(action, Action::OpenMessage { .. }))
+                matches!(actions.as_slice(), [Action::TogglePins(id)] if *id == chat.id),
+                "one toggle per click"
             );
-            states.push(app.pins_panel.is_some());
         }
-        assert_eq!(states, [true, false, true]);
     }
 
     #[test]

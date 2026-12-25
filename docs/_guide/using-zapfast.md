@@ -218,8 +218,13 @@ Click **Chats** in the rail, or press Escape, to go back to the chats.
 chat holds three pins at a time, and ZapFast refuses a fourth instead of
 quietly replacing one. A line under the chat's header shows the newest pin,
 with a small bar at its left marking how many pins there are and which one is
-shown. Click the line to open that message; the line then moves on to the next
-pin, so repeated clicks walk through them all.
+shown.
+
+Click that line, or the pin in the chat's header, to list the pinned messages
+beside the chat. Click one to go to its message; the list stays open. Point at
+one and click **Unpin** to remove it; ZapFast asks first. Press Escape to
+close the list.
+
 A pinned message carries a pin beside its time, and the chat shows a notice
 where the pin was made, naming who made it when known. ZapFast also restores
 pins included in the history your phone shares when you link. A pin leaves

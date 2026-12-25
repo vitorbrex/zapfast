@@ -259,7 +259,7 @@ fn poll_results_view(app: &mut App, ui: &mut egui::Ui, chat: &str) {
 
 /// The pane-style header: a button at the left, then the title. `focus`
 /// says whether the keyboard moves to the button this frame.
-fn header(
+pub(super) fn header(
     app: &mut App,
     ui: &mut egui::Ui,
     icon: Icon,

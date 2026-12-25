@@ -182,8 +182,8 @@ fn list_layout(app: &App, ctx: &egui::Context, available: f32) -> (bool, bool, b
     if full_list {
         list_width += chats::list_width(app, ctx);
     }
-    let crowded =
-        app.info_visible() && available - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
+    let crowded = (app.info_visible() || app.pins_visible())
+        && available - list_width < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
     (settings_list, full_list, crowded)
 }
 
@@ -254,6 +254,7 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     }
     let search_overlay = pane::show(app, ui);
     let info_overlay = info::show(app, ui);
+    let pins_overlay = pins_panel::show(app, ui);
     // A narrow window has no room for gutters: the page fills it.
     let cards = widgets::cards(&app.palette) && !narrow(ui.ctx());
     let frame = if cards {
@@ -304,6 +305,9 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     }
     if let Some(region) = info_overlay {
         info::show_overlay(app, ui.ctx(), region);
+    }
+    if let Some(region) = pins_overlay {
+        pins_panel::show_overlay(app, ui.ctx(), region);
     }
 }
 
@@ -1029,7 +1033,7 @@ pub fn macos_title_strip(app: &App, ctx: &egui::Context) -> bool {
     let full_list = app.sidebar_mode() == SidebarDisplayMode::Expanded
         || matches!(app.page, Page::Calls | Page::Updates | Page::Communities);
     // The info panel can push the rail aside, as `main_view` decides.
-    let crowded = app.info_visible()
+    let crowded = (app.info_visible() || app.pins_visible())
         && ctx.content_rect().width() - chats::compact_width(ctx)
             < pane::INFO_MIN + pane::INFO_CONVERSATION_MIN;
     !full_list && !crowded

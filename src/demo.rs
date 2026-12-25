@@ -4743,7 +4743,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // One pinned message: its line under the chat header and its mark
             // on the bubble.
             "pinned" => pin_sample(app),
-            // The pinned-messages list open under the header, with a document
+            // The pinned-messages list open beside the chat, with a document
             // among the pins; `pins-confirm` adds the unpin confirmation.
             "pins-panel" | "pins-confirm" => {
                 pin_sample(app);
@@ -14623,6 +14623,46 @@ mod tests {
         apply_flags(&mut app, Some("group-info"));
         let listing = app.info_media.as_ref().expect("the group is listed");
         assert!(!listing.media.is_empty(), "the group's photo");
+    }
+
+    /// The pinned-messages list takes a column beside the chat, never over it,
+    /// and takes turns with the info panel and the chat search.
+    #[test]
+    fn the_pinned_list_sits_beside_the_chat_and_gives_way_to_other_panels() {
+        use crate::model::Action;
+        let docked = |ctx: &egui::Context| {
+            ctx.data(|data| data.get_temp::<bool>(crate::ui::pins_panel::docked_id()))
+        };
+        for page in ["pins-panel", "pins-many", "light,pins-many"] {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some(page));
+            render(&mut app, &ctx);
+            assert_eq!(docked(&ctx), Some(true), "{page}");
+        }
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("pins-many"));
+        let chat = app.open_chat.clone().expect("a chat");
+        app.apply(Action::OpenInfo(chat.clone()), &ctx);
+        assert!(app.info_visible() && !app.pins_visible());
+        render(&mut app, &ctx);
+        assert_eq!(docked(&ctx), None);
+        app.apply(Action::TogglePins(chat.clone()), &ctx);
+        assert!(app.pins_visible() && !app.info_visible());
+        app.apply(Action::OpenChatSearch, &ctx);
+        assert!(!app.pins_visible());
+        app.apply(Action::TogglePins(chat.clone()), &ctx);
+        assert!(app.pins_visible() && !app.chat_search_open);
+        app.apply(Action::TogglePins(chat.clone()), &ctx);
+        assert!(!app.pins_visible());
+        // The list closes with its last pin.
+        app.apply(Action::TogglePins(chat.clone()), &ctx);
+        app.chat_pins.remove(&chat);
+        render(&mut app, &ctx);
+        assert!(app.pins_panel.is_none());
     }
 
     /// The info panel's header ends where the chat header beside it ends, so

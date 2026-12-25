@@ -4001,6 +4001,9 @@ pub enum Action {
     /// member, on its overview.
     OpenInfo(ChatId),
     CloseInfo,
+    /// Opens the open chat's pinned-messages list beside it, or closes it.
+    TogglePins(ChatId),
+    ClosePins,
     /// Moves the open info panel between its overview and its media view.
     ShowInfo(InfoView),
     /// Asks the worker again for the panel's listing after it failed.
