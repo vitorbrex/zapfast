@@ -67,6 +67,99 @@ This branch gives ZapFast a new look. The whole app now runs on one design syste
 - **Narrow windows too.** The layout still works at 480x720.
 - **Made-up data.** Every screenshot comes from the built-in demo mode, so all names and pictures are fake.
 
+### New in v0.22.2-9
+
+**[Download for Windows and Linux](https://github.com/vitorbrex/zapfast/releases/tag/redesign-v0.22.2-9)**. Based on ZapFast 0.22.2.
+
+- [x] **Kept messages.** Turn it on in Settings > Chats and messages or photos that someone deletes stay in your chat with a "Deleted for everyone" mark that only you see. It is off by default.
+- [x] **Edit with a preview.** The bubble changes as you type, on your own chat background. You can edit the caption of a photo, video or document too.
+- [x] **Location with a real map.** Type an address or the name of a place and pick a suggestion. The name and address go with the pin.
+- [x] **Pinned messages.** A cleaner bar in the chat and a side panel with everything that is pinned.
+- [x] **Message menu.** Reactions on top, actions below in clear groups.
+- [x] **Quick reaction.** Move the pointer over a bubble and the reaction button appears.
+- [x] **Voice messages.** You can tell which ones were played, and each one shows the right profile picture.
+- [x] **Links and files.** Lighter bubbles with thinner lines.
+- [x] **Honest ticks.** A message shows a clock until WhatsApp confirms it was sent.
+- [x] **Photos keep their quality.** JPEG and PNG files are sent as they are.
+- [x] **Lists in sync with WhatsApp.** Names, colours, order and chats go both ways between the app and your phone.
+- [x] **List tag on the chat.** The chat list shows which list a chat is in, with its colour.
+- [x] **List counter.** Each list shows how many chats it has.
+- [x] **Recent searches.** They open when you click the search bar, and you can clear them. They stay on this computer.
+- [x] **Mark all as read** from the menu at the top of the list.
+- [x] **Chat menu in groups**, so each action is easier to find.
+- [x] **Filters in New chat**, the same ones as in the chat list.
+- [x] **Status.** Viewed updates have their own group and the side rail shows when there is something new. Click a profile picture with a ring to open that status.
+- [x] **Business accounts.** See the cover picture and the business hours of a contact. If your own account is a business one, you can change its cover.
+- [x] **Loading screen** with the progress of your chats.
+- [x] **Fewer repeated notifications.** The app waits a second, so what you already read on the phone does not notify again.
+- [x] **Updates from this redesign.** The app looks for new versions here, not in the main project.
+
+<details>
+<summary><strong>See the screenshots: chats and messages</strong></summary>
+
+<table>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/101-apagada-mantida-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/101-apagada-mantida-escuro.png" alt="Chat with a deleted message kept and marked"></a><br><strong>Kept messages</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/102-editar-mensagem-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/102-editar-mensagem-claro.png" alt="Edit window with the message preview"></a><br><strong>Edit with a preview</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/103-localizacao-busca-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/103-localizacao-busca-claro.png" alt="Location window with address suggestions"></a><br><strong>Search an address</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/104-localizacao-enviada-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/104-localizacao-enviada-escuro.png" alt="Location bubble with the map and the address"></a><br><strong>Location with a real map</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/105-fixadas-faixa-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/105-fixadas-faixa-escuro.png" alt="Pinned message bar in a chat"></a><br><strong>Pinned messages in the chat</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/106-fixadas-painel-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/106-fixadas-painel-claro.png" alt="Side panel with the pinned messages"></a><br><strong>Pinned messages panel</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/107-menu-mensagem-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/107-menu-mensagem-claro.png" alt="Message menu with reactions on top"></a><br><strong>Message menu</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/108-reacao-rapida-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/108-reacao-rapida-escuro.png" alt="Reaction button beside a bubble"></a><br><strong>Quick reaction</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/109-audio-ouvido-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/109-audio-ouvido-escuro.png" alt="Voice messages with played state and profile pictures"></a><br><strong>Voice messages</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/110-conversa-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/110-conversa-claro.png" alt="Chat with the lighter link and file bubbles"></a><br><strong>Links and files</strong></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>See the screenshots: chat list and search</strong></summary>
+
+<table>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/111-etiqueta-lista-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/111-etiqueta-lista-escuro.png" alt="Chat list with the list tag on each chat"></a><br><strong>List tag on the chat</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/112-pesquisas-recentes-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/112-pesquisas-recentes-claro.png" alt="Recent searches under the search bar"></a><br><strong>Recent searches</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/113-menu-lista-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/113-menu-lista-claro.png" alt="Menu at the top of the chat list"></a><br><strong>Mark all as read</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/114-menu-conversa-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/114-menu-conversa-escuro.png" alt="Chat menu with grouped actions"></a><br><strong>Chat menu in groups</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/115-nova-conversa-filtros-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/115-nova-conversa-filtros-escuro.png" alt="New chat with filters"></a><br><strong>Filters in New chat</strong></td>
+</tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>See the screenshots: status, business and loading</strong></summary>
+
+<table>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/116-status-lista-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/116-status-lista-escuro.png" alt="Status list with new and viewed groups"></a><br><strong>Status list</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/117-status-aberto-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/117-status-aberto-claro.png" alt="A status open in the viewer"></a><br><strong>Status viewer</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/118-conta-comercial-claro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/118-conta-comercial-claro.png" alt="Contact info with cover and business hours"></a><br><strong>Business account</strong></td>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/119-capa-comercial-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/119-capa-comercial-escuro.png" alt="Settings of a business account with its cover"></a><br><strong>Your business cover</strong></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/120-carregamento-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/120-carregamento-escuro.png" alt="Loading screen with progress"></a><br><strong>Loading screen</strong></td>
+</tr>
+</table>
+
+</details>
+
 ### Latest fixes
 
 Issues reported on the main project, fixed in this branch:

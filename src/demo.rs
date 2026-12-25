@@ -2468,7 +2468,7 @@ fn chat_search_sample(app: &mut App, query: &str) {
 /// the demo has no worker to answer for the archive.
 fn business_sample(app: &mut App, id: &str) {
     use crate::business::{Business, Day, Hours, Shift};
-    let (cover, _) = sample_files(app);
+    let cover = stock::save_photo(&app.dirs.media_cache_dir(), stock::DUSK);
     let shift = |open: u32, close: u32| Shift {
         open: open * 60,
         close: close * 60,
