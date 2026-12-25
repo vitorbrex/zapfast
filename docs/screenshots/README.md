@@ -10,4 +10,4 @@ Each version has its own page, so the pictures always match the version you are 
 
 **[Download the newest version](https://github.com/vitorbrex/zapfast/releases/tag/redesign-v0.22.2-9)**
 
-Everything comes from the built-in demo mode, so the names, numbers and chats are made up. The image files below are the ones used by these pages.
+Everything comes from the built-in demo mode, so the names, numbers and chats are made up. The image files used by these pages are in this same folder.
