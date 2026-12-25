@@ -103,7 +103,7 @@ pub fn line(
     formatted_line(ui, text, format, width, max_rows)
 }
 
-/// [`line`] in a text role, with the role's own line height: for a block of
+/// [`line()`] in a text role, with the role's own line height: for a block of
 /// several lines, which the font's bare height sets too tight.
 pub fn role_line(
     ui: &Ui,

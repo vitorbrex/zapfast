@@ -1,7 +1,11 @@
+src/backend/worker/business.rs
 src/mentions.rs
 src/macos.rs
 src/new_group.rs
 src/model.rs
+src/ui/edit_message.rs
+src/ui/info/business.rs
+src/ui/recent_searches.rs
 src/util.rs
 src/ui/chats.rs
 src/ui/conversation.rs
