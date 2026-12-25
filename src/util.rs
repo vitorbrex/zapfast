@@ -125,8 +125,22 @@ fn image_uri_for_platform(path: &str, windows: bool) -> String {
     format!("file://{}{path}", if windows { "/" } else { "" })
 }
 
+/// Escapes text for one URL query value.
+pub(crate) fn percent_encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 /// The local time zone.
-fn zone() -> jiff::tz::TimeZone {
+pub(crate) fn zone() -> jiff::tz::TimeZone {
     #[cfg(test)]
     if let Some(clock) = fixed_clock::get() {
         return clock.zone;
@@ -292,6 +306,16 @@ fn time_of_day(hour: i8, minute: i8, twelve_hour: bool) -> String {
     } else {
         format!("{hour:02}:{minute:02}")
     }
+}
+
+/// Formats minutes after midnight in the preferred clock; 1440 is midnight.
+pub fn minutes_of_day(minutes: u32) -> String {
+    let minutes = minutes % (24 * 60);
+    time_of_day(
+        (minutes / 60) as i8,
+        (minutes % 60) as i8,
+        twelve_hour_clock(),
+    )
 }
 
 /// Local message time such as "14:05".
@@ -518,7 +542,7 @@ fn day_bounds_in(date: Date, zone: &jiff::tz::TimeZone) -> Option<(i64, i64)> {
     Some((start.timestamp().as_second(), end.timestamp().as_second()))
 }
 
-fn weekday_name(locale: Locale, weekday: jiff::civil::Weekday) -> String {
+pub(crate) fn weekday_name(locale: Locale, weekday: jiff::civil::Weekday) -> String {
     use crate::i18n::gettext;
     // Each literal sits in its own call so xgettext can extract it.
     match weekday {

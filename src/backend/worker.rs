@@ -16547,19 +16547,6 @@ fn join_line(
     (line.insert(chat.clone(), next), done)
 }
 
-fn percent_encode(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char)
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
 /// A search result with its still and animated renditions.
 type GifResult = (Gif, Option<String>, Option<(String, &'static str)>);
 
@@ -16589,7 +16576,7 @@ fn search_gifs(
     } else {
         format!(
             "https://api.giphy.com/v1/gifs/search?api_key={key}&q={}&limit=24&offset={offset}&rating=pg-13",
-            percent_encode(query.trim())
+            crate::util::percent_encode(query.trim())
         )
     };
     let body = match crate::proxy::agent()
