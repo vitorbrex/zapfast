@@ -13805,6 +13805,13 @@ impl App {
         }
     }
 
+    /// Leaves the keyboard where it is as the window opens: a screenshot's
+    /// window took what was being typed elsewhere.
+    #[cfg(feature = "demo")]
+    pub fn open_behind(&mut self) {
+        self.wants_focus = false;
+    }
+
     pub fn frame_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let ctx = &ctx;

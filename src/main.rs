@@ -492,6 +492,10 @@ fn run() -> eframe::Result<()> {
                 Box::new(move |cc| {
                     let mut app = lease.take(&cc.egui_ctx);
                     app.attach(&cc.egui_ctx);
+                    #[cfg(feature = "demo")]
+                    if shot.is_some() {
+                        app.open_behind();
+                    }
                     #[cfg(target_os = "linux")]
                     app.attach_clipboard(
                         raw_window_handle::HasDisplayHandle::display_handle(cc)
@@ -770,6 +774,21 @@ struct Shot {
 #[cfg(feature = "demo")]
 impl Shell {
     fn demo_input(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        // A screenshot shows only what it was asked for, never the keys or
+        // the pointer of whoever is using the computer meanwhile.
+        if self.shot.is_some() {
+            input.events.retain(|event| {
+                !matches!(
+                    event,
+                    egui::Event::Text(_)
+                        | egui::Event::Key { .. }
+                        | egui::Event::Paste(_)
+                        | egui::Event::Ime(_)
+                        | egui::Event::PointerMoved(_)
+                        | egui::Event::PointerButton { .. }
+                )
+            });
+        }
         if let Some(tour) = &mut self.tour {
             tour.input(&mut self.app, ctx, input);
         }
