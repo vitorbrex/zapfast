@@ -6,11 +6,11 @@
 
 use std::borrow::Cow;
 
-use egui::{Color32, vec2};
+use egui::{Color32, Pos2, Rect, Sense, pos2, vec2};
 
 use crate::app::App;
 use crate::i18n::{Locale, gettext, pgettext};
-use crate::model::{Action, Chat};
+use crate::model::{Action, Chat, Label};
 use crate::theme::{self, Icon, Palette};
 
 use super::focus::{Stop, TabStop};
@@ -24,6 +24,87 @@ pub const PRESET_COLORS: [&str; 20] = [
     "#619b14", "#849329", "#9d71ff", "#2f9a8f", "#0095d3", "#3b82f6", "#7b7b7b", "#e5508f",
     "#8466ff", "#0079ee", "#008c79", "#858d91",
 ];
+
+/// The lists a chat is in, in the reader's own order. A locked chat's stay
+/// off its row.
+pub fn worn<'a>(app: &'a App, chat: &Chat) -> Vec<&'a Label> {
+    if chat.locked || chat.labels.is_empty() {
+        return Vec::new();
+    }
+    app.labels
+        .iter()
+        .filter(|label| chat.labels.contains(&label.id))
+        .collect()
+}
+
+/// A tag's fill over `backdrop`, and its text: the list's colour, moved
+/// toward the theme's text only as far as it needs to read at 4.5:1.
+fn tag_colors(palette: &Palette, hex: &str, backdrop: Color32) -> (Color32, Color32) {
+    let color = color_of(palette, hex);
+    let fill = theme::blend(backdrop, color, 0.16);
+    (fill, theme::readable_on(fill, color, palette.text, 4.5))
+}
+
+/// Paints the tags of a chat's lists in one line from `at` to `right`. The
+/// ones without room are counted at the end, and hovering names every list.
+pub fn paint_row_tags(
+    ui: &egui::Ui,
+    palette: &Palette,
+    lists: &[&Label],
+    backdrop: Color32,
+    at: Pos2,
+    right: f32,
+) {
+    const HEIGHT: f32 = 18.0;
+    const PAD: f32 = 4.0;
+    const GAP: f32 = 4.0;
+    const RADIUS: f32 = 4.0;
+    /// Room kept for the count while more lists follow.
+    const COUNT_ROOM: f32 = 32.0;
+    /// The narrowest text worth starting a tag for.
+    const MIN_TEXT: f32 = 32.0;
+    let font = theme::TextStyle::MicroMedium.font();
+    let mut x = at.x;
+    let mut hidden = lists.len();
+    let mut cut = false;
+    let mut tag = |x: f32, text: &str, fill: Color32, ink: Color32, room: f32| {
+        let line = widgets::line(ui, text, font.clone(), ink, room, 1);
+        let rect = Rect::from_min_size(pos2(x, at.y), vec2(line.size().x + 2.0 * PAD, HEIGHT));
+        ui.painter().rect_filled(rect, RADIUS, fill);
+        line.paint(
+            ui,
+            pos2(x + PAD, rect.center().y - line.size().y / 2.0),
+            ink,
+        );
+        cut |= line.is_elided();
+        rect.right() + GAP
+    };
+    for (index, list) in lists.iter().enumerate() {
+        let after = if index + 1 < lists.len() {
+            COUNT_ROOM
+        } else {
+            0.0
+        };
+        let room = right - x - after - 2.0 * PAD;
+        if index > 0 && room < MIN_TEXT {
+            break;
+        }
+        let (fill, ink) = tag_colors(palette, &list.color_hex, backdrop);
+        x = tag(x, &list.name.to_uppercase(), fill, ink, room.max(0.0));
+        hidden -= 1;
+    }
+    if hidden > 0 {
+        let fill = theme::blend(backdrop, palette.text, 0.1);
+        let ink = theme::readable_on(fill, palette.secondary, palette.text, 4.5);
+        x = tag(x, &format!("+{hidden}"), fill, ink, COUNT_ROOM);
+    }
+    if hidden > 0 || cut {
+        let names: Vec<&str> = lists.iter().map(|list| list.name.as_str()).collect();
+        let area = Rect::from_min_max(at, pos2(x - GAP, at.y + HEIGHT));
+        ui.interact(area, ui.scope_id().with("list-tags"), Sense::hover())
+            .on_hover_text(names.join(", "));
+    }
+}
 
 /// Stable label-chip id used by interaction tests.
 pub fn chip_id(label: &str) -> egui::Id {
@@ -130,14 +211,14 @@ pub fn chip_row(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
 
 fn label_chips(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let active = active_label(app);
-    let rows: Vec<(String, String, usize, Color32)> = app
+    let rows: Vec<(String, String, widgets::ListCount, Color32)> = app
         .labels
         .iter()
         .map(|label| {
             (
                 label.id.clone(),
                 label.name.clone(),
-                app.label_unread(&label.id),
+                app.label_count(&label.id),
                 color_of(palette, &label.color_hex),
             )
         })
@@ -145,9 +226,8 @@ fn label_chips(app: &mut App, ui: &mut egui::Ui, palette: &Palette) {
     let mut pick: Option<Option<String>> = None;
     for (index, (id, name, count, color)) in rows.into_iter().enumerate() {
         let selected = active.as_deref() == Some(id.as_str());
-        let chip =
-            widgets::unread_chip(ui, app.locale, palette, Some(color), &name, count, selected)
-                .tab_stop(Stop::Label(u8::try_from(index).unwrap_or(u8::MAX)));
+        let chip = widgets::list_chip(ui, app.locale, palette, color, &name, count, selected)
+            .tab_stop(Stop::Label(u8::try_from(index).unwrap_or(u8::MAX)));
         ui.ctx()
             .data_mut(|data| data.insert_temp(chip_id(&id), chip.rect));
         if chip.clicked() {
@@ -262,7 +342,6 @@ mod tests {
     use crate::model::Label;
     use crate::paths::AppDirs;
     use crate::settings::Settings;
-    use egui::Rect;
 
     fn label(id: &str, name: &str) -> Label {
         Label {
@@ -373,6 +452,16 @@ mod tests {
     fn every_preset_colour_has_a_name() {
         for hex in PRESET_COLORS {
             assert_ne!(color_name(Locale::English, hex), "Colour", "{hex}");
+        }
+    }
+
+    #[test]
+    fn a_tag_reads_in_every_colour_and_theme() {
+        for palette in [Palette::light(), Palette::dark()] {
+            for hex in PRESET_COLORS.iter().chain(&["#ffffff", "#000000"]) {
+                let (fill, ink) = tag_colors(&palette, hex, palette.panel);
+                assert!(theme::contrast(ink, fill) >= 4.5, "{hex}");
+            }
         }
     }
 

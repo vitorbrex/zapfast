@@ -1139,6 +1139,10 @@ Leaving the tab, changing the code, or closing the window hides them again.
 
 ## Labels
 
+**Development builds** show the lists a chat is in under its last message, each
+with its name and colour. When they do not all fit, a count stands for the
+rest, and hovering names them all.
+
 Lists sync with WhatsApp: a list made, renamed, recoloured, reordered or deleted
 here changes on your phone too, and the other way round, chats included. ZapFast
 keeps a copy on this computer, so lists open offline and changes made offline
@@ -1159,8 +1163,9 @@ click one to add or remove it. Deleting a label takes it off every chat and
 nothing else; the chats keep their messages.
 
 Once a label exists, a row of label chips appears under the other chips, one
-per label, with its colour and the number of unread chats wearing it, followed
-by a **+** that opens the label manager. Pick a label to list only the chats
+per label, with its colour and how many chats it lists, followed by a **+** that
+opens the label manager. A green dot after the number means one of those chats is
+unread. The number follows changes made to the list on your phone. Pick a label to list only the chats
 wearing it, channels included. A label is one more chip: picking it lets go of
 **Unread** or **Groups**, and picking one of those lets go of the label. Like
 the other chips, it does not narrow search or the archive. Click the active

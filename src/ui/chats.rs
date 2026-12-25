@@ -1000,7 +1000,6 @@ fn filter_chips(app: &mut App, ui: &mut egui::Ui) {
                     ui,
                     app.locale,
                     &palette,
-                    None,
                     filter.label(app.locale).as_ref(),
                     count,
                     selected,
@@ -1199,6 +1198,7 @@ fn all_unread_row(app: &App, ui: &mut egui::Ui, row: &crate::app::UnreadRow) -> 
             line_y,
             badge_right,
             preview_color,
+            ..
         } = paint_row_head(
             ui,
             &palette,
@@ -1526,8 +1526,11 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     }
     // Rows touch: one clickable surface from top to bottom, no gaps or rules.
     ui.spacing_mut().item_spacing.y = 0.0;
-    let row_height = theme::ROW_HEIGHT;
-    let total = order.len();
+    let tops = row_tops(
+        order
+            .iter()
+            .map(|&index| chat_row_height(app, &app.chats[index])),
+    );
     let mut scroll_area = egui::ScrollArea::vertical()
         .id_salt("chat-list")
         .auto_shrink([false, false]);
@@ -1535,7 +1538,7 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     if let Some(offset) = widgets::take_scroll_offset(ui.ctx(), list_id) {
         scroll_area = scroll_area.vertical_scroll_offset(offset.y);
     }
-    if to_top && near_top(ui, "chat-list", row_height) {
+    if to_top && near_top(ui, "chat-list", tops[1]) {
         scroll_area = scroll_area.vertical_scroll_offset(0.0);
     }
     let target_row = app.scroll_chat_into_view.as_ref().and_then(|target| {
@@ -1563,12 +1566,11 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
             .unwrap_or_default()
             .clamped_offset()
             .y;
-        let offset = row_scroll_offset(
+        let offset = reveal_offset(
             current,
             ui.available_height(),
-            target_row,
-            row_height,
-            ui.spacing().item_spacing.y,
+            tops[target_row],
+            tops[target_row + 1],
         );
         scroll_area = scroll_area.vertical_scroll_offset(offset);
         app.scroll_chat_into_view = None;
@@ -1579,7 +1581,7 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     } else {
         0.0
     };
-    let output = scroll_area.show_rows(ui, row_height, total, |ui, range| {
+    let output = show_uneven_rows(scroll_area, ui, &tops, |ui, range| {
         if carried != 0.0 {
             ui.scroll_with_delta_animation(
                 vec2(0.0, carried),
@@ -1735,6 +1737,57 @@ fn locked_list(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
+/// A chat row's height: a chat in a list has a line more, for its tags.
+fn chat_row_height(app: &App, chat: &Chat) -> f32 {
+    if super::labels::worn(app, chat).is_empty() {
+        theme::ROW_HEIGHT
+    } else {
+        theme::ROW_HEIGHT + row_layout::TAGS_HEIGHT
+    }
+}
+
+/// Where each row starts, and last where the final one ends.
+fn row_tops(heights: impl Iterator<Item = f32>) -> Vec<f32> {
+    let mut tops = vec![0.0];
+    let mut end = 0.0;
+    for height in heights {
+        end += height;
+        tops.push(end);
+    }
+    tops
+}
+
+/// The rows that show between two offsets, and one more below, as egui's
+/// `show_rows` picks them for rows of one height.
+fn rows_between(tops: &[f32], from: f32, to: f32) -> std::ops::Range<usize> {
+    let count = tops.len() - 1;
+    let first = tops.partition_point(|&top| top <= from).saturating_sub(1);
+    let end = (tops.partition_point(|&top| top < to) + 1).min(count);
+    first.min(end)..end
+}
+
+/// Lays out only the rows that show, for rows of different heights.
+fn show_uneven_rows(
+    area: egui::ScrollArea,
+    ui: &mut egui::Ui,
+    tops: &[f32],
+    add: impl FnOnce(&mut egui::Ui, std::ops::Range<usize>),
+) -> egui::scroll_area::ScrollAreaOutput<()> {
+    area.show_viewport(ui, |ui, viewport| {
+        ui.set_height(tops[tops.len() - 1]);
+        let rows = rows_between(tops, viewport.min.y, viewport.max.y);
+        let top = ui.max_rect().top();
+        let rect = Rect::from_x_y_ranges(
+            ui.max_rect().x_range(),
+            top + tops[rows.start]..=top + tops[rows.end],
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            ui.skip_ahead_auto_ids(rows.start);
+            add(ui, rows);
+        });
+    })
+}
+
 /// Returns the smallest offset that fully reveals a fixed-height row.
 fn row_scroll_offset(
     current: f32,
@@ -1744,7 +1797,12 @@ fn row_scroll_offset(
     spacing: f32,
 ) -> f32 {
     let top = row as f32 * (row_height + spacing);
-    let bottom = top + row_height;
+    reveal_offset(current, viewport_height, top, top + row_height)
+}
+
+/// Returns the smallest offset that fully reveals what lies between `top` and
+/// `bottom`.
+fn reveal_offset(current: f32, viewport_height: f32, top: f32, bottom: f32) -> f32 {
     if top < current {
         top
     } else if bottom > current + viewport_height {
@@ -1793,7 +1851,8 @@ fn results(app: &mut App, ui: &mut egui::Ui) {
                     // open, so a row nothing would show keeps its height and
                     // nothing else. The row reached with the arrows is always
                     // laid out, so it can ask to be scrolled to.
-                    if !reveal && offscreen(ui, theme::ROW_HEIGHT) {
+                    let height = chat_row_height(app, &app.chats[index]);
+                    if !reveal && offscreen(ui, height) {
                         // Out of the layout, like the virtualized chat list,
                         // but still announced: a screen reader keeps reading
                         // the results as it does everywhere else.
@@ -1802,10 +1861,10 @@ fn results(app: &mut App, ui: &mut egui::Ui) {
                             .unwrap_or_else(|| {
                                 format!("+{}", app.chats[index].phone().unwrap_or_default())
                             });
-                        let announcement = unread_announcement(locale, &title, &app.chats[index]);
+                        let announcement = row_announcement(app, &title, &app.chats[index]);
                         ui.push_id(("chat", &id), |ui| {
                             let (_, placed) = ui.allocate_exact_size(
-                                vec2(ui.available_width(), theme::ROW_HEIGHT),
+                                vec2(ui.available_width(), height),
                                 Sense::click(),
                             );
                             placed.widget_info(|| {
@@ -2148,7 +2207,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     let now = crate::util::now();
     let muted = chat.muted(now);
     let (rect, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), theme::ROW_HEIGHT),
+        vec2(ui.available_width(), chat_row_height(app, chat)),
         Sense::click(),
     );
     theme::reveal_focus(&response);
@@ -2159,7 +2218,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             egui::Role::Button,
             ui.is_enabled(),
             selected,
-            unread_announcement(locale, &title, chat),
+            row_announcement(app, &title, chat),
         )
     });
     if ui.is_rect_visible(rect) {
@@ -2171,6 +2230,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             line_y,
             badge_right,
             preview_color,
+            backdrop,
         } = paint_row_head(
             ui,
             &palette,
@@ -2321,6 +2381,17 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             widgets::line(ui, "", preview_style.font(), preview_color, 1.0, 1)
         };
         preview.paint(ui, pos2(x, line_y), preview_color);
+        let lists = super::labels::worn(app, chat);
+        if !lists.is_empty() {
+            super::labels::paint_row_tags(
+                ui,
+                &palette,
+                &lists,
+                backdrop,
+                pos2(left, rect.top() + row_layout::TAGS_TOP),
+                rect.right() - row_layout::RIGHT_INSET,
+            );
+        }
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if let Some((area, prefix, full)) = full_preview {
@@ -2379,6 +2450,8 @@ struct RowLine {
     line_y: f32,
     badge_right: f32,
     preview_color: egui::Color32,
+    /// What the row's card shows behind its text.
+    backdrop: egui::Color32,
 }
 
 /// Paints a chat row's highlight, avatar, name, time and badges.
@@ -2508,6 +2581,7 @@ fn paint_row_head(
         line_y,
         badge_right,
         preview_color,
+        backdrop,
     }
 }
 
@@ -2595,6 +2669,9 @@ pub(crate) mod row_layout {
     /// The top of the name, and of the line under it.
     pub const NAME_TOP: f32 = 17.0;
     pub const LINE_TOP: f32 = 42.0;
+    /// The top of the lists' tags under the line, and the height they add.
+    pub const TAGS_TOP: f32 = 66.0;
+    pub const TAGS_HEIGHT: f32 = 24.0;
     use crate::theme::TextStyle;
     /// The name's, the line's and the time's type roles.
     pub const NAME: TextStyle = TextStyle::ListTitle;
@@ -3113,6 +3190,17 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     }
 }
 
+/// What a chat row says to a screen reader: its unread state and the lists
+/// its tags name.
+fn row_announcement(app: &App, title: &str, chat: &Chat) -> String {
+    let mut text = unread_announcement(app.locale, title, chat);
+    for label in super::labels::worn(app, chat) {
+        text.push_str(", ");
+        text.push_str(&label.name);
+    }
+    text
+}
+
 /// What a screen reader reads out for a chat's unread state. A chat marked
 /// unread by hand has no count to read, so it must not announce zero.
 fn unread_announcement(locale: crate::i18n::Locale, title: &str, chat: &Chat) -> String {
@@ -3242,6 +3330,21 @@ fn voice_speed_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Cha
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Rows of different heights: the ones laid out cover the viewport, and
+    /// a row is revealed by its own edges.
+    #[test]
+    fn uneven_rows_cover_the_viewport() {
+        let tops = row_tops([76.0, 100.0, 76.0, 100.0, 76.0].into_iter());
+        assert_eq!(tops, [0.0, 76.0, 176.0, 252.0, 352.0, 428.0]);
+        assert_eq!(rows_between(&tops, 0.0, 76.0), 0..2);
+        assert_eq!(rows_between(&tops, 80.0, 200.0), 1..4);
+        assert_eq!(rows_between(&tops, 176.0, 428.0), 2..5);
+        assert_eq!(rows_between(&tops, -20.0, 10.0), 0..2);
+        assert_eq!(reveal_offset(0.0, 200.0, tops[3], tops[4]), 152.0);
+        assert_eq!(reveal_offset(300.0, 100.0, tops[1], tops[2]), 76.0);
+        assert_eq!(reveal_offset(70.0, 200.0, tops[1], tops[2]), 70.0);
+    }
 
     /// A call row keeps no room for delivery ticks, so its icon lines up
     /// under the chat's name; a message of one's own still gets them.

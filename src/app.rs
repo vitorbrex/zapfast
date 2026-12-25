@@ -3545,17 +3545,26 @@ impl App {
         chat.labels.iter().any(|worn| worn == label)
     }
 
-    /// Unread chats wearing a label, counted the way the other chips count.
+    /// The chats a label's chip lists, and how many of them are unread.
     ///
-    /// Archived and locked chats are left out, because the label's chip does
-    /// not list them.
-    pub fn label_unread(&self, id: &str) -> usize {
-        self.chats
-            .iter()
-            .filter(|chat| {
-                !chat.archived && !chat.locked && chat.looks_unread() && self.chat_wears(chat, id)
-            })
-            .count()
+    /// Archived and locked chats and a community's own entry are left out,
+    /// because the chip does not list them.
+    pub fn label_count(&self, id: &str) -> crate::ui::widgets::ListCount {
+        let mut count = crate::ui::widgets::ListCount {
+            chats: 0,
+            unread: 0,
+        };
+        for chat in &self.chats {
+            if !chat.archived
+                && !chat.locked
+                && self.chat_wears(chat, id)
+                && !self.is_community_parent(chat)
+            {
+                count.chats += 1;
+                count.unread += usize::from(chat.looks_unread());
+            }
+        }
+        count
     }
 
     /// Drops filters, edits and chat labels that point at labels which are
@@ -22767,7 +22776,7 @@ mod tests {
     }
 
     #[test]
-    fn a_label_counts_its_unread_chats() {
+    fn a_label_counts_the_chats_it_lists() {
         let mut app = app();
         app.labels = vec![label("label-1", "Work")];
         let mut archived = labeled("3@s.whatsapp.net", 5, &["label-1"]);
@@ -22782,11 +22791,21 @@ mod tests {
             archived,
             locked,
         ];
+        let count = app.label_count("label-1");
         assert_eq!(
-            app.label_unread("label-1"),
-            2,
-            "unread chats, as the other chips count; archived and locked ones stay out"
+            (count.chats, count.unread),
+            (3, 2),
+            "archived and locked chats stay out"
         );
+        app.label_filter = Some("label-1".into());
+        assert_eq!(
+            app.visible_chat_indices().len(),
+            count.chats,
+            "the chip counts what it lists"
+        );
+        // The phone takes a chat out of the list: the chip follows.
+        app.chats[3].labels.clear();
+        assert_eq!(app.label_count("label-1").chats, 2);
         assert!(app.chat_wears(&app.chats[1], "label-2"));
         assert!(!app.chat_wears(&app.chats[2], "label-1"));
     }
@@ -29739,7 +29758,7 @@ mod tests {
         archived.marked_unread = true;
         archived.archived = true;
         app.chats = vec![marked, archived];
-        assert_eq!(app.label_unread("label-1"), 1);
+        assert_eq!(app.label_count("label-1").unread, 1);
         assert_eq!(app.archived_unread(), 1);
     }
 

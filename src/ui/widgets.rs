@@ -3463,7 +3463,8 @@ pub fn filter_chip(
     selected: bool,
 ) -> egui::Response {
     let enabled = ui.is_enabled();
-    let chip = dotted_chip(ui, palette, None, label, count, selected);
+    let number = (count > 0).then_some(count);
+    let chip = dotted_chip(ui, palette, None, label, number, false, selected);
     chip.widget_info(|| {
         let label = if count > 0 {
             format!("{label}, {count}")
@@ -3475,19 +3476,19 @@ pub fn filter_chip(
     chip
 }
 
-/// A chip that counts unread chats, as the chat list's filters and its labels
-/// do: a screen reader hears its name, then the count.
+/// A chip that counts unread chats, as the chat list's filters do: a screen
+/// reader hears its name, then the count.
 pub fn unread_chip(
     ui: &mut Ui,
     locale: crate::i18n::Locale,
     palette: &Palette,
-    dot: Option<Color32>,
     label: &str,
     count: usize,
     selected: bool,
 ) -> egui::Response {
     let enabled = ui.is_enabled();
-    let chip = dotted_chip(ui, palette, dot, label, count, selected);
+    let number = (count > 0).then_some(count);
+    let chip = dotted_chip(ui, palette, None, label, number, false, selected);
     chip.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Button,
@@ -3499,17 +3500,64 @@ pub fn unread_chip(
     chip
 }
 
+/// How many chats a list's chip stands for.
+#[derive(Clone, Copy)]
+pub struct ListCount {
+    pub chats: usize,
+    pub unread: usize,
+}
+
+/// A list's chip: its colour, its name and how many chats it holds, zero
+/// included, with a dot after the number while any of them is unread. A
+/// screen reader hears both counts.
+pub fn list_chip(
+    ui: &mut Ui,
+    locale: crate::i18n::Locale,
+    palette: &Palette,
+    color: Color32,
+    label: &str,
+    count: ListCount,
+    selected: bool,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let chip = dotted_chip(
+        ui,
+        palette,
+        Some(color),
+        label,
+        Some(count.chats),
+        count.unread > 0,
+        selected,
+    );
+    chip.widget_info(|| {
+        let chats =
+            crate::i18n::ngettext(locale, "{count} chat", "{count} chats", count.chats as u32)
+                .replace("{count}", &count.chats.to_string());
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            enabled,
+            selected,
+            unread_chats_label(locale, &format!("{label}, {chats}"), count.unread),
+        )
+    });
+    chip
+}
+
 /// A filter chip's inner margin on each side, as WhatsApp Web's chips have.
 const CHIP_PAD: f32 = 12.0;
+/// The dot a list's chip ends with while a chat in it is unread.
+const CHIP_UNREAD_DOT: f32 = 6.0;
 
-/// The pill both chips above are drawn with, led by a coloured dot when a
-/// filter has one. It only draws: each chip says what a screen reader reads.
+/// The pill the chips above are drawn with, led by a coloured dot when a
+/// filter has one and ended by a small one for `unread`. It only draws: each
+/// chip says what a screen reader reads.
 fn dotted_chip(
     ui: &mut Ui,
     palette: &Palette,
     dot: Option<Color32>,
     label: &str,
-    count: usize,
+    number: Option<usize>,
+    unread: bool,
     selected: bool,
 ) -> egui::Response {
     // WhatsApp's chips: the open one in the text colour on a warm grey,
@@ -3525,12 +3573,16 @@ fn dotted_chip(
     // The showcase's chips are WhatsApp's 14/600 labels.
     let font = theme::TextStyle::BodyStrong.font();
     let text = painter.layout_no_wrap(label.to_owned(), font, color);
-    let number = (count > 0)
-        .then(|| painter.layout_no_wrap(count.to_string(), theme::TextStyle::Micro.font(), color));
+    let number = number.map(|count| {
+        painter.layout_no_wrap(count.to_string(), theme::TextStyle::Micro.font(), color)
+    });
     let gap = 5.0;
     let dot_width = if dot.is_some() { 8.0 + gap } else { 0.0 };
-    let width =
-        dot_width + text.size().x + number.as_ref().map_or(0.0, |number| gap + number.size().x);
+    let unread_width = if unread { gap + CHIP_UNREAD_DOT } else { 0.0 };
+    let width = dot_width
+        + text.size().x
+        + number.as_ref().map_or(0.0, |number| gap + number.size().x)
+        + unread_width;
     let (rect, response) =
         ui.allocate_exact_size(vec2(width + 2.0 * CHIP_PAD, 32.0), Sense::click());
     theme::reveal_focus(&response);
@@ -3579,6 +3631,14 @@ fn dotted_chip(
             pos.x += advance;
             pos.y = rect.center().y - number.size().y / 2.0;
             ui.painter().galley(pos, number, color);
+        }
+        if unread {
+            let radius = CHIP_UNREAD_DOT / 2.0;
+            ui.painter().circle_filled(
+                pos2(rect.right() - CHIP_PAD - radius, rect.center().y),
+                radius,
+                palette.brand(),
+            );
         }
     }
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -4878,12 +4938,29 @@ mod tests {
         assert_eq!(links, ("Links, 12".to_owned(), Some(Toggled::True)));
         let missed = chip_said(|ui| filter_chip(ui, &palette, "Missed", 0, false));
         assert_eq!(missed, ("Missed".to_owned(), Some(Toggled::False)));
-        let unread =
-            chip_said(|ui| unread_chip(ui, Locale::English, &palette, None, "Unread", 3, false));
+        let unread = chip_said(|ui| unread_chip(ui, Locale::English, &palette, "Unread", 3, false));
         assert_eq!(
             unread,
             ("Unread, 3 unread chats".to_owned(), Some(Toggled::False))
         );
+        let list = |chats, unread| {
+            chip_said(|ui| {
+                let count = ListCount { chats, unread };
+                list_chip(
+                    ui,
+                    Locale::English,
+                    &palette,
+                    Color32::RED,
+                    "Work",
+                    count,
+                    true,
+                )
+            })
+            .0
+        };
+        assert_eq!(list(5, 2), "Work, 5 chats, 2 unread chats");
+        assert_eq!(list(1, 0), "Work, 1 chat");
+        assert_eq!(list(0, 0), "Work, 0 chats", "an empty list says so");
     }
 }
 
