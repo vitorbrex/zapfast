@@ -116,6 +116,17 @@ struct Cli {
     #[cfg(feature = "demo")]
     #[arg(long, value_name = "X,Y")]
     demo_hover: Option<String>,
+
+    /// Scroll what is under `--demo-hover` down by this many points, once.
+    #[cfg(feature = "demo")]
+    #[arg(long, value_name = "POINTS", requires = "demo_hover")]
+    demo_scroll: Option<f32>,
+
+    /// Select text by dragging from `X1,Y1` to `X2,Y2` (logical points), then
+    /// right-click the middle of the selection, for a screenshot of its menu.
+    #[cfg(feature = "demo")]
+    #[arg(long, value_name = "X1,Y1,X2,Y2")]
+    demo_select: Option<String>,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -419,6 +430,22 @@ fn run() -> eframe::Result<()> {
         image: Default::default(),
     });
     #[cfg(feature = "demo")]
+    let demo_select = cli.demo_select.as_deref().and_then(|value| {
+        let numbers: Vec<f32> = value
+            .split(',')
+            .filter_map(|part| part.trim().parse().ok())
+            .collect();
+        let [x1, y1, x2, y2] = numbers[..] else {
+            return None;
+        };
+        Some(SelectText {
+            from: egui::pos2(x1, y1),
+            to: egui::pos2(x2, y2),
+            step: 0,
+            next: std::time::Instant::now() + std::time::Duration::from_millis(1500),
+        })
+    });
+    #[cfg(feature = "demo")]
     let demo_hover = cli.demo_hover.as_deref().and_then(|value| {
         let (x, y) = value.split_once(',')?;
         Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
@@ -529,6 +556,10 @@ fn run() -> eframe::Result<()> {
                         shot,
                         #[cfg(feature = "demo")]
                         hover: demo_hover,
+                        #[cfg(feature = "demo")]
+                        scroll: cli.demo_scroll,
+                        #[cfg(feature = "demo")]
+                        select: demo_select,
                         #[cfg(feature = "demo")]
                         open_popup: demo_popup,
                         #[cfg(feature = "demo")]
@@ -757,7 +788,58 @@ struct Shell {
     #[cfg(feature = "demo")]
     hover: Option<egui::Pos2>,
     #[cfg(feature = "demo")]
+    scroll: Option<f32>,
+    #[cfg(feature = "demo")]
+    select: Option<SelectText>,
+    #[cfg(feature = "demo")]
     open_popup: Option<egui::Id>,
+}
+
+/// A scripted text selection and right-click (`--demo-select`).
+#[cfg(feature = "demo")]
+#[derive(Clone, Copy)]
+struct SelectText {
+    from: egui::Pos2,
+    to: egui::Pos2,
+    step: u8,
+    next: std::time::Instant,
+}
+
+#[cfg(feature = "demo")]
+impl SelectText {
+    /// One pointer step at a time, so each one is drawn before the next.
+    fn input(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        if self.step > 5 {
+            return;
+        }
+        ctx.request_repaint();
+        if std::time::Instant::now() < self.next {
+            return;
+        }
+        let middle = self.from.lerp(self.to, 0.5);
+        let click = |pos, button, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        use egui::PointerButton::{Primary, Secondary};
+        match self.step {
+            0 => {
+                input.events.push(egui::Event::PointerMoved(self.from));
+                input.events.push(click(self.from, Primary, true));
+            }
+            1 | 2 => input.events.push(egui::Event::PointerMoved(self.to)),
+            3 => input.events.push(click(self.to, Primary, false)),
+            4 => {
+                input.events.push(egui::Event::PointerMoved(middle));
+                input.events.push(click(middle, Secondary, true));
+            }
+            _ => input.events.push(click(middle, Secondary, false)),
+        }
+        self.step += 1;
+        self.next = std::time::Instant::now() + std::time::Duration::from_millis(80);
+    }
 }
 
 /// Pending screenshot request.
@@ -792,6 +874,9 @@ impl Shell {
         if let Some(tour) = &mut self.tour {
             tour.input(&mut self.app, ctx, input);
         }
+        if let Some(select) = &mut self.select {
+            select.input(ctx, input);
+        }
         // Moves the pointer only while it is elsewhere: each move restarts
         // egui's tooltip delay, so a fake pointer that kept moving in place
         // would never show one.
@@ -799,6 +884,16 @@ impl Shell {
             && ctx.input(|input| input.pointer.latest_pos()) != Some(pos)
         {
             input.events.push(egui::Event::PointerMoved(pos));
+        } else if self.hover.is_some()
+            && let Some(points) = self.scroll.take()
+        {
+            input.events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -points),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
+            });
         }
     }
 

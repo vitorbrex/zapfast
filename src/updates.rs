@@ -39,7 +39,7 @@ const REPOSITORY: &str = "vitorbrex/zapfast";
 
 /// The version of the redesign: the ZapFast version it is based on, then the
 /// redesign's own revision. The release tag is `redesign-v` and this.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-9");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-10");
 
 /// Shown instead of a download button. The redesign's releases carry no
 /// publisher signature, so ZapFast never installs one by itself.

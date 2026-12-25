@@ -313,11 +313,13 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         if app.show_update {
             actions.push(Action::CloseUpdate);
         } else if app.dialog.is_some() {
-            actions.push(if super::new_chat_panel::drawn_lately(ctx) {
-                super::new_chat_panel::back(app)
-            } else {
-                Action::CloseDialog
-            });
+            actions.push(
+                if super::new_chat_panel::drawn_lately(ctx) || app.new_chat_dial.is_some() {
+                    super::new_chat_panel::back(app)
+                } else {
+                    Action::CloseDialog
+                },
+            );
         } else if app.lists.is_some() {
             actions.push(Action::ListsBack);
         } else if app.editing.is_some()
@@ -376,12 +378,28 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             // After what the composer was in the middle of: the media view
             // and the members page go back to the overview, and the
             // overview closes the panel.
+            let view = app.info.as_ref().map(|info| info.view);
+            // A screen of the chat theme goes back to the one that opened it.
+            let screen = (view == Some(InfoView::ChatTheme))
+                .then(|| app.wallpaper_view.parent())
+                .flatten();
             let media = matches!(
-                app.info.as_ref().map(|info| info.view),
-                Some(InfoView::Media(_) | InfoView::Members)
+                view,
+                Some(
+                    InfoView::Media(_)
+                        | InfoView::Members
+                        | InfoView::Permissions
+                        | InfoView::ChatTheme
+                        | InfoView::InviteLink
+                )
             );
-            actions.push(if media {
+            actions.push(if let Some(screen) = screen {
+                Action::SetWallpaperView(screen)
+            } else if media {
                 Action::ShowInfo(InfoView::Overview)
+            } else if app.info_from.is_some() {
+                // A person opened from a group's members.
+                Action::BackToGroup
             } else {
                 Action::CloseInfo
             });
@@ -399,7 +417,18 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         } else if app.page == Page::Updates && app.status_composing {
             actions.push(Action::ComposeStatus);
         } else if app.page == Page::Updates && app.status_viewer.is_some() {
-            actions.push(Action::CloseStatusViewer);
+            // The first Escape only leaves the reply field; egui has already
+            // taken its focus by now.
+            let replying =
+                ctx.memory(|memory| memory.had_focus_last_frame(super::updates::reply_field_id()));
+            if !replying {
+                actions.push(Action::CloseStatusViewer);
+            } else if keyboard_or_reader(ctx) {
+                // Focus goes to the button beside the field, not back into
+                // it: the next Escape would never reach the viewer.
+                let beside = super::updates::reply_action_id(app);
+                ctx.memory_mut(|memory| memory.request_focus(beside));
+            }
         } else if app.page == Page::Calls && super::narrow(ctx) && app.call_picked() {
             // A narrow window shows the picked call's chat over the history:
             // Escape goes back to it, as the chat's Back does.

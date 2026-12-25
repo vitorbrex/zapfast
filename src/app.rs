@@ -405,6 +405,10 @@ pub(crate) enum InfoFocus {
     MediaRow,
     /// The members' View all row, after Back left the Members page.
     MembersRow,
+    /// The Chat theme row, after Back left its page.
+    ThemeRow,
+    /// The Invite via link row, after Back left its page.
+    InviteRow,
     /// The first group in common the overview did not show, after View all
     /// showed the rest.
     CommonGroup(usize),
@@ -546,6 +550,14 @@ pub struct App {
     zoom_applied: bool,
     /// The wallpaper image named in the settings, decoded off this thread.
     pub wallpaper_image: crate::wallpaper::CustomImage,
+    /// The picture of the open conversation, when it is not the account's.
+    pub chat_wallpaper_image: crate::wallpaper::CustomImage,
+    /// The conversation whose look is being drawn, see [`Self::in_look`].
+    pub look_chat: Option<String>,
+    /// The conversation that asked for the picture being picked.
+    wallpaper_pick_for: Option<String>,
+    /// The theme's sent bubble, before the colour the settings give it.
+    theme_bubble: Option<egui::Color32>,
     /// Small pictures of the images sent in, for the wallpaper screen's cards.
     pub wallpaper_thumbs: crate::wallpaper::Thumbs,
     /// Which screen of the chat theme page is open.
@@ -639,15 +651,25 @@ pub struct App {
     pub(crate) info_members: Option<crate::ui::info::MemberList>,
     /// The poll whose votes the panel shows, in the WDS showcase.
     pub info_poll: Option<String>,
+    /// The message whose receipts the info pane shows.
+    pub info_message: Option<String>,
+    /// Whether the message info opened from the message list's keys, so
+    /// closing it puts the reader back on the list.
+    pub(crate) info_message_from_list: bool,
     /// What the Members page's search holds. It starts empty each time the
     /// page opens.
     pub(crate) info_member_search: String,
+    /// The group panel a member's was opened from, with the page and the
+    /// member search it was left on.
+    pub(crate) info_from: Option<(ChatId, InfoView, String)>,
     /// The overview's sections opened in full for the chat shown, until the
     /// panel shows another chat or closes.
     pub(crate) info_expanded: InfoExpanded,
     /// The shown group's invite link, asked for when its row is drawn and
     /// dropped with the panel: it is a secret, never kept longer.
     pub info_invite: Option<(ChatId, crate::group_admin::LinkState)>,
+    /// The addresses typed into the invite by email.
+    pub invite_emails: String,
     /// The panel control that takes the keyboard on the next frame.
     pub(crate) info_focus: Option<InfoFocus>,
     /// Whether the locked-chats folder is open.
@@ -661,6 +683,8 @@ pub struct App {
     /// The chip chosen over the "New chat" list: saved contacts, numbers not
     /// saved, or everyone.
     pub new_chat_saved: Option<bool>,
+    /// What is typed on the keypad of New chat, while it is shown.
+    pub(crate) new_chat_dial: Option<String>,
     /// Last answer from the slow code verifier, keyed by what was checked.
     chat_lock_check: std::cell::RefCell<Option<(String, Option<String>, bool)>>,
     /// Receipts of the message whose "Message info" is open.
@@ -1914,6 +1938,10 @@ impl App {
             reveal_theme_changes: !cfg!(test),
             zoom_applied: false,
             wallpaper_image: crate::wallpaper::CustomImage::default(),
+            chat_wallpaper_image: crate::wallpaper::CustomImage::default(),
+            look_chat: None,
+            wallpaper_pick_for: None,
+            theme_bubble: None,
             wallpaper_thumbs: crate::wallpaper::Thumbs::default(),
             wallpaper_view: crate::ui::wallpaper::View::default(),
             scroll_chats_to_top: false,
@@ -1947,9 +1975,13 @@ impl App {
             info_media_failed: false,
             info_members: None,
             info_poll: None,
+            info_message: None,
+            info_message_from_list: false,
             info_member_search: String::new(),
+            info_from: None,
             info_expanded: InfoExpanded::default(),
             info_invite: None,
+            invite_emails: String::new(),
             info_focus: None,
             chat_search: String::new(),
             chat_search_hits: Vec::new(),
@@ -1967,6 +1999,7 @@ impl App {
             chat_lock_error: false,
             new_chat_search: String::new(),
             new_chat_saved: None,
+            new_chat_dial: None,
             chat_lock_check: Default::default(),
             message_receipts: None,
             receipts_watch: None,
@@ -2406,6 +2439,7 @@ impl App {
         }
         self.save_roster();
         self.wallpaper_image.reload();
+        self.chat_wallpaper_image.reload();
         self.show_account_theme();
         self.report_presence();
         // Chats belong to the account that owns them; another account's chat
@@ -2653,6 +2687,7 @@ impl App {
             self.restore_composer();
             self.page = Page::Chats;
             self.wallpaper_image.reload();
+            self.chat_wallpaper_image.reload();
             self.show_account_theme();
             self.nav_history.clear();
         }
@@ -2695,26 +2730,111 @@ impl App {
         }
     }
 
+    /// The look being drawn or edited: the one of the conversation in
+    /// [`Self::in_look`], when it has its own, else the general one.
+    pub fn look(&self) -> crate::settings::ChatLook {
+        let account = &self.account().settings;
+        self.look_chat
+            .as_ref()
+            .and_then(|chat| account.chat_looks.get(chat))
+            .cloned()
+            .unwrap_or_else(|| self.settings.look(account.wallpaper_image.clone()))
+    }
+
+    /// The palette with the bubble and the dot that `chat` has of its own.
+    pub fn palette_for(&self, chat: &str) -> crate::theme::Palette {
+        let mut palette = self.palette;
+        let Some(look) = self.account().settings.chat_looks.get(chat) else {
+            return palette;
+        };
+        if palette.bubbles != crate::theme::BubbleStyle::Messages {
+            palette.bubble_out = match look.sent_bubble {
+                Some(base) => crate::wallpaper::sent_fill(base, palette.dark),
+                None => self.theme_bubble.unwrap_or(palette.bubble_out),
+            };
+        }
+        palette.notify = look
+            .unread_dot
+            .map(|base| crate::wallpaper::dot_fill(base, &palette.dot_backgrounds()));
+        palette
+    }
+
+    /// Draws with the look of `chat`. Only the drawing sees it: the general
+    /// colours are back before any action is applied.
+    pub fn in_look<R>(&mut self, chat: Option<String>, draw: impl FnOnce(&mut Self) -> R) -> R {
+        let general = (self.palette.bubble_out, self.palette.notify);
+        if let Some(chat) = &chat {
+            self.palette = self.palette_for(chat);
+        }
+        let outer = std::mem::replace(&mut self.look_chat, chat);
+        let drawn = draw(self);
+        self.look_chat = outer;
+        (self.palette.bubble_out, self.palette.notify) = general;
+        drawn
+    }
+
+    /// Changes the look of one conversation. Its first change starts from the
+    /// general look, which no longer reaches it.
+    fn change_chat_look(&mut self, chat: String, change: Action) {
+        use crate::settings::WallpaperChoice;
+        if matches!(change, Action::PickWallpaperImage) {
+            self.wallpaper_pick_for = Some(chat);
+            self.backend.send(Command::PickWallpaperImage);
+            return;
+        }
+        let dark = self.palette.dark;
+        let general = self
+            .settings
+            .look(self.account().settings.wallpaper_image.clone());
+        let account = self.account_mut();
+        let known = match &change {
+            Action::SelectWallpaperImage(path) => account.settings.wallpaper_images.contains(path),
+            _ => true,
+        };
+        if !known {
+            return;
+        }
+        let look = account.settings.chat_looks.entry(chat).or_insert(general);
+        match change {
+            Action::SetWallpaperColor(color) if dark => look.dark_wallpaper_color = color,
+            Action::SetWallpaperColor(color) => look.wallpaper_color = color,
+            Action::SetWallpaperDoodles(show) => look.show_wallpaper = show,
+            Action::SetWallpaperChoice(choice) => look.wallpaper_choice = Some(choice),
+            Action::SetSentBubble(color) => look.sent_bubble = color,
+            Action::SetUnreadDot(color) => look.unread_dot = color,
+            Action::SelectWallpaperImage(path) => {
+                look.wallpaper_image = Some(path);
+                look.wallpaper_choice = Some(WallpaperChoice::Upload);
+            }
+            _ => {}
+        }
+        account.mark_settings_dirty();
+    }
+
     /// What the conversation shows behind its bubbles, for the chat and the
     /// wallpaper preview alike.
     pub fn wallpaper(&self) -> crate::wallpaper::Look {
-        let mut color = self.settings.wallpaper_background(&self.palette);
+        let look = self.look();
+        let mut color = look.wallpaper_background(&self.palette);
         if self.palette.vibrant() {
             color = self.palette.vibrant_chat(color);
         }
         use crate::settings::WallpaperChoice;
-        let uploaded = self.account().settings.wallpaper_image.is_some();
-        let choice = self
-            .settings
-            .wallpaper_choice_for(uploaded, self.palette.dark);
+        let uploaded = look.wallpaper_image.is_some();
+        let choice = look.choice(self.palette.dark);
+        let picture = if look.wallpaper_image == self.account().settings.wallpaper_image {
+            &self.wallpaper_image
+        } else {
+            &self.chat_wallpaper_image
+        };
         // Messages draws its conversations on a plain background.
-        let doodles = self.settings.show_wallpaper
-            && self.palette.bubbles != crate::theme::BubbleStyle::Messages;
+        let doodles =
+            look.show_wallpaper && self.palette.bubbles != crate::theme::BubbleStyle::Messages;
         crate::wallpaper::Look {
             color,
             doodles,
             image: (choice == WallpaperChoice::Upload && uploaded)
-                .then(|| self.wallpaper_image.ready())
+                .then(|| picture.ready())
                 .flatten(),
             preset: match choice {
                 WallpaperChoice::Preset(id) if doodles => Some(id),
@@ -3624,6 +3744,7 @@ impl App {
             Some(
                 Dialog::CreatePoll(chat)
                     | Dialog::SendLocation(chat)
+                    | Dialog::InviteByEmail(chat)
                     | Dialog::ConfirmDeleteChat(chat)
                     | Dialog::ConfirmClearChat(chat)
             ) if chat == id
@@ -3682,6 +3803,54 @@ impl App {
             .filter(|run| !run.is_empty())
     }
 
+    /// Whose posts come after the ones in the viewer (or before them), and
+    /// how many they have. Someone whose posts all expired is passed over.
+    pub fn status_neighbour(&self, forward: bool) -> Option<(ChatId, usize)> {
+        let sender = self.status_viewer.as_ref()?;
+        let at = self.status_queue.iter().position(|id| id == sender)?;
+        let live = |id: &ChatId| {
+            let now = crate::util::now();
+            let posts = self
+                .statuses
+                .iter()
+                .filter(|status| &status.sender == id && status.is_live(now))
+                .count();
+            (posts > 0).then(|| (id.clone(), posts))
+        };
+        if forward {
+            self.status_queue[at + 1..].iter().find_map(live)
+        } else {
+            self.status_queue[..at].iter().rev().find_map(live)
+        }
+    }
+
+    /// Whose chat an answer to the status on screen goes to, and the quote it
+    /// carries. Our own posts take no answer.
+    pub fn status_reply_target(&self) -> Option<(ChatId, crate::model::ReplyTarget)> {
+        let id = self.shown_status_id()?;
+        if !self.showing_status(&id) {
+            return None;
+        }
+        let status = self.statuses.iter().find(|status| status.id == id)?;
+        (!status.from_me).then(|| {
+            (
+                status.sender.clone(),
+                crate::model::ReplyTarget {
+                    id,
+                    chat: Some(crate::model::STATUS_CHAT.to_owned()),
+                },
+            )
+        })
+    }
+
+    /// Drops what was typed for one post, and its picker, as another shows.
+    fn clear_status_reply(&mut self) {
+        self.status_reply.clear();
+        if self.page == Page::Updates {
+            self.picker = None;
+        }
+    }
+
     /// The id of the status the viewer shows, if any.
     fn shown_status_id(&self) -> Option<String> {
         let run = self.shown_run()?;
@@ -3689,10 +3858,23 @@ impl App {
         run.get(index).map(|status| status.id.clone())
     }
 
+    /// The player's name for the video in the open status composer: it has no
+    /// message id before it is posted.
+    pub fn status_draft_video(&self) -> Option<String> {
+        if self.page != Page::Updates || !self.status_composing || !self.status_draft_is_video() {
+            return None;
+        }
+        let path = self.status_image.as_ref()?;
+        Some(format!("status-draft:{}", path.display()))
+    }
+
     /// Whether the Updates viewer is on the post `id`, in front of the
     /// composer. Unlike [`Self::status_viewer_seen`], a window that lost
     /// focus still shows it.
     fn showing_status(&self, id: &str) -> bool {
+        if let Some(draft) = self.status_draft_video() {
+            return draft == id;
+        }
         self.page == Page::Updates
             && !self.status_composing
             && self.shown_status_id().as_deref() == Some(id)
@@ -5146,10 +5328,22 @@ impl App {
                 self.toast_error(error);
             }
             Event::StatusImagePicked { token, path } => {
+                // Closing the composer or picking again moves the token on, so
+                // a pick that still matches with no composer open started on
+                // the page itself, and opens the composer with the file.
+                let from_page = !self.status_composing
+                    && self.status_viewer.is_none()
+                    && self.page == Page::Updates;
                 if token == self.status_pick_token
-                    && self.status_composing
+                    && (self.status_composing || from_page)
                     && let Some(path) = path
                 {
+                    if from_page {
+                        self.status_composing = true;
+                        self.clear_status_reply();
+                        self.status_posting = None;
+                        self.clear_status_draft();
+                    }
                     self.status_image = Some(path);
                     self.status_caption.clear();
                 }
@@ -5772,6 +5966,22 @@ impl App {
                     self.business_asked.remove(&id);
                 }
             },
+            Event::NumberChecked { phone, result } => {
+                use crate::account::NumberCheck;
+                let check = match result {
+                    Ok(Some((id, name))) => NumberCheck::Found { id, name },
+                    Ok(None) => NumberCheck::Missing,
+                    Err(()) => NumberCheck::Failed(Instant::now()),
+                };
+                self.numbers.insert(phone, check);
+            }
+            Event::BusinessStale(id) => {
+                self.business_asked.remove(&id);
+                // Shown right now: read again at once.
+                if self.info.as_ref().is_some_and(|info| info.chat == id) {
+                    self.request_business(&id, Instant::now());
+                }
+            }
             Event::CoverChanged { id, cover } => {
                 self.stale_images
                     .extend(cover.iter().map(|(path, _)| crate::util::image_uri(path)));
@@ -6112,9 +6322,14 @@ impl App {
             Event::WallpaperImagePicked(Ok(path)) => {
                 // Each picture is its own file: it joins the list and is the
                 // one to show.
+                let picked_for = self.wallpaper_pick_for.take();
                 let account = self.account_mut();
                 if !account.settings.wallpaper_images.contains(&path) {
                     account.settings.wallpaper_images.push(path.clone());
+                }
+                if let Some(chat) = picked_for {
+                    self.change_chat_look(chat, Action::SelectWallpaperImage(path));
+                    return;
                 }
                 account.settings.wallpaper_image = Some(path);
                 account.mark_settings_dirty();
@@ -6125,6 +6340,7 @@ impl App {
                 }
             }
             Event::WallpaperImagePicked(Err(error)) => {
+                self.wallpaper_pick_for = None;
                 let message = crate::i18n::gettext(self.locale, "Could not use this image");
                 self.toast_error(format!("{message}: {error}"));
             }
@@ -6744,6 +6960,8 @@ impl App {
                 self.statuses_loaded = false;
                 self.status_viewer = None;
                 self.status_index = 0;
+                self.status_queue.clear();
+                self.status_reply.clear();
                 self.status_videos_asked.clear();
                 self.status_composing = false;
                 self.status_text.clear();
@@ -7067,6 +7285,7 @@ impl App {
             self.reset_info_media();
             self.info_members = None;
             self.info_member_search.clear();
+            self.info_from = None;
             self.info_expanded = InfoExpanded::default();
             self.info_invite = None;
             self.revalidate_avatar(&chat, true, Instant::now());
@@ -7116,6 +7335,7 @@ impl App {
         self.reset_info_media();
         self.info_members = None;
         self.info_member_search.clear();
+        self.info_from = None;
         self.info_expanded = InfoExpanded::default();
         self.info_invite = None;
         self.info_focus = None;
@@ -7389,6 +7609,22 @@ impl App {
         unsent: Unsent,
         reason: Refusal,
     ) {
+        // An answer to a status goes back under its post while that shows,
+        // and to the poster's chat otherwise.
+        if let Some(target) = quoting
+            .as_ref()
+            .filter(|target| target.chat.as_deref() == Some(crate::model::STATUS_CHAT))
+        {
+            if let Unsent::Text(text) = unsent {
+                if self.status_reply.is_empty() && self.showing_status(&target.id) {
+                    self.status_reply = text;
+                } else {
+                    self.restore_text(&chat, text);
+                }
+            }
+            self.toast_refusal(reason);
+            return;
+        }
         // A private reply quotes another chat, so its recovery needs the
         // destination chat to still exist.
         if quoting.as_ref().is_some_and(|target| target.chat.is_some())
@@ -7484,6 +7720,11 @@ impl App {
             }
             Unsent::Sticker | Unsent::Gif => {}
         }
+        self.toast_refusal(reason);
+    }
+
+    /// Says why a send was refused.
+    fn toast_refusal(&mut self, reason: Refusal) {
         let message = match reason {
             Refusal::Blocked => {
                 crate::i18n::gettext(self.locale, "Unblock this contact to send messages.")
@@ -9221,6 +9462,7 @@ impl App {
         let mut palette = palette.classified();
         // The sent-bubble colour of the wallpaper screen. Messages keeps its
         // own blue.
+        self.theme_bubble = Some(palette.bubble_out);
         if let Some(base) = self.settings.sent_bubble
             && palette.bubbles != crate::theme::BubbleStyle::Messages
         {
@@ -9330,12 +9572,16 @@ impl App {
         let Some(action) = self.apply_call_action(action, ctx) else {
             return;
         };
+        let status_target = self.status_reply_target();
         let reply_send = match &action {
             Action::SendText { chat, quoting, .. } | Action::SendLocation { chat, quoting, .. } => {
                 Some((chat.as_str(), quoting.as_ref()))
             }
             Action::SendPending { chat, .. } => Some((chat.as_str(), self.reply_to.as_ref())),
-            Action::SendGif(_) | Action::SendSticker(_) | Action::MakeSticker { send: true } => {
+            // On a status these quote the post, which no chat holds.
+            Action::SendGif(_) | Action::SendSticker(_) | Action::MakeSticker { send: true }
+                if status_target.is_none() =>
+            {
                 self.open_chat
                     .as_deref()
                     .map(|chat| (chat, self.reply_to.as_ref()))
@@ -9379,7 +9625,13 @@ impl App {
             Action::SendGif(_)
             | Action::SendSticker(_)
             | Action::StartRecording
-            | Action::MakeSticker { send: true } => self.open_chat.as_deref(),
+            | Action::MakeSticker { send: true } => status_target
+                .as_ref()
+                .map(|(sender, _)| sender.as_str())
+                .or(self.open_chat.as_deref()),
+            Action::ReplyStatus { sender, .. } | Action::ReactStatus { sender, .. } => {
+                Some(sender.as_str())
+            }
             _ => None,
         };
         if destination.is_some_and(|chat| self.blocklist.contains(chat)) {
@@ -9431,6 +9683,7 @@ impl App {
                     self.backend.send(Command::LoadStatuses);
                     if self.page != Page::Updates {
                         self.status_viewer = None;
+                        self.clear_status_reply();
                         self.status_composing = false;
                     }
                     self.show_starred = false;
@@ -9441,6 +9694,11 @@ impl App {
                         self.backend.send(Command::RefreshCommunities);
                     }
                     self.show_starred = false;
+                }
+                // A conversation's own theme shares these screens, and its last
+                // one may not exist for the general theme.
+                if page == Page::Wallpaper && self.page != Page::Wallpaper {
+                    self.wallpaper_view = Default::default();
                 }
                 // Typed passwords do not wait in a form nobody sees.
                 if page != Page::Settings && !self.app_lock.checking() {
@@ -9529,16 +9787,71 @@ impl App {
             }
             Action::OpenStatusSender(sender) => {
                 self.status_composing = false;
+                self.status_queue = crate::ui::updates::queue(&self.statuses, &sender);
                 self.status_viewer = Some(sender);
                 self.status_index = 0;
+                self.clear_status_reply();
             }
-            Action::CloseStatusViewer => self.status_viewer = None,
+            Action::CloseStatusViewer => {
+                self.status_viewer = None;
+                self.clear_status_reply();
+            }
+            Action::ReplyStatus { id, sender, text } => {
+                self.clear_status_reply();
+                self.toast(crate::i18n::gettext(self.locale, "Sending your reply…"));
+                self.backend.send(Command::SendText {
+                    chat: sender,
+                    text,
+                    quoting: Some(crate::model::ReplyTarget {
+                        id,
+                        chat: Some(crate::model::STATUS_CHAT.to_owned()),
+                    }),
+                    mentions: Vec::new(),
+                    preview: None,
+                });
+            }
+            Action::ReactStatus { id, emoji, .. } => {
+                self.backend.send(Command::ReactStatus { id, emoji });
+            }
+            Action::OpenQuotedStatus(id) => {
+                let now = crate::util::now();
+                let sender = self
+                    .statuses
+                    .iter()
+                    .find(|status| status.id == id && status.is_live(now))
+                    .map(|status| status.sender.clone());
+                if let Some(sender) = sender {
+                    self.apply(Action::Open(Page::Updates), ctx);
+                    self.apply(Action::OpenStatusSender(sender), ctx);
+                    self.status_index = self
+                        .shown_run()
+                        .and_then(|run| run.iter().position(|status| status.id == id))
+                        .unwrap_or(0);
+                } else {
+                    self.toast(crate::i18n::gettext(
+                        self.locale,
+                        "This status is no longer available",
+                    ));
+                }
+            }
             Action::NextStatus => {
+                self.clear_status_reply();
                 let last = self.shown_run().map_or(0, |run| run.len() - 1);
-                self.status_index = (self.status_index + 1).min(last);
+                if self.status_index < last {
+                    self.status_index += 1;
+                } else if let Some((sender, _)) = self.status_neighbour(true) {
+                    self.status_viewer = Some(sender);
+                    self.status_index = 0;
+                }
             }
             Action::PreviousStatus => {
-                self.status_index = self.status_index.saturating_sub(1);
+                self.clear_status_reply();
+                if self.status_index > 0 {
+                    self.status_index -= 1;
+                } else if let Some((sender, posts)) = self.status_neighbour(false) {
+                    self.status_viewer = Some(sender);
+                    self.status_index = posts - 1;
+                }
             }
             Action::ComposeStatus => {
                 self.status_composing = !self.status_composing;
@@ -9547,6 +9860,7 @@ impl App {
                 self.status_pick_token += 1;
                 if self.status_composing {
                     self.status_viewer = None;
+                    self.clear_status_reply();
                     self.status_posting = None;
                     self.clear_status_draft();
                 } else {
@@ -9627,6 +9941,7 @@ impl App {
                 self.open_chat(id);
                 if dismiss_dialog {
                     self.dialog = None;
+                    self.new_chat_dial = None;
                 }
             }
             Action::PrefillComposer { chat, text } => {
@@ -10394,8 +10709,19 @@ impl App {
                     1 => true,
                     _ => self.forward_reviewing,
                 };
+                // Without messages, the group's invite link is what goes out.
+                let invite = self
+                    .info_invite
+                    .as_ref()
+                    .filter(|(shown, _)| messages.is_empty() && *shown == chat)
+                    .and_then(|(_, state)| match state {
+                        crate::group_admin::LinkState::Known(link) => {
+                            Some(link.as_str().to_owned())
+                        }
+                        _ => None,
+                    });
                 if !confirmed
-                    || messages.is_empty()
+                    || (messages.is_empty() && invite.is_none())
                     || self.forward_recipients.len() > self.forward_limit
                 {
                     return;
@@ -10421,11 +10747,23 @@ impl App {
                     return;
                 }
                 let to_chats = std::mem::take(&mut self.forward_recipients);
-                self.backend.send(Command::Forward {
-                    from_chat: chat,
-                    messages,
-                    to_chats,
-                });
+                if let Some(text) = invite {
+                    for chat in to_chats {
+                        self.backend.send(Command::SendText {
+                            chat,
+                            text: text.clone(),
+                            quoting: None,
+                            mentions: Vec::new(),
+                            preview: None,
+                        });
+                    }
+                } else {
+                    self.backend.send(Command::Forward {
+                        from_chat: chat,
+                        messages,
+                        to_chats,
+                    });
+                }
                 self.follow_sent_chat();
                 self.dialog = None;
                 self.forward_search.clear();
@@ -11013,6 +11351,8 @@ impl App {
                 // that field and not into the chat behind the call.
                 if self.call.is_some() && self.call_chat_open && !self.call_surface_hidden {
                     self.call_chat_draft.push_str(&emoji);
+                } else if self.status_reply_target().is_some() {
+                    self.status_reply.push_str(&emoji);
                 } else {
                     self.insert_in_composer(ctx, &emoji);
                     self.focus_composer = true;
@@ -11131,8 +11471,14 @@ impl App {
             }
             Action::MakeSticker { send } => {
                 if let Some(draft) = self.sticker_draft.take() {
-                    let chat = if send { self.open_chat.clone() } else { None };
-                    let quoting = chat.as_ref().and(self.reply_to.clone());
+                    let (chat, quoting) = match status_target {
+                        _ if !send => (None, None),
+                        Some((sender, quote)) => (Some(sender), Some(quote)),
+                        None => (
+                            self.open_chat.clone(),
+                            self.open_chat.as_ref().and(self.reply_to.clone()),
+                        ),
+                    };
                     self.backend.send(Command::MakeSticker {
                         source: draft.source,
                         crop: draft.crop,
@@ -11154,14 +11500,18 @@ impl App {
                 self.dialog = None;
             }
             Action::ShareStickerPack(dir) => {
-                if let Some(chat) = self.open_chat.clone() {
+                let poster = status_target.map(|(sender, _)| sender);
+                let to_poster = poster.is_some();
+                if let Some(chat) = poster.or_else(|| self.open_chat.clone()) {
                     self.picker = None;
                     self.toast(crate::i18n::gettext(
                         self.locale,
                         "Sending the sticker pack…",
                     ));
                     self.backend.send(Command::SendStickerPack { chat, dir });
-                    self.follow_sent_chat();
+                    if !to_poster {
+                        self.follow_sent_chat();
+                    }
                 }
             }
             Action::SetStickerPack {
@@ -11176,7 +11526,15 @@ impl App {
                 });
             }
             Action::SendSticker(path) => {
-                if let Some(chat) = self.open_chat.clone() {
+                if let Some((chat, quote)) = status_target {
+                    self.picker = None;
+                    self.toast(crate::i18n::gettext(self.locale, "Sending your reply…"));
+                    self.backend.send(Command::SendSticker {
+                        chat,
+                        path,
+                        quoting: Some(quote),
+                    });
+                } else if let Some(chat) = self.open_chat.clone() {
                     let quoting = self.reply_to.take();
                     self.backend.send(Command::SendSticker {
                         chat,
@@ -11222,7 +11580,15 @@ impl App {
                 }
             }
             Action::SendGif(gif) => {
-                if let Some(chat) = self.open_chat.clone() {
+                if let Some((chat, quote)) = status_target {
+                    self.picker = None;
+                    self.toast(crate::i18n::gettext(self.locale, "Sending GIF…"));
+                    self.backend.send(Command::SendGif {
+                        chat,
+                        gif,
+                        quoting: Some(quote),
+                    });
+                } else if let Some(chat) = self.open_chat.clone() {
                     self.toast(crate::i18n::gettext(self.locale, "Sending GIF…"));
                     let quoting = self.reply_to.take();
                     self.backend.send(Command::SendGif { chat, gif, quoting });
@@ -11376,12 +11742,23 @@ impl App {
                     self.info_focus = Some(InfoFocus::Back);
                 }
             }
+            Action::ShowDialog(Dialog::MessageInfo { chat, message }) => {
+                self.dialog = None;
+                self.open_info(chat);
+                if let Some(info) = self.info.as_mut() {
+                    info.view = InfoView::MessageInfo;
+                    self.info_message = Some(message);
+                    self.info_message_from_list = crate::ui::overlay::followed(ctx);
+                    self.info_focus = Some(InfoFocus::Back);
+                }
+            }
             Action::ShowDialog(dialog) => {
                 if dialog != Dialog::NewContact {
                     self.new_contact_from_list = false;
                 }
                 self.cancel_contact_dialog_request();
                 self.clear_chat_lock_entry();
+                self.new_chat_dial = None;
                 if dialog == Dialog::BlockedContacts {
                     self.backend.send(Command::FetchBlocklist);
                 }
@@ -11389,6 +11766,9 @@ impl App {
                     self.new_chat_search.clear();
                     self.new_chat_saved = None;
                     self.new_group = None;
+                    // Someone may have joined since: ask again.
+                    self.numbers
+                        .retain(|_, check| !matches!(check, crate::account::NumberCheck::Missing));
                 }
                 if let Dialog::AddGroupMembers(chat) = &dialog {
                     let Some(existing) = self
@@ -11417,10 +11797,16 @@ impl App {
                     // Until the worker has read the messages' forwarding
                     // scores; it refuses a batch over the real limit anyway.
                     self.forward_limit = crate::model::FORWARD_LIMIT;
-                    self.backend.send(Command::ForwardLimit {
-                        from_chat: chat.clone(),
-                        messages: messages.clone(),
-                    });
+                    // No messages: a group's invite link goes out instead.
+                    if !messages.is_empty() {
+                        self.backend.send(Command::ForwardLimit {
+                            from_chat: chat.clone(),
+                            messages: messages.clone(),
+                        });
+                    }
+                }
+                if matches!(&dialog, Dialog::InviteByEmail(_)) {
+                    self.invite_emails.clear();
                 }
                 if dialog == Dialog::PairWithPhone {
                     self.pair_phone.clear();
@@ -11442,6 +11828,7 @@ impl App {
             }
             Action::CloseDialog => {
                 self.new_contact_from_list = false;
+                self.new_chat_dial = None;
                 if matches!(self.dialog, Some(Dialog::ExportChat { .. }))
                     && self.chat_export.is_some()
                 {
@@ -11962,9 +12349,48 @@ impl App {
             }
             Action::OpenChatSearch => self.open_chat_search(),
             Action::OpenInfo(chat) => self.open_info(chat),
+            Action::OpenMember(member) => {
+                let from = self
+                    .info
+                    .as_ref()
+                    .filter(|info| info.chat != member)
+                    .map(|info| {
+                        (
+                            info.chat.clone(),
+                            info.view,
+                            self.info_member_search.clone(),
+                        )
+                    });
+                self.open_info(member);
+                self.info_from = from;
+            }
+            Action::BackToGroup => {
+                if let Some((group, view, search)) = self.info_from.take() {
+                    self.open_info(group);
+                    self.info_member_search = search;
+                    if let Some(info) = self.info.as_mut() {
+                        info.view = view;
+                    }
+                }
+            }
             Action::CloseInfo => {
+                let list = self
+                    .info
+                    .as_ref()
+                    .filter(|info| info.view == InfoView::MessageInfo)
+                    .filter(|info| self.open_chat.as_ref() == Some(&info.chat))
+                    .filter(|_| self.info_message_from_list && crate::ui::overlay::followed(ctx))
+                    .map(|info| crate::ui::conversation::messages_list_id(&info.chat));
                 self.close_info();
-                self.refocus_composer(ctx);
+                if let Some(list) = list {
+                    self.focus_composer = false;
+                    ctx.memory_mut(|memory| memory.request_focus(list));
+                    // The panel was already drawn in this pass. Without a second one the
+                    // list would be heard twice, first beside the panel and then without it.
+                    ctx.request_discard("the message info panel closed");
+                } else {
+                    self.refocus_composer(ctx);
+                }
             }
             Action::TogglePins(chat) => self.toggle_pins(chat),
             Action::ClosePins => {
@@ -11978,14 +12404,23 @@ impl App {
                     self.info_focus = match (info.view, view) {
                         (
                             InfoView::Overview,
-                            InfoView::Media(_) | InfoView::Permissions | InfoView::Members,
+                            InfoView::Media(_)
+                            | InfoView::Permissions
+                            | InfoView::Members
+                            | InfoView::ChatTheme
+                            | InfoView::InviteLink,
                         ) => Some(InfoFocus::Back),
                         (InfoView::Media(_), InfoView::Overview) => Some(InfoFocus::MediaRow),
                         (InfoView::Members, InfoView::Overview) => Some(InfoFocus::MembersRow),
+                        (InfoView::ChatTheme, InfoView::Overview) => Some(InfoFocus::ThemeRow),
+                        (InfoView::InviteLink, InfoView::Overview) => Some(InfoFocus::InviteRow),
                         _ => None,
                     };
                     if view == InfoView::Members && info.view != view {
                         self.info_member_search.clear();
+                    }
+                    if view == InfoView::ChatTheme && info.view != view {
+                        self.wallpaper_view = Default::default();
                     }
                     info.view = view;
                 }
@@ -12111,7 +12546,17 @@ impl App {
                 self.mark_settings_dirty();
                 self.apply_theme(ctx);
             }
-            Action::PickWallpaperImage => self.backend.send(Command::PickWallpaperImage),
+            Action::PickWallpaperImage => {
+                self.wallpaper_pick_for = None;
+                self.backend.send(Command::PickWallpaperImage);
+            }
+            Action::ForChat(chat, change) => self.change_chat_look(chat, *change),
+            Action::ClearChatLook(chat) => {
+                let account = self.account_mut();
+                if account.settings.chat_looks.remove(&chat).is_some() {
+                    account.mark_settings_dirty();
+                }
+            }
             Action::SelectWallpaperImage(path) => {
                 if self.account().settings.wallpaper_images.contains(&path) {
                     self.account_mut().settings.wallpaper_image = Some(path);
@@ -12133,6 +12578,10 @@ impl App {
                 if shown {
                     account.settings.wallpaper_image = None;
                 }
+                let mut used = was_shown;
+                for look in account.settings.chat_looks.values_mut() {
+                    used |= look.forget_image(&path);
+                }
                 account.mark_settings_dirty();
                 if was_shown {
                     // The picture on show is gone: the default background.
@@ -12140,6 +12589,8 @@ impl App {
                         Some(crate::settings::WallpaperChoice::Preset(0));
                     self.settings.show_wallpaper = true;
                     self.mark_settings_dirty();
+                }
+                if used {
                     crate::wallpaper::forget_image(ctx);
                 }
                 self.backend.send(Command::RemoveWallpaperImage(path));
@@ -12271,6 +12722,28 @@ impl App {
                 self.group_name_edit = None;
                 self.group_description_edit = None;
                 self.backend.send(Command::SetGroupName { chat, name });
+            }
+            Action::RetryMissingAvatars(people) => {
+                for id in people {
+                    // Someone never asked about is already being looked up.
+                    if matches!(self.avatars.get(&id), Some(None)) {
+                        self.revalidate_avatar(&id, false, Instant::now());
+                    }
+                }
+            }
+            Action::DialNumber => {
+                self.new_chat_search.clear();
+                self.new_chat_dial = Some(String::new());
+                ctx.memory_mut(|memory| memory.request_focus(crate::ui::dial_field_id()));
+            }
+            Action::AddNumber(phone) => {
+                self.new_contact_from_list = true;
+                self.apply(Action::ShowDialog(Dialog::NewContact), ctx);
+                if let Some((country, digits)) = crate::countries::from_paste(&format!("+{phone}"))
+                {
+                    self.new_contact_country = country.iso;
+                    self.new_contact_phone = digits;
+                }
             }
             Action::StartNewGroup => {
                 self.new_chat_search.clear();
@@ -13171,6 +13644,12 @@ impl App {
         self.poll_custom_themes();
         let wallpaper = self.account().settings.wallpaper_image.clone();
         self.wallpaper_image.sync(wallpaper.as_deref(), &self.waker);
+        let own = self
+            .current_chat()
+            .and_then(|chat| self.account().settings.chat_looks.get(&chat.id))
+            .and_then(|look| look.wallpaper_image.clone())
+            .filter(|own| Some(own) != wallpaper.as_ref());
+        self.chat_wallpaper_image.sync(own.as_deref(), &self.waker);
         self.handle_notification_opens();
         // Before this frame's pages: a reader who moved on ends the wait.
         self.end_pending_follow(ctx);
@@ -13500,14 +13979,14 @@ impl App {
     /// Keeps the backend following receipts for exactly the group message
     /// whose "Message info" is open. A direct message's times are on its row.
     fn follow_receipts(&mut self) {
-        let wanted = match &self.dialog {
-            Some(Dialog::MessageInfo { chat, message })
-                if crate::model::ChatKind::from_id(chat) == crate::model::ChatKind::Group =>
-            {
-                Some((chat.clone(), message.clone()))
-            }
-            _ => None,
-        };
+        let wanted = self
+            .info
+            .as_ref()
+            .filter(|info| {
+                info.view == InfoView::MessageInfo
+                    && crate::model::ChatKind::from_id(&info.chat) == crate::model::ChatKind::Group
+            })
+            .and_then(|info| Some((info.chat.clone(), self.info_message.clone()?)));
         if wanted == self.receipts_watch {
             return;
         }
@@ -20143,6 +20622,66 @@ mod tests {
         assert!(app.settings_dirty);
     }
 
+    /// A theme set in one conversation stays there: the general look and the
+    /// other conversations keep theirs, and Reset gives the general one back.
+    #[test]
+    fn a_conversation_theme_stays_in_its_conversation() {
+        use crate::settings::WallpaperChoice;
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let general = app.look();
+        let palette = app.palette;
+        let bubble = crate::wallpaper::BUBBLES[8];
+        for change in [
+            Action::SetWallpaperChoice(WallpaperChoice::Preset(2)),
+            Action::SetSentBubble(Some(bubble)),
+            Action::SetUnreadDot(Some(bubble)),
+        ] {
+            app.apply(change.for_chat("one"), &ctx);
+        }
+        assert_eq!(app.look(), general, "the general look is untouched");
+        assert_eq!(app.palette.bubble_out, palette.bubble_out);
+        assert_eq!(app.palette_for("two").bubble_out, palette.bubble_out);
+        assert_eq!(app.palette_for("two").notify, palette.notify);
+        assert_ne!(app.palette_for("one").bubble_out, palette.bubble_out);
+        let (inside, colour) = app.in_look(Some("one".into()), |app| {
+            (app.look(), app.palette.bubble_out)
+        });
+        assert_eq!(inside.wallpaper_choice, Some(WallpaperChoice::Preset(2)));
+        assert_eq!(inside.sent_bubble, Some(bubble));
+        assert_eq!(colour, app.palette_for("one").bubble_out);
+        assert_eq!(app.palette.bubble_out, palette.bubble_out, "and put back");
+        assert_eq!(app.look(), general);
+
+        app.apply(Action::ClearChatLook("one".into()), &ctx);
+        assert_eq!(app.palette_for("one").bubble_out, palette.bubble_out);
+        assert_eq!(app.in_look(Some("one".into()), |app| app.look()), general);
+    }
+
+    /// A picture taken out of the list leaves the conversations that show it.
+    #[test]
+    fn a_removed_wallpaper_leaves_the_conversation_that_shows_it() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let path = PathBuf::from("dusk.png");
+        app.account_mut()
+            .settings
+            .wallpaper_images
+            .push(path.clone());
+        app.apply(
+            Action::SelectWallpaperImage(path.clone()).for_chat("one"),
+            &ctx,
+        );
+        let look = |app: &mut App| app.in_look(Some("one".into()), |app| app.look());
+        assert_eq!(look(&mut app).wallpaper_image, Some(path.clone()));
+        app.apply(Action::RemoveWallpaperImage(path), &ctx);
+        assert_eq!(look(&mut app).wallpaper_image, None);
+        assert_ne!(
+            look(&mut app).wallpaper_choice,
+            Some(crate::settings::WallpaperChoice::Upload)
+        );
+    }
+
     fn local_pack(name: &str, dir: &str) -> StickerPack {
         StickerPack {
             name: name.into(),
@@ -23733,6 +24272,7 @@ mod tests {
         app.backend = backend;
         let ctx = egui::Context::default();
         let group = "123-456@g.us";
+        app.open_chat = Some(group.into());
         let watches = |commands: &mut tokio::sync::mpsc::UnboundedReceiver<Command>| {
             std::iter::from_fn(|| commands.try_recv().ok())
                 .filter_map(|command| match command {
@@ -23759,17 +24299,18 @@ mod tests {
             watches(&mut commands),
             [Some((group.to_owned(), "m".to_owned()))]
         );
-        // Receipts for another message, from a dialog opened earlier, are stale.
+        // Receipts for another message, from a pane opened earlier, are stale.
         events.send(Event::Receipts(receipts("other"))).unwrap();
         app.handle_events();
         assert!(app.message_receipts.is_none());
         events.send(Event::Receipts(receipts("m"))).unwrap();
         app.handle_events();
         assert_eq!(app.message_receipts, Some(receipts("m")));
-        app.apply(Action::CloseDialog, &ctx);
+        app.apply(Action::CloseInfo, &ctx);
         app.follow_receipts();
         assert_eq!(watches(&mut commands), [None]);
         assert!(app.message_receipts.is_none());
+        app.open_chat = Some("1@s.whatsapp.net".into());
         // A direct message's times are on its row: nothing to follow.
         app.apply(
             Action::ShowDialog(Dialog::MessageInfo {
@@ -28105,6 +28646,53 @@ mod tests {
         assert!(app.focus_composer);
     }
 
+    /// The answer being written, its quote included, comes back when an edit
+    /// is cancelled and when it is saved.
+    #[test]
+    fn a_pending_reply_survives_cancelling_and_saving_an_edit() {
+        let ctx = egui::Context::default();
+        for save in [false, true] {
+            let mut app = app();
+            let chat = "source@s.whatsapp.net";
+            app.chats.push(Chat::new(chat.into(), "Source".into()));
+            let mut mine = message(chat, "mine", crate::util::now());
+            mine.from_me = true;
+            mine.content = Content::text("Old message");
+            let mut theirs = message(chat, "question", crate::util::now());
+            theirs.content = Content::text("A question");
+            app.conversations.insert(
+                chat.into(),
+                Conversation {
+                    messages: vec![theirs, mine],
+                    requested: true,
+                    ..Default::default()
+                },
+            );
+            app.open_chat(chat.into());
+            app.apply(Action::Reply("question".into()), &ctx);
+            app.composer = "half-written answer".into();
+            app.apply(Action::Edit("mine".into()), &ctx);
+            assert_eq!(app.composer, "Old message");
+            assert!(app.reply_to.is_none(), "an edit quotes nothing");
+            if save {
+                app.composer.clear();
+                app.apply(
+                    Action::SendText {
+                        chat: chat.into(),
+                        text: "Old message, fixed".into(),
+                        quoting: None,
+                    },
+                    &ctx,
+                );
+            } else {
+                app.apply(Action::CancelEdit, &ctx);
+            }
+            assert!(app.editing.is_none());
+            assert_eq!(app.composer, "half-written answer", "saved: {save}");
+            assert_eq!(app.reply_to.as_deref(), Some("question"), "saved: {save}");
+        }
+    }
+
     #[test]
     fn captions_of_own_media_are_editable_within_the_window() {
         let mut app = app();
@@ -28439,6 +29027,45 @@ mod tests {
             );
             assert_eq!(app.reply_to, Some(replacement));
             assert_eq!(app.composer, "Replacement draft");
+        }
+    }
+
+    /// A status reply WhatsApp refused goes back to the field while its post
+    /// is still shown, and to the poster's chat once it is not.
+    #[test]
+    fn a_refused_status_reply_gives_its_text_back() {
+        for shown in [true, false] {
+            let mut app = app();
+            let poster = "1@s.whatsapp.net";
+            app.chats.push(Chat::new(poster.into(), "Poster".into()));
+            app.statuses = vec![crate::model::StatusUpdate {
+                id: "post".into(),
+                sender: poster.into(),
+                sender_name: None,
+                timestamp: crate::util::now(),
+                from_me: false,
+                content: Content::Text {
+                    text: "Hello".into(),
+                    preview: None,
+                },
+                background: None,
+                viewed: false,
+                download_failed: false,
+                reaction: None,
+            }];
+            app.page = Page::Updates;
+            app.status_viewer = shown.then(|| poster.to_owned());
+            app.send_refused(
+                poster.into(),
+                Some(crate::model::ReplyTarget {
+                    id: "post".into(),
+                    chat: Some(crate::model::STATUS_CHAT.into()),
+                }),
+                Unsent::Text("Nice".into()),
+                Refusal::Offline,
+            );
+            assert_eq!(app.status_reply, if shown { "Nice" } else { "" });
+            assert_eq!(app.drafts.contains_key(poster), !shown);
         }
     }
 
@@ -32379,6 +33006,7 @@ mod name_tests {
             background: None,
             viewed: false,
             download_failed: false,
+            reaction: None,
         }];
         app.apply(Action::OpenStatusSender("1@s.whatsapp.net".into()), &ctx);
         let shown = || Action::MarkStatusViewed {
@@ -32432,6 +33060,7 @@ mod name_tests {
             background: None,
             viewed: true,
             download_failed: false,
+            reaction: None,
         }
     }
 
@@ -32463,6 +33092,54 @@ mod name_tests {
             commands.try_recv().expect("asked again"),
             Command::FetchStatusMedia { .. }
         ));
+    }
+
+    /// A file chosen from the status page opens the composer with it, and a
+    /// video plays there as a preview.
+    #[test]
+    fn a_file_picked_on_the_status_page_opens_the_composer() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let sample = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/video/sample.mp4"
+        );
+        app.page = Page::Updates;
+        app.apply(Action::PickStatusImage, &ctx);
+        let token = app.status_pick_token;
+        app.apply_backend_event(Event::StatusImagePicked { token, path: None }, true);
+        assert!(!app.status_composing, "a cancelled pick changes nothing");
+        app.apply_backend_event(
+            Event::StatusImagePicked {
+                token: token.wrapping_sub(1),
+                path: Some(sample.into()),
+            },
+            true,
+        );
+        assert!(!app.status_composing, "nor does an older pick");
+        app.apply_backend_event(
+            Event::StatusImagePicked {
+                token,
+                path: Some(sample.into()),
+            },
+            true,
+        );
+        assert!(app.status_composing);
+        assert_eq!(app.status_image.as_deref(), Some(sample.as_ref()));
+
+        let draft = app.status_draft_video().expect("the draft is a video");
+        app.apply(
+            Action::PlayVideo {
+                message: draft.clone(),
+                path: sample.into(),
+            },
+            &ctx,
+        );
+        app.tick_video(&ctx);
+        assert_eq!(app.video.message(), Some(draft.as_str()));
+        app.apply(Action::ComposeStatus, &ctx);
+        app.tick_video(&ctx);
+        assert_eq!(app.video.message(), None, "closing the composer stops it");
     }
 
     /// A status's video plays in the Updates viewer even though no chat
@@ -32509,6 +33186,52 @@ mod name_tests {
         app.tick_video(&ctx);
         assert_eq!(app.video.message(), None, "the next post stops it");
         assert_eq!(app.video_status, None, "and may start its own");
+    }
+
+    /// Next past someone's last post opens whoever is under them in the
+    /// list, though their posts turned "Viewed" on the way, and Previous
+    /// comes back to the last post.
+    #[test]
+    fn stepping_past_the_last_post_opens_the_next_poster() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.page = Page::Updates;
+        let now = crate::util::now();
+        let post = |id: &str, sender: &str, ago: i64, from_me: bool| {
+            let mut status = video_status(id, None);
+            status.sender = sender.into();
+            status.timestamp = now - ago;
+            status.from_me = from_me;
+            status
+        };
+        app.statuses = vec![
+            post("mine", "9@s.whatsapp.net", 10, true),
+            post("a-2", "1@s.whatsapp.net", 20, false),
+            post("b-1", "2@s.whatsapp.net", 30, false),
+            post("a-1", "1@s.whatsapp.net", 40, false),
+        ];
+        app.apply(Action::OpenStatusSender("1@s.whatsapp.net".into()), &ctx);
+        app.apply(Action::PreviousStatus, &ctx);
+        assert_eq!(
+            app.shown_status_id().as_deref(),
+            Some("a-1"),
+            "ours never come before theirs"
+        );
+        for status in &mut app.statuses {
+            status.viewed = status.sender == "1@s.whatsapp.net";
+        }
+        app.apply(Action::NextStatus, &ctx);
+        assert_eq!(app.shown_status_id().as_deref(), Some("a-2"));
+        app.apply(Action::NextStatus, &ctx);
+        assert_eq!(app.shown_status_id().as_deref(), Some("b-1"));
+        app.apply(Action::NextStatus, &ctx);
+        assert_eq!(app.shown_status_id().as_deref(), Some("b-1"), "the last");
+        app.apply(Action::PreviousStatus, &ctx);
+        assert_eq!(app.shown_status_id().as_deref(), Some("a-2"));
+        // Our own posts play alone.
+        app.apply(Action::OpenStatusSender("9@s.whatsapp.net".into()), &ctx);
+        app.apply(Action::NextStatus, &ctx);
+        assert_eq!(app.shown_status_id().as_deref(), Some("mine"));
     }
 
     #[test]

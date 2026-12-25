@@ -20,19 +20,19 @@ use super::widgets;
 
 /// The search field's and the rows' inset from the column's sides: a
 /// hovered row's card starts where the search field does.
-const INSET: f32 = 16.0;
+pub(super) const INSET: f32 = 16.0;
 /// Room inside a row's card around its avatar.
-const PAD: f32 = 12.0;
+pub(super) const PAD: f32 = 12.0;
 /// A person's or an action's photo.
 const AVATAR: f32 = 48.0;
 /// Between the photo and the text.
 const GAP: f32 = 12.0;
 /// A row: the photo and its room above and below.
-const ROW_HEIGHT: f32 = AVATAR + 2.0 * PAD;
+pub(super) const ROW_HEIGHT: f32 = AVATAR + 2.0 * PAD;
 /// A row's card, concentric with the round photo inside it.
 const CARD_RADIUS: u8 = (AVATAR / 2.0 + PAD) as u8;
 /// The letter over the contacts it starts.
-const LETTER_HEIGHT: f32 = 48.0;
+pub(super) const LETTER_HEIGHT: f32 = 48.0;
 /// The new group's photo.
 const GROUP_PHOTO: f32 = 160.0;
 /// The footer under a step's list, round its button.
@@ -50,6 +50,7 @@ enum Step {
     Members,
     Naming,
     Contact,
+    Phone,
 }
 
 impl Step {
@@ -57,7 +58,7 @@ impl Step {
     fn depth(self) -> u8 {
         match self {
             Self::Root => 0,
-            Self::Members | Self::Contact => 1,
+            Self::Members | Self::Contact | Self::Phone => 1,
             Self::Naming => 2,
         }
     }
@@ -66,6 +67,7 @@ impl Step {
 fn step(app: &App) -> Option<Step> {
     match &app.dialog {
         Some(Dialog::NewChat) => match app.new_group.as_ref() {
+            None if app.new_chat_dial.is_some() => Some(Step::Phone),
             None => Some(Step::Root),
             // Adding members to a group stays a dialog.
             Some(draft) if draft.adding.is_some() => None,
@@ -117,7 +119,7 @@ pub fn drawn_lately(ctx: &egui::Context) -> bool {
 /// New chat from its first step.
 pub fn back(app: &App) -> Action {
     match step(app) {
-        Some(Step::Contact) => Action::ShowDialog(Dialog::NewChat),
+        Some(Step::Contact | Step::Phone) => Action::ShowDialog(Dialog::NewChat),
         Some(Step::Members | Step::Naming) => Action::NewGroupBack,
         _ => Action::CloseDialog,
     }
@@ -148,6 +150,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 Step::Members => members(app, ui),
                 Step::Naming => naming(app, ui),
                 Step::Contact => contact(app, ui),
+                Step::Phone => super::dial::step(app, ui),
             }
         },
     );
@@ -183,7 +186,7 @@ fn slide(ctx: &egui::Context, depth: u8, width: f32) -> f32 {
 }
 
 /// The step's header: Back and the step's title, as the list's own.
-fn header(app: &mut App, ui: &mut egui::Ui, title: &str) {
+pub(super) fn header(app: &mut App, ui: &mut egui::Ui, title: &str) {
     let action = back(app);
     super::chats::panel_header(app, ui, title, action);
 }
@@ -213,7 +216,7 @@ fn search(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
 }
 
 /// Lays `contents` out `INSET` in from either side.
-fn inset<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(super) fn inset<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
     Frame::new()
         .inner_margin(Margin::symmetric(INSET as i8, 0))
         .show(ui, contents)
@@ -225,7 +228,15 @@ fn inset<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
 fn root(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let title = crate::i18n::gettext(app.locale, "New chat");
-    header(app, ui, &title);
+    let dial = crate::i18n::gettext(app.locale, "Phone number");
+    let action = back(app);
+    super::chats::panel_header_with(
+        app,
+        ui,
+        &title,
+        action,
+        Some((Icon::Dialpad, dial.as_ref(), Action::DialNumber)),
+    );
     let field = search(app, ui);
     inset(ui, |ui| super::new_group::saved_chips(app, ui));
     ui.add_space(8.0);
@@ -238,7 +249,7 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
         if let Some(id) = contacts.first() {
             start_chat(app, id);
         } else if let Some(phone) = &typed {
-            start_number_chat(app, phone);
+            super::dial::start(app, phone);
         }
     }
     let mut list = egui::ScrollArea::vertical()
@@ -308,11 +319,7 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         if let Some(phone) = &typed {
-            let label = crate::i18n::gettext(app.locale, "Message {number}")
-                .replace("{number}", &crate::util::phone(phone));
-            if action_row(ui, &palette, Icon::MessageCircle, &label, pointer).clicked() {
-                start_number_chat(app, phone);
-            }
+            super::dial::number_row(app, ui, phone, pointer);
         }
         if contacts.is_empty() && typed.is_none() {
             ui.add_space(24.0);
@@ -332,25 +339,13 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
 
 /// The number typed in the search, when it is a valid phone number that no
 /// listed contact has: someone to message who is not in the contacts.
-fn typed_number(app: &App, contacts: &[String]) -> Option<String> {
+pub(super) fn typed_number(app: &App, contacts: &[String]) -> Option<String> {
     let phone = crate::util::international_phone_with_default(
         app.new_chat_search.trim(),
         app.home_region(),
     )?;
     let known = |id: &str| crate::model::phone_of(id) == Some(phone.as_str());
     (!contacts.iter().any(|id| known(id)) && !app.me.as_deref().is_some_and(known)).then_some(phone)
-}
-
-/// Opens the chat with a typed number, as with a contact.
-fn start_number_chat(app: &mut App, phone: &str) {
-    let id = format!("{phone}@s.whatsapp.net");
-    // The contact's name when the number is one, the number otherwise.
-    let name = app.display_name(&id);
-    app.actions.push(Action::StartChat {
-        id,
-        name,
-        dismiss_dialog: true,
-    });
 }
 
 fn start_chat(app: &mut App, id: &str) {
@@ -372,7 +367,7 @@ fn initial(name: &str) -> char {
 
 /// Whether the pointer is over the list: then only the row under it is
 /// lit, never the one with keyboard focus too.
-fn pointer_inside(ui: &egui::Ui) -> bool {
+pub(super) fn pointer_inside(ui: &egui::Ui) -> bool {
     ui.ctx()
         .pointer_hover_pos()
         .is_some_and(|pos| ui.clip_rect().contains(pos))
@@ -380,7 +375,7 @@ fn pointer_inside(ui: &egui::Ui) -> bool {
 
 /// A clickable row, its card lit while hovered, or while focused with the
 /// pointer away from the list. `paint` draws inside the card's padding.
-fn row(
+pub(super) fn row(
     ui: &mut egui::Ui,
     palette: &Palette,
     label: &str,
@@ -393,7 +388,7 @@ fn row(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if ui.is_rect_visible(rect) {
         let card = Rect::from_min_max(rect.min + vec2(INSET, 0.0), rect.max - vec2(INSET, 0.0));
-        if response.hovered() || (response.has_focus() && !pointer) {
+        if response.contains_pointer() || (response.has_focus() && !pointer) {
             ui.painter()
                 .rect_filled(card, CornerRadius::same(CARD_RADIUS), palette.surface_hover);
         }
@@ -403,7 +398,7 @@ fn row(
 }
 
 /// The photo's place at a row's start.
-fn photo(content: Rect) -> Rect {
+pub(super) fn photo(content: Rect) -> Rect {
     Rect::from_min_size(
         pos2(content.left(), content.center().y - AVATAR / 2.0),
         Vec2::splat(AVATAR),
@@ -411,7 +406,7 @@ fn photo(content: Rect) -> Rect {
 }
 
 /// A row's name, and its detail under it, beside the photo.
-fn paint_lines(
+pub(super) fn paint_lines(
     ui: &egui::Ui,
     palette: &Palette,
     content: Rect,
@@ -470,7 +465,7 @@ fn action_row(
     })
 }
 
-fn person_row(
+pub(super) fn person_row(
     ui: &mut egui::Ui,
     palette: &Palette,
     id: &str,
@@ -488,12 +483,17 @@ fn person_row(
 /// The letter over the contacts whose names start with it, in line with
 /// their photos.
 fn letter_row(ui: &mut egui::Ui, palette: &Palette, letter: char) {
+    section_row(ui, palette, &letter.to_string());
+}
+
+/// A heading over the rows that follow it.
+pub(super) fn section_row(ui: &mut egui::Ui, palette: &Palette, title: &str) {
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), LETTER_HEIGHT), Sense::hover());
     if ui.is_rect_visible(rect) {
         let line = widgets::line(
             ui,
-            &letter.to_string(),
+            title,
             theme::TextStyle::LabelButton.font(),
             palette.secondary,
             rect.width(),

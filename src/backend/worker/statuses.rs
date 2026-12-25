@@ -138,7 +138,19 @@ impl Worker {
             }
             return;
         }
-        if base.reaction_message.is_set() || base.enc_reaction_message.is_set() {
+        // Our own, made on the phone, shows on the post here too.
+        if let Some(reaction) = base.reaction_message.as_option() {
+            if from_me && let Some(id) = reaction.key.as_option().and_then(|key| key.id.as_deref())
+            {
+                let emoji = reaction.text.as_deref().filter(|text| !text.is_empty());
+                if let Err(error) = self.archive.set_status_reaction(id, emoji) {
+                    log::warn!("could not store a status reaction: {error}");
+                }
+                self.emit_statuses();
+            }
+            return;
+        }
+        if base.enc_reaction_message.is_set() {
             return;
         }
         let background = base
@@ -178,6 +190,7 @@ impl Worker {
             background,
             viewed: from_me,
             download_failed: false,
+            reaction: None,
         };
         if let Err(error) = self.archive.put_status(&status) {
             log::warn!("could not store a status update: {error}");
@@ -425,6 +438,16 @@ impl Worker {
                 let data = tokio::fs::read(&path)
                     .await
                     .map_err(|error| error.to_string())?;
+                if crate::account::status_is_video(&path) {
+                    let (message, content) =
+                        status_video(&client, data, path.clone(), caption.clone()).await?;
+                    let sent = client
+                        .status()
+                        .send_raw(message, &recipients, options)
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    return Ok((sent, content));
+                }
                 let picture = image::load_from_memory(&data).map_err(|error| error.to_string())?;
                 let thumbnail = encode_jpeg(&picture.thumbnail(320, 320), 70)?;
                 // The wire declares image/jpeg, so the upload is a JPEG
@@ -440,32 +463,31 @@ impl Worker {
                     .send_image(upload, thumbnail, caption.as_deref(), &recipients, options)
                     .await
                     .map_err(|error| error.to_string())?;
-                Ok::<_, String>((sent, width, height))
+                let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+                let content = Content::Image {
+                    caption,
+                    media: Media {
+                        mime: "image/jpeg".to_owned(),
+                        size,
+                        width: Some(width),
+                        height: Some(height),
+                        album: None,
+                        path: Some(path),
+                        state: Default::default(),
+                    },
+                    motion: None,
+                };
+                Ok::<_, String>((sent, content))
             }
             .await;
             let command = match send {
-                Ok((sent, width, height)) => {
-                    let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-                    Command::StatusPosted {
-                        session,
-                        attempt,
-                        id: sent.message_id.to_string(),
-                        content: Content::Image {
-                            caption,
-                            media: Media {
-                                mime: "image/jpeg".to_owned(),
-                                size,
-                                width: Some(width),
-                                height: Some(height),
-                                album: None,
-                                path: Some(path),
-                                state: Default::default(),
-                            },
-                            motion: None,
-                        },
-                        background: None,
-                    }
-                }
+                Ok((sent, content)) => Command::StatusPosted {
+                    session,
+                    attempt,
+                    id: sent.message_id.to_string(),
+                    content,
+                    background: None,
+                },
                 Err(error) => Command::StatusFailed {
                     session,
                     attempt,
@@ -494,12 +516,79 @@ impl Worker {
             background,
             viewed: true,
             download_failed: false,
+            reaction: None,
         };
         if let Err(error) = self.archive.put_status(&status) {
             log::warn!("could not store our status update: {error}");
         }
         self.emit(Event::StatusPosted { attempt });
         self.emit_statuses();
+    }
+
+    /// Reacts to someone's status and shows it at once. WhatsApp hands the
+    /// reaction to the poster alone, whom the key has to name.
+    pub(super) fn react_status(&mut self, id: String, emoji: String) {
+        let Some(status) = self
+            .archive
+            .status(&id)
+            .ok()
+            .flatten()
+            .filter(|status| !status.from_me)
+        else {
+            return;
+        };
+        if self.blocklist.contains(&self.canonical_str(&status.sender)) {
+            self.emit(Event::Error(
+                crate::i18n::gettext(self.locale, "Unblock this contact to send messages.")
+                    .into_owned(),
+            ));
+            return;
+        }
+        let Some(client) = self.connected_client() else {
+            self.emit(Event::Error(
+                crate::i18n::gettext(self.locale, "Not connected to WhatsApp").into_owned(),
+            ));
+            return;
+        };
+        let sent = (!emoji.is_empty()).then(|| emoji.clone());
+        if let Err(error) = self.archive.set_status_reaction(&id, sent.as_deref()) {
+            log::warn!("could not store a status reaction: {error}");
+        }
+        self.emit_statuses();
+        let mut key = wa::MessageKey::default();
+        key.remote_jid = Some(crate::model::STATUS_CHAT.to_owned());
+        key.from_me = Some(false);
+        key.id = Some(id.clone());
+        key.participant = Some(status.sender);
+        let commands = self.commands.clone();
+        let previous = status.reaction;
+        tokio::spawn(async move {
+            if client
+                .send_reaction_raw(Jid::status_broadcast(), key, &emoji)
+                .await
+                .is_err()
+            {
+                log::warn!("could not send a status reaction");
+                let _ = commands.send(Command::StatusReactionFailed { id, sent, previous });
+            }
+        });
+    }
+
+    /// Puts back what a post showed before a reaction WhatsApp did not take.
+    pub(super) fn status_reaction_failed(
+        &mut self,
+        id: &str,
+        sent: Option<&str>,
+        previous: Option<&str>,
+    ) {
+        let current = self.archive.status(id).ok().flatten();
+        if current.is_some_and(|status| status.reaction.as_deref() == sent) {
+            let _ = self.archive.set_status_reaction(id, previous);
+            self.emit_statuses();
+        }
+        self.emit(Event::Error(
+            crate::i18n::gettext(self.locale, "Could not send the reaction").into_owned(),
+        ));
     }
 
     /// Marks one status viewed here and, when read receipts are on and the
@@ -531,17 +620,45 @@ impl Worker {
             let path = rfd::FileDialog::new()
                 .set_title(crate::i18n::gettext(
                     locale,
-                    "Choose a picture for your status",
+                    "Choose a photo or video for your status",
                 ))
                 .add_filter(
-                    crate::i18n::gettext(locale, "Images"),
-                    &["jpg", "jpeg", "png", "webp", "gif"],
+                    crate::i18n::gettext(locale, "Photos and videos"),
+                    &["jpg", "jpeg", "png", "webp", "gif", "mp4"],
                 )
                 .pick_file();
             let _ = events.send(Event::StatusImagePicked { token, path });
             waker.wake();
         });
     }
+}
+
+/// Uploads a clip and builds its status, with the caption phones show under it.
+async fn status_video(
+    client: &Client,
+    data: Vec<u8>,
+    path: PathBuf,
+    caption: Option<String>,
+) -> Result<(wa::Message, Content), String> {
+    let prepared = prepare_media(client, data, "video/mp4", None, false, None).await?;
+    let (mut message, mut content) = (prepared.message, prepared.content);
+    let Content::Video {
+        caption: shown,
+        media,
+        ..
+    } = &mut content
+    else {
+        return Err("not a video".to_owned());
+    };
+    if media.width.is_none() {
+        return Err("the video could not be read".to_owned());
+    }
+    shown.clone_from(&caption);
+    media.path = Some(path);
+    if let Some(video) = message.video_message.as_option_mut() {
+        video.caption = caption;
+    }
+    Ok((message, content))
 }
 
 #[cfg(test)]
@@ -608,6 +725,7 @@ mod tests {
             background: None,
             viewed: false,
             download_failed: false,
+            reaction: None,
         };
         // Filed without its protobuf, so there is nothing to download from.
         worker.archive.put_status(&status).expect("stored");
@@ -628,6 +746,105 @@ mod tests {
 
     fn jid(id: &str) -> Jid {
         id.parse().expect("a jid")
+    }
+
+    /// A text post by `sender`, filed with the protobuf a reply quotes.
+    fn file_post(worker: &mut Worker, id: &str, sender: &str, from_me: bool) {
+        let mut message = wa::Message::default();
+        message.conversation = Some("Launch day".into());
+        let status = StatusUpdate {
+            id: id.into(),
+            sender: sender.into(),
+            sender_name: None,
+            timestamp: crate::util::now(),
+            from_me,
+            content: crate::model::Content::Text {
+                text: "Launch day".into(),
+                preview: None,
+            },
+            background: None,
+            viewed: false,
+            download_failed: false,
+            reaction: None,
+        };
+        worker.archive.put_status(&status).expect("stored");
+        worker
+            .archive
+            .set_status_raw(id, &message.encode_to_vec())
+            .expect("stored");
+    }
+
+    /// A reply quotes the post from the status feed, and only the post of
+    /// whoever the reply goes to.
+    #[test]
+    fn a_status_reply_quotes_only_the_posters_own_post() {
+        const PEER: &str = super::super::receipt_tests::PEER;
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        file_post(&mut worker, "post", PEER, false);
+        file_post(&mut worker, "mine", "15550001111@s.whatsapp.net", true);
+        let (context, shown) = worker.status_quote(PEER, "post").expect("quotable");
+        assert_eq!(context.stanza_id.as_deref(), Some("post"));
+        assert_eq!(context.participant.as_deref(), Some(PEER));
+        assert_eq!(context.remote_jid.as_deref(), Some("status@broadcast"));
+        assert_eq!(shown.chat.as_deref(), Some(crate::model::STATUS_CHAT));
+        assert!(worker.status_quote("1@s.whatsapp.net", "post").is_err());
+        assert!(worker.status_quote(PEER, "mine").is_err());
+        assert!(worker.status_quote(PEER, "gone").is_err());
+    }
+
+    /// Our reaction made on the phone shows here and goes when taken back;
+    /// someone else's is not ours to show.
+    #[test]
+    fn a_status_reaction_from_the_phone_is_kept_in_step() {
+        const PEER: &str = super::super::receipt_tests::PEER;
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        file_post(&mut worker, "post", PEER, false);
+        let mut react = |emoji: &str, from_me: bool| {
+            let mut key = wa::MessageKey::default();
+            key.id = Some("post".into());
+            let mut reaction = wa::message::ReactionMessage::default();
+            reaction.key = MessageField::some(key);
+            reaction.text = Some(emoji.into());
+            let mut message = wa::Message::default();
+            message.reaction_message = MessageField::some(reaction);
+            let info = MessageInfo {
+                id: "reaction".into(),
+                source: whatsapp_rust::types::message::MessageSource {
+                    chat: Jid::status_broadcast(),
+                    sender: jid(PEER),
+                    is_from_me: from_me,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            worker.ingest_status(&Arc::new(message), &info);
+            let stored = worker.archive.status("post").expect("read");
+            stored.expect("there").reaction
+        };
+        assert_eq!(react("😂", false), None);
+        assert_eq!(react("❤️", true).as_deref(), Some("❤️"));
+        assert_eq!(react("", true), None);
+    }
+
+    /// A reaction WhatsApp did not take is undone, unless a newer one has
+    /// replaced it meanwhile.
+    #[test]
+    fn a_failed_status_reaction_is_undone() {
+        const PEER: &str = super::super::receipt_tests::PEER;
+        let (mut worker, _events, _commands, _wa) = super::super::receipt_tests::worker();
+        file_post(&mut worker, "post", PEER, false);
+        let shown = |worker: &Worker| {
+            let stored = worker.archive.status("post").expect("read");
+            stored.expect("there").reaction
+        };
+        worker
+            .archive
+            .set_status_reaction("post", Some("❤️"))
+            .expect("set");
+        worker.status_reaction_failed("post", Some("😂"), None);
+        assert_eq!(shown(&worker).as_deref(), Some("❤️"), "a newer one stays");
+        worker.status_reaction_failed("post", Some("❤️"), None);
+        assert_eq!(shown(&worker), None);
     }
 
     #[test]

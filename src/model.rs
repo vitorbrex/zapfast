@@ -2488,6 +2488,9 @@ pub struct StatusUpdate {
     /// a retry while the post is live.
     #[serde(default)]
     pub download_failed: bool,
+    /// The emoji we reacted to the post with, from here or from the phone.
+    #[serde(default)]
+    pub reaction: Option<String>,
 }
 
 impl StatusUpdate {
@@ -2514,6 +2517,9 @@ impl StatusUpdate {
 
 /// How long a status update stays in the feed, in seconds.
 pub const STATUS_LIFE_SECS: i64 = 24 * 60 * 60;
+
+/// The chat id WhatsApp gives every status post.
+pub const STATUS_CHAT: &str = "status@broadcast";
 
 /// Which side of a call this account was on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3591,8 +3597,15 @@ pub enum InfoView {
     /// A poll's votes, beside the conversation in the WDS showcase
     /// (`enquete-wds.md` §3). The message is `App::info_poll`.
     PollResults,
+    /// Who received and read one of our messages. The message is
+    /// `App::info_message`.
+    MessageInfo,
     /// Every member of a group, with a search over them.
     Members,
+    /// The look of this conversation alone.
+    ChatTheme,
+    /// A group's invite link, and the ways to hand it over.
+    InviteLink,
 }
 
 /// A list (local label) being made or edited in the Lists panel, next to
@@ -3779,6 +3792,8 @@ pub enum Dialog {
     AddGroupMembers(ChatId),
     /// Confirms revoking a group's invite link for a new one.
     ConfirmResetInviteLink(ChatId),
+    /// Writes an email with a group's invite link.
+    InviteByEmail(ChatId),
     /// Confirms removing someone from a group.
     ConfirmRemoveMember {
         chat: ChatId,
@@ -3964,6 +3979,23 @@ pub fn forward_limit(frequently_forwarded: bool) -> usize {
     }
 }
 
+impl Action {
+    /// The same change of look for `chat` alone. An action that changes
+    /// nothing of the look stays as it is.
+    pub fn for_chat(self, chat: &str) -> Action {
+        match self {
+            Action::SetWallpaperColor(_)
+            | Action::SetWallpaperDoodles(_)
+            | Action::SetWallpaperChoice(_)
+            | Action::SetSentBubble(_)
+            | Action::SetUnreadDot(_)
+            | Action::SelectWallpaperImage(_)
+            | Action::PickWallpaperImage => Action::ForChat(chat.to_owned(), Box::new(self)),
+            other => other,
+        }
+    }
+}
+
 /// Actions queued by views and applied after drawing.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -4001,6 +4033,20 @@ pub enum Action {
     /// Steps through the open poster's statuses.
     NextStatus,
     PreviousStatus,
+    /// Answers a status in its poster's chat, quoting it.
+    ReplyStatus {
+        id: String,
+        sender: ChatId,
+        text: String,
+    },
+    /// Reacts to a status; an empty emoji takes the reaction back.
+    ReactStatus {
+        id: String,
+        sender: ChatId,
+        emoji: String,
+    },
+    /// Opens the viewer at the status a message replied to.
+    OpenQuotedStatus(String),
     /// Opens the status composer, or closes it.
     ComposeStatus,
     /// Posts the composer's text status on its background.
@@ -4088,6 +4134,10 @@ pub enum Action {
     /// Opens the info panel beside the conversation for a chat or a group
     /// member, on its overview.
     OpenInfo(ChatId),
+    /// Opens a member's panel from the group's own, which it can go back to.
+    OpenMember(ChatId),
+    /// Goes back from a member's panel to the group's, where it was left.
+    BackToGroup,
     CloseInfo,
     /// Opens the open chat's pinned-messages list beside it, or closes it.
     TogglePins(ChatId),
@@ -4620,6 +4670,12 @@ pub enum Action {
     MuteAllChannels(bool),
     /// Joins the group of the invite being previewed.
     JoinGroup,
+    /// Asks again for the pictures of people last found without one.
+    RetryMissingAvatars(Vec<ChatId>),
+    /// Shows the keypad to start a chat from a phone number.
+    DialNumber,
+    /// Opens New contact with this number filled in.
+    AddNumber(String),
     /// Gives the New chat dialog's contacts check boxes, to make a group.
     StartNewGroup,
     /// Picks someone for the new group, or lets them go.
@@ -4717,6 +4773,10 @@ pub enum Action {
     SetSentBubble(Option<[u8; 3]>),
     /// Sets the colour of the unread dots; `None` goes back to the green.
     SetUnreadDot(Option<[u8; 3]>),
+    /// Changes the look of one conversation alone.
+    ForChat(ChatId, Box<Action>),
+    /// Gives a conversation the general look back.
+    ClearChatLook(ChatId),
     /// Opens a screen of the chat theme page.
     SetWallpaperView(crate::ui::wallpaper::View),
     /// Asks for an image to use as the chat wallpaper.

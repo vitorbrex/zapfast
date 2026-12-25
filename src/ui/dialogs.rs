@@ -34,7 +34,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         return;
     }
     // WDS: a poll's votes go to the side panel instead (`enquete-wds.md` §3).
-    if matches!(dialog, Dialog::PollResults { .. }) {
+    if matches!(
+        dialog,
+        Dialog::PollResults { .. } | Dialog::MessageInfo { .. }
+    ) {
         app.dialog = None;
         app.actions.push(Action::ShowDialog(dialog));
         return;
@@ -183,6 +186,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 | Dialog::ConfirmRemoveMember { .. }
                 | Dialog::ConfirmCallWithoutProxy { .. }
                 | Dialog::ConfirmJoinCallLink { .. } => 380.0,
+                Dialog::InviteByEmail(_) => 420.0,
             };
             ui.set_width(width.min(room));
             ui.spacing_mut().item_spacing.y = 8.0;
@@ -261,6 +265,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     }
                 }
                 Dialog::ConfirmResetInviteLink(chat) => confirm_reset_invite_link(app, ui, &chat),
+                Dialog::InviteByEmail(chat) => invite_by_email(app, ui, &chat),
                 Dialog::ConfirmRemoveMember { chat, member } => {
                     confirm_remove_member(app, ui, &chat, &member)
                 }
@@ -634,6 +639,10 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
         super::new_group::show(app, ui);
         return;
     }
+    if app.new_chat_dial.is_some() {
+        super::dial::window(app, ui);
+        return;
+    }
     let palette = app.palette;
     title(ui, app, &crate::i18n::gettext(app.locale, "New chat"));
     let width = ui.available_width();
@@ -663,8 +672,16 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(4.0);
     let needle = crate::util::search_key(app.new_chat_search.trim());
     let mut contacts = contact_choices(app, &needle);
+    // Asked of everyone: a chip never offers a known number as a new one.
+    let typed = super::new_chat_panel::typed_number(app, &contacts);
     super::new_group::keep_saved(app, &mut contacts);
     let offer_self = app.offers_self(&needle);
+    if open_first
+        && contacts.is_empty()
+        && let Some(phone) = &typed
+    {
+        super::dial::start(app, phone);
+    }
     if let Some(id) = contacts
         .first()
         .filter(|_| open_first && !needle.is_empty())
@@ -679,14 +696,19 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     // The list is as tall as its rows, up to the space the dialog has, so a
     // search with few matches gives a short list and many give a full one.
     // Its height comes from this frame's rows, not last frame's size.
-    let listed = if contacts.is_empty() && !offer_self {
+    let none = contacts.is_empty() && !offer_self && typed.is_none();
+    let listed = if none {
         1
     } else {
         contacts.len() + usize::from(offer_self)
     };
-    let rows = 2 + listed;
+    let rows = 3 + listed;
     let spacing = ui.spacing().item_spacing.y;
-    let content_height = rows as f32 * theme::ROW_HEIGHT + (rows - 1) as f32 * spacing;
+    let content_height = rows as f32 * theme::ROW_HEIGHT
+        + (rows - 1) as f32 * spacing
+        + typed
+            .as_ref()
+            .map_or(0.0, |phone| super::dial::height(app, phone) + spacing);
     let room = (ui.ctx().content_rect().height() - 328.0).clamp(100.0, 420.0);
     let list_height = content_height.min(room);
     egui::ScrollArea::vertical()
@@ -705,10 +727,20 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
                 app.new_contact_from_list = true;
                 app.actions.push(Action::ShowDialog(Dialog::NewContact));
             }
+            let dial = crate::i18n::gettext(app.locale, "Phone number");
+            if super::chats::action_row(app, ui, Icon::Dialpad, &dial).clicked() {
+                app.actions.push(Action::DialNumber);
+            }
             if offer_self {
                 super::chats::self_row(app, ui);
             }
-            if contacts.is_empty() && !offer_self {
+            if let Some(phone) = &typed {
+                let pointer = super::new_chat_panel::pointer_inside(ui);
+                super::dial::bleed(ui, |ui| {
+                    super::dial::number_row(app, ui, phone, pointer);
+                });
+            }
+            if none {
                 // No row is drawn to forget the one scrolled into view last.
                 ui.ctx()
                     .data_mut(|data| data.remove::<String>(super::chats::revealed_row_id()));
@@ -864,7 +896,9 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
             .clamp(300.0, 800.0)
             .min((height - 48.0).max(1.0)),
     );
-    let heading = if messages.len() == 1 {
+    let heading = if messages.is_empty() {
+        crate::i18n::gettext(app.locale, "Send invite link").into_owned()
+    } else if messages.len() == 1 {
         crate::i18n::gettext(app.locale, "Forward message").into_owned()
     } else {
         crate::i18n::ngettext(
@@ -885,7 +919,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
             .max_rect(ui.available_rect_before_wrap())
             .layout(Layout::bottom_up(Align::Min)),
     );
-    forward_footer(app, &mut footer);
+    forward_footer(app, &mut footer, messages.is_empty());
     let footer_rect = footer.min_rect();
     #[cfg(any(test, feature = "demo"))]
     ui.ctx().data_mut(|data| {
@@ -894,7 +928,11 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
     if app.forward_reviewing {
         theme::text(
             ui,
-            crate::i18n::gettext(app.locale, "Forward to these chats?"),
+            if messages.is_empty() {
+                crate::i18n::gettext(app.locale, "Send to these chats?")
+            } else {
+                crate::i18n::gettext(app.locale, "Forward to these chats?")
+            },
             theme::TextStyle::LabelButton.font(),
             palette.text,
         );
@@ -1067,7 +1105,7 @@ fn forward(app: &mut App, ui: &mut egui::Ui, messages: &[String]) {
     let _ = list;
 }
 
-fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
+fn forward_footer(app: &mut App, ui: &mut egui::Ui, sending: bool) {
     let palette = app.palette;
     if app.forward_reviewing {
         let press = widgets::dialog_footer(
@@ -1075,7 +1113,11 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
             &palette,
             Some(&crate::i18n::gettext(app.locale, "Back")),
             Some((
-                &crate::i18n::gettext(app.locale, "Forward"),
+                &(if sending {
+                    crate::i18n::gettext(app.locale, "Send")
+                } else {
+                    crate::i18n::gettext(app.locale, "Forward")
+                }),
                 widgets::FooterAction::Primary,
             )),
             true,
@@ -1096,7 +1138,11 @@ fn forward_footer(app: &mut App, ui: &mut egui::Ui) {
         )
     } else {
         (
-            crate::i18n::gettext(app.locale, "Forward"),
+            (if sending {
+                crate::i18n::gettext(app.locale, "Send")
+            } else {
+                crate::i18n::gettext(app.locale, "Forward")
+            }),
             Action::ConfirmForward,
         )
     };
@@ -1190,6 +1236,213 @@ fn forward_matches(app: &App, chat: &crate::model::Chat, title: &str, needle: &s
 /// list them outside the locked folder.
 pub(crate) fn forwardable(chat: &crate::model::Chat) -> bool {
     chat.can_send() && !chat.locked
+}
+
+/// The addresses in `typed`, split at commas, or none while one of them
+/// does not read as an address.
+fn email_addresses(typed: &str) -> Option<Vec<String>> {
+    let addresses: Vec<String> = typed
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let plain = |part: &str, extra: &str| {
+        !part.is_empty()
+            && !part.starts_with('.')
+            && !part.ends_with('.')
+            && part
+                .chars()
+                .all(|c| c.is_alphanumeric() || extra.contains(c))
+    };
+    let valid = addresses.iter().all(|address| {
+        address.split_once('@').is_some_and(|(user, host)| {
+            plain(user, "._+-'") && plain(host, ".-") && host.contains('.')
+        })
+    });
+    (valid && !addresses.is_empty()).then_some(addresses)
+}
+
+/// The page that starts an email with the invite: Gmail's in the browser,
+/// or the computer's own email app. Nothing is sent from here.
+fn invite_email_url(gmail: bool, to: &[String], subject: &str, body: &str) -> Option<String> {
+    let to = to.join(",");
+    let mut url = if gmail {
+        reqwest::Url::parse("https://mail.google.com/mail/").ok()?
+    } else {
+        reqwest::Url::parse(&format!("mailto:{to}")).ok()?
+    };
+    if gmail {
+        url.query_pairs_mut()
+            .append_pair("view", "cm")
+            .append_pair("fs", "1")
+            .append_pair("to", &to)
+            .append_pair("su", subject)
+            .append_pair("body", body);
+    } else {
+        url.query_pairs_mut()
+            .append_pair("subject", subject)
+            .append_pair("body", body);
+    }
+    // Email apps read a plus as a plus; one that was typed is %2B by now.
+    let (base, query) = url.as_str().split_once('?')?;
+    Some(format!("{base}?{}", query.replace('+', "%20")))
+}
+
+/// Writes an email with a group's invite link, or copies the link.
+fn invite_by_email(app: &mut App, ui: &mut egui::Ui, id: &str) {
+    use crate::group_admin::LinkState;
+    let palette = app.palette;
+    let locale = app.locale;
+    let l = |text: &'static str| crate::i18n::gettext(locale, text);
+    title(ui, app, &l("Invite to group via email"));
+    let name = app
+        .chat(id)
+        .map(|chat| chat.name.clone())
+        .unwrap_or_default();
+    let state = app
+        .info_invite
+        .as_ref()
+        .filter(|(chat, _)| chat == id)
+        .map(|(_, state)| state.clone());
+    if state.is_none() {
+        app.actions.push(Action::FetchInviteLink(id.to_owned()));
+    }
+    let link = match &state {
+        Some(LinkState::Known(link)) => Some(link.as_str().to_owned()),
+        _ => None,
+    };
+    ui.spacing_mut().item_spacing.y = 0.0;
+    theme::paragraph(
+        ui,
+        l("Send a link to join the group “{group}”.").replace("{group}", &name),
+        theme::TextStyle::Body.font(),
+        palette.secondary,
+    );
+    ui.add_space(16.0);
+    let mut typed = std::mem::take(&mut app.invite_emails);
+    let was_empty = typed.is_empty();
+    let addresses = email_addresses(&typed);
+    let label = l("Email address");
+    let help = l("Enter one or more email addresses, separated by commas.");
+    let entry = widgets::form_field(
+        ui,
+        &palette,
+        widgets::Field {
+            label: &label,
+            icon: Some(Icon::Mail),
+            help: Some(&help),
+            ..widgets::Field::default()
+        },
+        egui::TextEdit::singleline(&mut typed).id(invite_emails_id()),
+        None,
+    );
+    widgets::form_field_empty(ui, &entry, was_empty);
+    if ui.memory(|memory| memory.focused().is_none()) {
+        entry.request_focus();
+    }
+    app.invite_emails = typed;
+    ui.add_space(16.0);
+    let ready = addresses.zip(link.clone());
+    let mut start = None;
+    ui.add_enabled_ui(ready.is_some(), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+            if widgets::ds_primary_button(ui, &palette, &l("Send with Gmail")).clicked() {
+                start = Some(true);
+            }
+            if widgets::ds_secondary_button(ui, &palette, &l("Open email app")).clicked() {
+                start = Some(false);
+            }
+        });
+    });
+    if let (Some(gmail), Some((to, link))) = (start, ready) {
+        let subject = l("Join the group “{group}” on WhatsApp").replace("{group}", &name);
+        let body = l("Open this link to join the WhatsApp group “{group}”: {link}")
+            .replace("{link}", &link)
+            .replace("{group}", &name);
+        if let Some(url) = invite_email_url(gmail, &to, &subject, &body) {
+            app.actions.push(Action::OpenUrl(url));
+        }
+    }
+    ui.add_space(24.0);
+    theme::text(
+        ui,
+        l("Or copy the group's invite link:"),
+        theme::TextStyle::Body.font(),
+        palette.secondary,
+    );
+    ui.add_space(8.0);
+    let picture = app.avatar(id);
+    egui::Frame::new()
+        .fill(palette.surface)
+        .corner_radius(12.0)
+        .inner_margin(12.0)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let side = 40.0;
+                let width = ui.available_width() - widgets::avatar_size::LG - side - 24.0;
+                widgets::avatar(
+                    ui,
+                    &palette,
+                    &name,
+                    id,
+                    widgets::avatar_size::LG,
+                    picture.as_deref(),
+                );
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    widgets::line(
+                        ui,
+                        &name,
+                        theme::TextStyle::LabelButton.font(),
+                        palette.text,
+                        width,
+                        1,
+                    )
+                    .show(ui, palette.text);
+                    let shown = match (&link, &state) {
+                        (Some(link), _) => link.clone(),
+                        (None, Some(LinkState::Failed(failure))) => {
+                            failure.link_message(locale).to_string()
+                        }
+                        _ => l("Getting the link…").into_owned(),
+                    };
+                    widgets::line(
+                        ui,
+                        &shown,
+                        theme::TextStyle::Secondary.font(),
+                        palette.secondary,
+                        width,
+                        2,
+                    )
+                    .show(ui, palette.secondary);
+                });
+                let copied = ui
+                    .add_enabled_ui(link.is_some(), |ui| {
+                        theme::icon_button_sized(
+                            ui,
+                            Icon::Copy,
+                            side,
+                            20.0,
+                            palette.link,
+                            palette.text,
+                            &l("Copy link"),
+                        )
+                    })
+                    .inner;
+                if copied.clicked() {
+                    app.actions.push(Action::CopyInviteLink(id.to_owned()));
+                }
+            });
+        });
+}
+
+/// The invite's email address field, for tests.
+pub fn invite_emails_id() -> egui::Id {
+    egui::Id::unique("invite_emails")
 }
 
 fn title(ui: &mut egui::Ui, app: &mut App, label: &str) {
@@ -3159,6 +3412,46 @@ pub(super) fn danger_button(ui: &mut egui::Ui, app: &mut App, label: &str) -> eg
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn invite_emails_are_checked_before_an_email_opens() {
+        use super::{email_addresses, invite_email_url};
+        assert_eq!(
+            email_addresses(" ana@example.com, bo+x@mail.example.org ;"),
+            Some(vec![
+                "ana@example.com".to_owned(),
+                "bo+x@mail.example.org".to_owned()
+            ])
+        );
+        for typed in [
+            "",
+            " , ",
+            "ana",
+            "ana@",
+            "@example.com",
+            "ana@example",
+            "a b@example.com",
+            "ana@example.com?bcc=x@example.com",
+        ] {
+            assert_eq!(email_addresses(typed), None, "{typed:?}");
+        }
+        let to = ["bo+x@example.com".to_owned()];
+        let gmail = invite_email_url(true, &to, "Join us", "a & b").unwrap();
+        assert!(
+            gmail.starts_with("https://mail.google.com/mail/?"),
+            "{gmail}"
+        );
+        assert!(gmail.contains("bo%2Bx%40example.com"), "{gmail}");
+        assert!(
+            gmail.contains("Join%20us") && gmail.contains("a%20%26%20b"),
+            "{gmail}"
+        );
+        let mail = invite_email_url(false, &to, "Join us", "a & b").unwrap();
+        assert!(
+            mail.starts_with("mailto:bo+x@example.com?subject=Join%20us&"),
+            "{mail}"
+        );
+    }
+
     /// An app over a temporary home the caller keeps alive for the test.
     fn forward_app() -> (tempfile::TempDir, crate::app::App) {
         let root = tempfile::tempdir().unwrap();

@@ -91,6 +91,8 @@ pub struct Account {
     pub(crate) business: HashMap<String, crate::business::Business>,
     /// When each account was last asked for its business profile.
     pub(crate) business_asked: HashMap<String, Instant>,
+    /// What is known of the numbers typed to start a chat, by their digits.
+    pub(crate) numbers: HashMap<String, NumberCheck>,
     /// When each picture was last revalidated, by id and size, so opening a
     /// chat again within `AVATAR_REVALIDATE` does not ask WhatsApp again.
     pub(crate) avatar_revalidations: HashMap<(String, bool), Instant>,
@@ -180,6 +182,11 @@ pub struct Account {
     /// The poster whose statuses the viewer shows, and where in them it is.
     pub status_viewer: Option<ChatId>,
     pub status_index: usize,
+    /// The posters in the order the list had them when the viewer opened, so
+    /// stepping past a run's end follows it even as posts turn "Viewed".
+    pub status_queue: Vec<ChatId>,
+    /// What is typed under the status in the viewer, for its poster.
+    pub status_reply: String,
     /// The video statuses already asked for when the viewer reached them,
     /// so a post drawn every frame asks once.
     pub status_videos_asked: std::collections::HashSet<String>,
@@ -211,12 +218,31 @@ pub struct Account {
 }
 
 /// A status draft as the composer holds it.
+/// What is known of a number typed to start a chat.
+pub(crate) enum NumberCheck {
+    Asked(Instant),
+    /// On WhatsApp: its chat, and the name of a verified business.
+    Found {
+        id: String,
+        name: Option<String>,
+    },
+    Missing,
+    Failed(Instant),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusDraft {
     pub text: String,
     pub background: u32,
     pub image: Option<PathBuf>,
     pub caption: String,
+}
+
+/// Whether a file picked for a status is posted as a video. Only MP4 plays on
+/// every phone, and nothing here converts another kind.
+pub fn status_is_video(path: &std::path::Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("mp4"))
 }
 
 impl Account {
@@ -228,6 +254,11 @@ impl Account {
             image: self.status_image.clone(),
             caption: self.status_caption.clone(),
         }
+    }
+
+    /// Whether the status being composed is a video, by the file picked.
+    pub fn status_draft_is_video(&self) -> bool {
+        self.status_image.as_deref().is_some_and(status_is_video)
     }
 
     /// Forgets the status composer's draft once its post is answered.
@@ -300,6 +331,7 @@ impl Account {
             avatar_full_requests: HashSet::new(),
             business: HashMap::new(),
             business_asked: HashMap::new(),
+            numbers: HashMap::new(),
             avatar_revalidations: HashMap::new(),
             played_told: HashSet::new(),
             download_progress: HashMap::new(),
@@ -356,6 +388,8 @@ impl Account {
             statuses_loaded: false,
             status_viewer: None,
             status_index: 0,
+            status_queue: Vec::new(),
+            status_reply: String::new(),
             status_videos_asked: std::collections::HashSet::new(),
             status_composing: false,
             status_text: String::new(),
@@ -470,6 +504,29 @@ impl Account {
             });
         }
         None
+    }
+
+    /// Asks who has a typed number: once, and again only after a failure or
+    /// an answer that never came.
+    pub(crate) fn request_number(&mut self, phone: &str, now: Instant) {
+        let wait = match self.numbers.get(phone) {
+            None => Duration::ZERO,
+            Some(NumberCheck::Failed(at)) => {
+                Duration::from_secs(10).saturating_sub(now.duration_since(*at))
+            }
+            Some(NumberCheck::Asked(at)) => {
+                Duration::from_secs(30).saturating_sub(now.duration_since(*at))
+            }
+            Some(NumberCheck::Found { .. } | NumberCheck::Missing) => return,
+        };
+        if !wait.is_zero() {
+            return;
+        }
+        self.numbers
+            .insert(phone.to_owned(), NumberCheck::Asked(now));
+        self.backend.send(crate::backend::Command::LookupNumber {
+            phone: phone.to_owned(),
+        });
     }
 
     /// Asks for an account's business profile, at most once per

@@ -217,6 +217,10 @@ msgstr ""
 msgid "Yesterday"
 msgstr ""
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr ""
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4224,3 +4228,350 @@ msgstr ""
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr ""
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr ""
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr ""
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr ""
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr ""
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr ""
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr ""
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr ""
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr ""
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr ""
+
+msgid "Community info"
+msgstr ""
+
+msgid "Edit contact"
+msgstr ""
+
+msgid "typing…"
+msgstr ""
+
+msgid "Read more"
+msgstr ""
+
+msgid "Add to contacts"
+msgstr ""
+
+msgid "Call"
+msgstr ""
+
+msgid "Invite to group via email"
+msgstr ""
+
+msgid "View all ({} more)"
+msgstr ""
+
+msgid "Search members"
+msgstr ""
+
+msgid "View media from all chats"
+msgstr ""
+
+msgid "info tab"
+msgstr ""
+
+msgid "Chat with {name}"
+msgstr ""
+
+msgid "View cover photo"
+msgstr ""
+
+msgid "Edit cover"
+msgstr ""
+
+msgid "Change cover"
+msgstr ""
+
+msgid "Remove cover"
+msgstr ""
+
+msgid "Open now"
+msgstr ""
+
+msgid "Closed now"
+msgstr ""
+
+msgid "By appointment only"
+msgstr ""
+
+msgid "business hours"
+msgstr ""
+
+msgid "Open 24 hours"
+msgstr ""
+
+msgid "Business account"
+msgstr ""
+
+msgid "Business hours"
+msgstr ""
+
+msgid "Olive"
+msgstr ""
+
+msgid "Gray"
+msgstr ""
+
+msgid "Color"
+msgstr ""
+
+msgid "My status"
+msgstr ""
+
+msgid "Viewed"
+msgstr ""
+
+msgid "No updates"
+msgstr ""
+
+msgid "Status updates from your contacts, and the ones you post, appear here for 24 hours."
+msgstr ""
+
+msgid "Reading this account's status updates."
+msgstr ""
+
+msgid "1 update"
+msgstr ""
+
+msgid "{count} updates"
+msgstr ""
+
+msgid "{count} new"
+msgstr ""
+
+msgid "Previous"
+msgstr ""
+
+msgid "Downloading the picture…"
+msgstr ""
+
+msgid "Could not download the picture"
+msgstr ""
+
+msgid "Downloading the video…"
+msgstr ""
+
+msgid "Could not download the video"
+msgstr ""
+
+msgid "Share status updates"
+msgstr ""
+
+msgid "Share photos, videos and text that disappear after 24 hours."
+msgstr ""
+
+msgid "Text status"
+msgstr ""
+
+msgid "Photo and video"
+msgstr ""
+
+msgid "New status"
+msgstr ""
+
+msgid "Remove the video"
+msgstr ""
+
+msgid "Remove the picture"
+msgstr ""
+
+msgid "Post"
+msgstr ""
+
+msgid "Caption"
+msgstr ""
+
+msgid "Type a status"
+msgstr ""
+
+msgid "Add a photo or video"
+msgstr ""
+
+msgid "Choose a photo or video for your status"
+msgstr ""
+
+msgid "Photos and videos"
+msgstr ""
+
+msgid "Send invite link"
+msgstr ""
+
+msgid "Send to these chats?"
+msgstr ""
+
+msgid "Search chats"
+msgstr ""
+
+msgid "No writable chats found"
+msgstr ""
+
+msgid "A native WhatsApp client built with Rust, egui, fastframe and whatsapp-rust. Messages are end-to-end encrypted on this device."
+msgstr ""
+
+msgid "Clear chat with {name}?"
+msgstr ""
+
+msgid "Every message, including downloaded media, is removed from this computer and your phone. The chat itself stays. This cannot be undone."
+msgstr ""
+
+msgid "Remove image?"
+msgstr ""
+
+msgid "It leaves your list of wallpapers."
+msgstr ""
+
+msgid "Delete this list?"
+msgstr ""
+
+msgid "The list \"{name}\" goes away here and in WhatsApp on your phone. Its chats stay where they are."
+msgstr ""
+
+msgid "The list \"{name}\" goes away. Its chats stay where they are."
+msgstr ""
+
+msgid "Delete list"
+msgstr ""
+
+msgid "Unpin this message?"
+msgstr ""
+
+msgid "It leaves the pinned messages of this chat for everyone. The message stays in the chat."
+msgstr ""
+
+msgid "Calls don't use your proxy. WhatsApp's call servers will see this computer's address."
+msgstr ""
+
+msgid "Call without the proxy?"
+msgstr ""
+
+msgid "Call anyway"
+msgstr ""
+
+msgid "This link joins a video call. Your microphone and camera turn on as you join."
+msgstr ""
+
+msgid "This link joins a voice call. Your microphone turns on as you join."
+msgstr ""
+
+msgid "Join the call?"
+msgstr ""
+
+msgid "Join"
+msgstr ""
+
+msgid "Also archive this channel"
+msgstr ""
+
+msgid "Also archive this group"
+msgstr ""
+
+msgid "Phone"
+msgstr ""
+
+msgid "Enter a valid phone number"
+msgstr ""
+
+msgid "Country"
+msgstr ""
+
+msgid "Sync contact to phone"
+msgstr ""
+
+msgid "Search country"
+msgstr ""
+
+msgid "No country found"
+msgstr ""
+
+msgid "Pinned messages"
+msgstr ""
+
+msgid "Go to message"
+msgstr ""
+
+msgid "Play video"
+msgstr ""
+
+msgid "Open photo"
+msgstr ""
+
+msgid "Send link via WhatsApp"
+msgstr ""
+
+msgid "Invite via email"
+msgstr ""
+
+msgid "An admin must approve people who open this link. To change this, open the group permissions."
+msgstr ""
+
+msgid "People can join with this link without an admin's approval. To change this, open the group permissions."
+msgstr ""
+
+msgid "Send a link to join the group “{group}”."
+msgstr ""
+
+msgid "Email address"
+msgstr ""
+
+msgid "Enter one or more email addresses, separated by commas."
+msgstr ""
+
+msgid "Send with Gmail"
+msgstr ""
+
+msgid "Open email app"
+msgstr ""
+
+msgid "Join the group “{group}” on WhatsApp"
+msgstr ""
+
+msgid "Open this link to join the WhatsApp group “{group}”: {link}"
+msgstr ""
+
+msgid "Or copy the group's invite link:"
+msgstr ""
+
+msgid "Group · {} member"
+msgid_plural "Group · {} members"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{} group in common"
+msgid_plural "{} groups in common"
+msgstr[0] ""
+msgstr[1] ""

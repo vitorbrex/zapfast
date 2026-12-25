@@ -1993,10 +1993,16 @@ fn message_info_sample(app: &mut App, recorded: bool) {
         },
     });
     app.receipts_watch = Some((chat.into(), id.clone()));
-    app.dialog = Some(Dialog::MessageInfo {
+    show_message_info(app, chat, id);
+}
+
+fn show_message_info(app: &mut App, chat: &str, message: String) {
+    app.open_chat = Some(chat.into());
+    app.info = Some(InfoPanel {
         chat: chat.into(),
-        message: id,
+        view: InfoView::MessageInfo,
     });
+    app.info_message = Some(message);
 }
 
 /// The Updates page's sample: our own post, a person with one post seen
@@ -2046,6 +2052,7 @@ fn fill_statuses(app: &mut App) {
             background: Some(BACKGROUNDS[(minutes as usize) % BACKGROUNDS.len()]),
             viewed,
             download_failed: false,
+            reaction: None,
         }
     };
     let picture = |path: Option<std::path::PathBuf>, caption: Option<&str>| {
@@ -2139,6 +2146,7 @@ fn rtl_statuses_sample(app: &mut App) {
         background: Some(crate::ui::updates::BACKGROUNDS[2]),
         viewed: false,
         download_failed: false,
+        reaction: None,
     };
     app.statuses.retain(|status| status.sender != SAMPLES[3].id);
     app.statuses
@@ -3237,6 +3245,26 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.app_lock.form = Some(form);
             }
             "new-chat" => app.dialog = Some(crate::model::Dialog::NewChat),
+            // A number typed in New chat's search or on its keypad: none yet,
+            // someone who is in no contact, and nobody on WhatsApp.
+            "new-chat-number" | "dial" | "dial-found" | "dial-missing" => {
+                app.dialog = Some(crate::model::Dialog::NewChat);
+                let phone = "12015550123".to_owned();
+                let check = if part == "dial-missing" {
+                    crate::account::NumberCheck::Missing
+                } else {
+                    crate::account::NumberCheck::Found {
+                        id: format!("{phone}@s.whatsapp.net"),
+                        name: Some("Harbor Books".to_owned()),
+                    }
+                };
+                app.numbers.insert(phone, check);
+                match part {
+                    "new-chat-number" => app.new_chat_search = "+1 201 555 0123".into(),
+                    "dial" => app.new_chat_dial = Some(String::new()),
+                    _ => app.new_chat_dial = Some("+12015550123".into()),
+                }
+            }
             // New group: two people picked and a third being looked for,
             // then the group being named.
             "new-group" | "new-group-name" | "new-group-creating" => {
@@ -3338,10 +3366,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 message.status = crate::model::Delivery::Read;
                 message.delivered_at = Some(message.timestamp + 4);
                 message.read_at = Some(message.timestamp + 3 * 60);
-                app.dialog = Some(Dialog::MessageInfo {
-                    chat: chat.into(),
-                    message: message.id.clone(),
-                });
+                let id = message.id.clone();
+                show_message_info(app, chat, id);
             }
             "disappearing" => {
                 let chat = app
@@ -3684,6 +3710,35 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     "wallpaper-dot" => View::Dot,
                     _ => View::Theme,
                 };
+            }
+            // The theme of one conversation, in its info pane.
+            "theme-panel"
+            | "theme-panel-all"
+            | "theme-panel-wallpaper"
+            | "theme-panel-bubble"
+            | "theme-panel-dot"
+            | "theme-panel-sound"
+            | "theme-panel-applied" => {
+                use crate::ui::wallpaper::View;
+                info_sample(app, SAMPLES[0].id, InfoView::ChatTheme);
+                app.wallpaper_view = match part {
+                    "theme-panel-all" => View::AllThemes,
+                    "theme-panel-wallpaper" => View::Wallpaper,
+                    "theme-panel-bubble" => View::Bubble,
+                    "theme-panel-dot" => View::Dot,
+                    "theme-panel-sound" => View::Sound,
+                    _ => View::Theme,
+                };
+                if part == "theme-panel-applied" {
+                    let theme = crate::wallpaper::THEMES[3];
+                    let mut look = app.settings.look(None);
+                    look.wallpaper_choice = Some(theme.choice);
+                    look.show_wallpaper = theme.doodles;
+                    look.sent_bubble = Some(theme.bubble);
+                    look.unread_dot = Some(crate::wallpaper::BUBBLES[8]);
+                    let chat = SAMPLES[0].id.to_owned();
+                    app.account_mut().settings.chat_looks.insert(chat, look);
+                }
             }
             // The chat list with the unread dots in one colour of the picker
             // (`dot-color=8`).
@@ -4068,6 +4123,17 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     }
                     _ => {}
                 }
+                if let Some(sender) = app.status_viewer.clone() {
+                    app.status_queue = crate::ui::updates::queue(&app.statuses, &sender);
+                }
+                // The picture shows the heart as given, the others as offered.
+                if let Some(post) = app
+                    .statuses
+                    .iter_mut()
+                    .find(|post| post.id == "status-grace")
+                {
+                    post.reaction = Some("❤️".into());
+                }
             }
             "call-video" => call_sample(app, false, true),
             "call-video-incoming" => call_sample(app, true, true),
@@ -4203,6 +4269,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                         let mut place = found.swap_remove(0);
                         if part == "location-number" {
                             place.missing_number = Some("221".into());
+                            place.label.name = Some("221 Baker Street".into());
                         }
                         app.place_search.choose(place)
                     }
@@ -4375,6 +4442,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             | "group-permissions"
             | "group-add-members"
             | "group-reset-link"
+            | "group-invite-link"
+            | "group-invite-email"
+            | "group-member-info"
             | "group-remove-member" => {
                 // Family, which we run: its invite link, its permissions, a
                 // member's menu, and the dialogs its actions open.
@@ -4382,6 +4452,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.open_chat = Some(group.to_owned());
                 let view = if part == "group-permissions" {
                     InfoView::Permissions
+                } else if part == "group-invite-link" {
+                    InfoView::InviteLink
                 } else {
                     InfoView::Overview
                 };
@@ -4407,6 +4479,15 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     }
                     "group-reset-link" => {
                         app.dialog = Some(Dialog::ConfirmResetInviteLink(group.to_owned()))
+                    }
+                    "group-invite-email" => {
+                        app.dialog = Some(Dialog::InviteByEmail(group.to_owned()))
+                    }
+                    // A member opened from the group, which the arrow goes
+                    // back to.
+                    "group-member-info" => {
+                        info_sample(app, JONAS, InfoView::Overview);
+                        app.info_from = Some((group.to_owned(), InfoView::Overview, String::new()));
                     }
                     "group-remove-member" => {
                         app.dialog = Some(Dialog::ConfirmRemoveMember {
@@ -5274,6 +5355,29 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     app.editing = Some(id);
                 }
                 app.focus_composer = true;
+            }
+            // An answer half written, one of our messages edited over it, and
+            // the answer back with its quote once the edit is cancelled.
+            "reply-kept" | "reply-kept-editing" | "reply-kept-cancelled" => {
+                let chat = SAMPLES[0].id;
+                app.open_chat = Some(chat.to_owned());
+                let last_text = |own: bool| {
+                    let conversation = app.conversations.get(chat)?;
+                    conversation.messages.iter().rev().find_map(|message| {
+                        (message.from_me == own && matches!(message.content, Content::Text { .. }))
+                            .then(|| message.id.clone())
+                    })
+                };
+                if let (Some(theirs), Some(own)) = (last_text(false), last_text(true)) {
+                    app.composer = "Sounds good, I will bring".to_owned();
+                    app.actions.push(crate::model::Action::Reply(theirs));
+                    if part != "reply-kept" {
+                        app.actions.push(crate::model::Action::Edit(own));
+                    }
+                    if part == "reply-kept-cancelled" {
+                        app.actions.push(crate::model::Action::CancelEdit);
+                    }
+                }
             }
             // Reading back through the first chat, away from its end: the
             // button back to the newest message shows.
@@ -7776,9 +7880,13 @@ mod tests {
             let ctx = egui::Context::default();
             app.attach(&ctx);
             render(&mut app, &ctx);
-            let Some(Dialog::MessageInfo { chat, message }) = app.dialog.clone() else {
-                panic!("{page}: no message info");
-            };
+            let chat = app
+                .info
+                .as_ref()
+                .expect("message info is open")
+                .chat
+                .clone();
+            let message = app.info_message.clone().expect("it has a message");
             let id = crate::ui::conversation::bubble_id(&chat, &message);
             let viewport = ctx
                 .data(|data| data.get_temp::<egui::Rect>(id.with("message-info-viewport")))
@@ -12429,6 +12537,10 @@ mod tests {
             "settings-app-lock",
             "settings-app-lock-on",
             "new-chat",
+            "new-chat-number",
+            "dial",
+            "dial-found",
+            "dial-missing",
             "new-group",
             "new-group-name",
             "new-group-creating",
@@ -12459,6 +12571,13 @@ mod tests {
             "message-info-unknown",
             "message-info-partial",
             "message-info-direct",
+            "theme-panel",
+            "theme-panel-all",
+            "theme-panel-wallpaper",
+            "theme-panel-bubble",
+            "theme-panel-dot",
+            "theme-panel-sound",
+            "theme-panel-applied",
             "motion",
             "motion-playing",
             "motion-preview",
@@ -12554,6 +12673,9 @@ mod tests {
             "group-permissions",
             "group-add-members",
             "group-reset-link",
+            "group-invite-link",
+            "group-invite-email",
+            "group-member-info",
             "group-remove-member",
             "forward",
             "forward-selected",
@@ -12654,6 +12776,9 @@ mod tests {
             "private-reply-locked-source",
             "private-reply-locked-source,light",
             "edit",
+            "reply-kept",
+            "reply-kept-editing",
+            "reply-kept-cancelled",
             "unsent-voice",
             "transfers",
             "scrolled",
@@ -13416,6 +13541,10 @@ mod tests {
         assert!(
             !labels.contains(&"Copy text"),
             "the whole-message item gives way to Copy: {labels:?}"
+        );
+        assert!(
+            !labels.contains(&"Forward") && !labels.contains(&"Reply"),
+            "the menu is about the text, not the message: {labels:?}"
         );
         let copy = output
             .platform_output
@@ -14482,6 +14611,53 @@ mod tests {
         assert!(app.new_group.is_none());
     }
 
+    /// The keypad types a number, shows who has it, opens their chat, and
+    /// hands the number to New contact.
+    #[test]
+    fn the_keypad_finds_a_person_and_opens_or_adds_them() {
+        use crate::model::Action;
+        use egui::accesskit::Role;
+        let (mut app, ctx) = new_group_dialog();
+        app.apply(Action::DialNumber, &ctx);
+        render(&mut app, &ctx);
+        for digit in ["+", "1", "2", "0", "1", "5", "5", "5", "0", "1", "2", "3"] {
+            press_labelled(&mut app, &ctx, digit, Role::Button);
+        }
+        assert_eq!(app.new_chat_dial.as_deref(), Some("+12015550123"));
+        press_labelled(&mut app, &ctx, "Delete digit", Role::Button);
+        assert_eq!(app.new_chat_dial.as_deref(), Some("+1201555012"));
+        press_labelled(&mut app, &ctx, "3", Role::Button);
+
+        app.numbers
+            .insert("12015550123".into(), crate::account::NumberCheck::Missing);
+        render(&mut app, &ctx);
+        assert!(
+            accessible_nodes(&mut app, &ctx, Vec::new())
+                .iter()
+                .all(|(name, _, _)| !name.starts_with("Message +")),
+            "nobody to open"
+        );
+
+        app.numbers.insert(
+            "12015550123".into(),
+            crate::account::NumberCheck::Found {
+                id: "12015550123@s.whatsapp.net".into(),
+                name: None,
+            },
+        );
+        press_labelled(&mut app, &ctx, "Add contact", Role::Button);
+        assert_eq!(app.dialog, Some(Dialog::NewContact));
+        assert_eq!(app.new_contact_phone, "2015550123");
+
+        app.apply(Action::ShowDialog(Dialog::NewChat), &ctx);
+        app.apply(Action::DialNumber, &ctx);
+        app.new_chat_dial = Some("+12015550123".into());
+        render(&mut app, &ctx);
+        press_labelled(&mut app, &ctx, "Message +1 201-555-0123", Role::Button);
+        assert_eq!(app.open_chat.as_deref(), Some("12015550123@s.whatsapp.net"));
+        assert!(app.new_chat_dial.is_none(), "the keypad closes");
+    }
+
     /// A phone number that is in no contact can still be messaged from New
     /// chat: the list offers a row for it, and a number a contact has does not.
     #[test]
@@ -15139,6 +15315,146 @@ mod tests {
         assert_eq!(visible("Countess of Lovelace"), 0);
     }
 
+    /// A status viewer page that hands over the commands it sends.
+    fn status_page(
+        page: &str,
+    ) -> (
+        App,
+        egui::Context,
+        tokio::sync::mpsc::UnboundedReceiver<crate::backend::Command>,
+    ) {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some(page));
+        let (backend, commands) = crate::backend::Backend::recording();
+        app.backend = backend;
+        for _ in 0..4 {
+            render(&mut app, &ctx);
+        }
+        (app, ctx, commands)
+    }
+
+    /// Typing under a status and pressing Enter sends the text to its poster,
+    /// quoting the post, and empties the field.
+    #[test]
+    fn a_status_reply_goes_to_the_poster_with_the_post_quoted() {
+        use crate::backend::Command;
+        let (mut app, ctx, mut commands) = status_page("updates-viewer");
+        let field = ctx
+            .read_response(crate::ui::updates::reply_field_id())
+            .expect("the reply field")
+            .rect
+            .center();
+        let shown = (app.status_viewer.clone(), app.status_index);
+        press_at(&mut app, &ctx, field);
+        assert_eq!(
+            (app.status_viewer.clone(), app.status_index),
+            shown,
+            "the reply field does not step to another post"
+        );
+        frame_with(&mut app, &ctx, vec![egui::Event::Text("Well done".into())]);
+        assert_eq!(app.status_reply, "Well done");
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        render(&mut app, &ctx);
+        assert!(app.status_reply.is_empty());
+        let sent = std::iter::from_fn(|| commands.try_recv().ok())
+            .find_map(|command| match command {
+                Command::SendText {
+                    chat,
+                    text,
+                    quoting,
+                    ..
+                } => Some((chat, text, quoting)),
+                _ => None,
+            })
+            .expect("the reply is sent");
+        assert_eq!(sent.0, SAMPLES[0].id);
+        assert_eq!(sent.1, "Well done");
+        let quote = sent.2.expect("the post is quoted");
+        assert_eq!(quote.id, "status-ada-2");
+        assert_eq!(quote.chat.as_deref(), Some(crate::model::STATUS_CHAT));
+    }
+
+    /// The first Escape leaves the reply field with its text; the next one
+    /// closes the viewer.
+    #[test]
+    fn escape_leaves_the_status_reply_before_the_viewer() {
+        let (mut app, ctx, _commands) = status_page("updates-viewer");
+        let field = ctx
+            .read_response(crate::ui::updates::reply_field_id())
+            .expect("the reply field")
+            .rect
+            .center();
+        press_at(&mut app, &ctx, field);
+        frame_with(&mut app, &ctx, vec![egui::Event::Text("Hold on".into())]);
+        let escape = || vec![key(egui::Key::Escape, egui::Modifiers::NONE)];
+        frame_with(&mut app, &ctx, escape());
+        render(&mut app, &ctx);
+        assert!(app.status_viewer.is_some());
+        assert_eq!(app.status_reply, "Hold on");
+        frame_with(&mut app, &ctx, escape());
+        render(&mut app, &ctx);
+        assert!(app.status_viewer.is_none());
+    }
+
+    /// The heart sends a heart, or takes back the one already given.
+    #[test]
+    fn the_status_heart_reacts_and_takes_the_reaction_back() {
+        use crate::backend::Command;
+        for (page, wanted) in [("updates-viewer", "❤️"), ("updates-picture", "")] {
+            let (mut app, ctx, mut commands) = status_page(page);
+            let heart = ctx
+                .read_response(crate::ui::updates::heart_id())
+                .expect("the heart")
+                .rect
+                .center();
+            press_at(&mut app, &ctx, heart);
+            let sent: Vec<String> = std::iter::from_fn(|| commands.try_recv().ok())
+                .filter_map(|command| match command {
+                    Command::ReactStatus { emoji, .. } => Some(emoji),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(sent, [wanted], "{page}");
+        }
+    }
+
+    /// A click beside the arrow, well away from its circle, steps too, and
+    /// after someone's last post the next person's first one opens.
+    #[test]
+    fn a_click_beside_the_arrow_steps_on_to_the_next_person() {
+        let (mut app, ctx, _commands) = status_page("updates-viewer");
+        let card = ctx
+            .data(|data| data.get_temp::<egui::Rect>(crate::ui::updates::card_rect_id()))
+            .expect("the post");
+        let queue = app.status_queue.clone();
+        let at = queue
+            .iter()
+            .position(|sender| Some(sender) == app.status_viewer.as_ref())
+            .expect("in the queue");
+        // Ada's second post is the last one of hers.
+        press_at(
+            &mut app,
+            &ctx,
+            egui::pos2(card.right() - 20.0, card.top() + card.height() * 0.2),
+        );
+        assert_eq!(app.status_viewer.as_ref(), queue.get(at + 1));
+        assert_eq!(app.status_index, 0);
+        press_at(
+            &mut app,
+            &ctx,
+            egui::pos2(card.left() + 20.0, card.top() + card.height() * 0.2),
+        );
+        assert_eq!(app.status_viewer.as_ref(), queue.get(at));
+        assert_eq!(app.status_index, 1);
+    }
+
     /// #1409: an Arabic text status, and an Arabic caption under a picture,
     /// read right to left: the first word is drawn rightmost, every row
     /// follows the bidi algorithm, and the text stays centred on the card.
@@ -15389,7 +15705,7 @@ mod tests {
     #[test]
     fn group_management_is_offered_by_role() {
         use crate::ui::info::{
-            add_members_row_id, invite_link_id, member_menu_id, permissions_row_id, reset_link_id,
+            add_members_row_id, invite_row_id, member_menu_id, permissions_row_id, reset_link_id,
         };
         for (page, permissions, add, link, reset, menus) in [
             ("group-admin", true, true, true, true, true),
@@ -15425,13 +15741,22 @@ mod tests {
                 "{page}: permissions"
             );
             assert_eq!(drawn(add_members_row_id()), add, "{page}: add members");
-            assert_eq!(drawn(invite_link_id()), link, "{page}: the link");
-            assert_eq!(drawn(reset_link_id()), reset, "{page}: reset");
+            assert_eq!(drawn(invite_row_id()), link, "{page}: the link");
             assert_eq!(drawn(member_menu_id(JONAS)), menus, "{page}: member menus");
             assert!(
                 !drawn(member_menu_id(ME)),
                 "{page}: never a menu for ourselves"
             );
+            // Resetting the link is on its own panel, for admins.
+            if link {
+                app.info.as_mut().unwrap().view = InfoView::InviteLink;
+                render(&mut app, &ctx);
+                render(&mut app, &ctx);
+                let drawn = ctx
+                    .data(|data| data.get_temp::<egui::Rect>(reset_link_id()))
+                    .is_some();
+                assert_eq!(drawn, reset, "{page}: reset");
+            }
         }
     }
 
@@ -15444,7 +15769,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.attach(&ctx);
         app.backend.record_demo_commands();
-        apply_flags(&mut app, Some("group-admin"));
+        apply_flags(&mut app, Some("group-invite-link"));
         app.info_invite = None;
         render(&mut app, &ctx);
         render(&mut app, &ctx);
@@ -15489,7 +15814,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.attach(&ctx);
         app.backend.record_demo_commands();
-        apply_flags(&mut app, Some("group-admin"));
+        apply_flags(&mut app, Some("group-invite-link"));
         for _ in 0..3 {
             frame_sized(&mut app, &ctx, 2400.0, Vec::new());
         }
@@ -15569,6 +15894,101 @@ mod tests {
                     Command::GroupInviteLink { chat, reset: true } if chat == FAMILY
                 ))
         );
+    }
+
+    /// A member opens over the group, and the way back finds the members
+    /// and the search as they were.
+    #[test]
+    fn a_member_goes_back_to_the_group_and_its_search() {
+        use crate::model::Action;
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        apply_flags(&mut app, Some("group-admin"));
+        app.info.as_mut().unwrap().view = InfoView::Members;
+        app.info_member_search = "jo".to_owned();
+        app.actions.push(Action::OpenMember(JONAS.to_owned()));
+        render(&mut app, &ctx);
+        assert_eq!(app.info.as_ref().unwrap().chat, JONAS);
+        assert_eq!(app.open_chat.as_deref(), Some(FAMILY), "the group stays");
+        app.actions.push(Action::BackToGroup);
+        render(&mut app, &ctx);
+        let info = app.info.as_ref().unwrap();
+        assert_eq!(info.chat, FAMILY);
+        assert_eq!(info.view, InfoView::Members);
+        assert_eq!(app.info_member_search, "jo");
+        assert!(app.info_from.is_none());
+
+        app.actions.push(Action::OpenMember(JONAS.to_owned()));
+        render(&mut app, &ctx);
+        app.actions.push(Action::CloseInfo);
+        render(&mut app, &ctx);
+        assert!(app.info_from.is_none(), "closing forgets the group");
+    }
+
+    /// The group's overview keeps the width the pane was given: nothing in it
+    /// reaches past the edge, so it is as wide as a contact's, and nothing but
+    /// a drag is saved.
+    #[test]
+    fn the_group_overview_does_not_widen_its_pane() {
+        let pane = egui::Id::unique("chat-info-pane");
+        let widths = ["info", "group-admin", "group-info"].map(|page| {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            apply_flags(&mut app, Some(page));
+            let saved = app.settings.info_pane_width;
+            for _ in 0..40 {
+                render(&mut app, &ctx);
+            }
+            assert_eq!(app.settings.info_pane_width, saved, "{page}");
+            ctx.data(|data| data.get_temp::<f32>(pane.with("drawn")))
+                .unwrap_or_else(|| panic!("{page} is docked"))
+        });
+        assert!(
+            widths.iter().all(|width| (width - widths[0]).abs() < 0.5),
+            "{widths:?}"
+        );
+    }
+
+    /// The forward window without messages sends the group's link, as text,
+    /// to each chat picked.
+    #[test]
+    fn the_invite_link_goes_to_each_chat_picked() {
+        use crate::backend::Command;
+        use crate::model::Action;
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        app.backend.record_demo_commands();
+        apply_flags(&mut app, Some("group-invite-link"));
+        app.actions.push(Action::ShowDialog(Dialog::Forward {
+            chat: FAMILY.to_owned(),
+            messages: Vec::new(),
+        }));
+        render(&mut app, &ctx);
+        app.forward_recipients = app
+            .chats
+            .iter()
+            .filter(|chat| crate::ui::dialogs::forwardable(chat) && chat.id != FAMILY)
+            .take(2)
+            .map(|chat| chat.id.clone())
+            .collect();
+        app.forward_reviewing = true;
+        app.actions.push(Action::ConfirmForward);
+        render(&mut app, &ctx);
+        let commands = app.backend.take_demo_commands();
+        let sent = commands
+            .iter()
+            .filter(|command| {
+                matches!(command, Command::SendText { text, .. } if text.contains(DEMO_INVITE_LINK))
+            })
+            .count();
+        assert_eq!(sent, 2);
+        assert!(!commands.iter().any(|command| matches!(
+            command,
+            Command::Forward { .. } | Command::ForwardLimit { .. }
+        )));
     }
 
     /// Turning a permission's switch asks WhatsApp; the switch itself waits
@@ -16276,7 +16696,7 @@ mod tests {
     #[test]
     fn groups_in_common_show_five_and_view_all_shows_the_rest() {
         use crate::ui::info::view_common_groups_id;
-        let size = (1280.0, 800.0);
+        let size = (1280.0, 1200.0);
         let mut app = app();
         // Seven more groups with Jonas and us.
         for index in 0..7 {
@@ -16383,7 +16803,8 @@ mod tests {
             output
         };
         let mut output = draw(&mut app, Vec::new());
-        for _ in 0..2 {
+        // Long enough for the pane to finish sliding in.
+        for _ in 0..40 {
             output = draw(&mut app, Vec::new());
         }
         fn find(shape: &egui::Shape) -> Option<&egui::epaint::TextShape> {
@@ -16471,7 +16892,8 @@ mod tests {
             output
         };
         let mut output = draw(&mut app, Vec::new());
-        for _ in 0..2 {
+        // Long enough for the pane to finish sliding in.
+        for _ in 0..40 {
             output = draw(&mut app, Vec::new());
         }
         fn find(shape: &egui::Shape) -> Option<&egui::epaint::TextShape> {
@@ -17497,7 +17919,7 @@ mod tests {
     #[test]
     fn clicking_the_time_or_ticks_opens_message_info() {
         // A fresh app per click: a dialog just closed still covers the next frame.
-        fn click_footer(from_me: bool, inset: f32) -> (String, String, Option<Dialog>) {
+        fn click_footer(from_me: bool, inset: f32) -> (String, String, App) {
             let mut app = app();
             let ctx = egui::Context::default();
             app.attach(&ctx);
@@ -17540,21 +17962,18 @@ mod tests {
                 ],
             );
             render(&mut app, &ctx);
-            (chat, id, app.dialog)
+            (chat, id, app)
         }
 
-        let (_, _, dialog) = click_footer(false, 7.5);
-        assert!(dialog.is_none(), "an incoming time is not a button");
+        let (_, _, app) = click_footer(false, 7.5);
+        assert!(app.info.is_none(), "an incoming time is not a button");
 
         for (part, inset) in [("ticks", 7.5), ("time", 25.0)] {
-            let (chat, id, dialog) = click_footer(true, inset);
-            assert!(
-                matches!(
-                    &dialog,
-                    Some(Dialog::MessageInfo { chat: shown, message }) if *shown == chat && *message == id
-                ),
-                "the {part} open that message's info: {dialog:?}"
-            );
+            let (chat, id, app) = click_footer(true, inset);
+            let info = app.info.expect("the info pane is open");
+            assert_eq!(info.chat, chat, "the {part}");
+            assert_eq!(info.view, InfoView::MessageInfo, "the {part}");
+            assert_eq!(app.info_message, Some(id), "the {part}");
         }
     }
 
@@ -20025,12 +20444,72 @@ mod tests {
         }
     }
 
-    /// The reaction list runs the popup's full width: a row names its emoji
-    /// at the right edge when the list mixes several, and not at all when
-    /// the summary above already names the only one (#1270).
+    /// The reaction list opens over its badge, and its button for another
+    /// emoji opens the picker. Someone last found without a picture is looked
+    /// up again when it opens.
     #[test]
-    fn the_reaction_list_aligns_emoji_at_its_right_edge_only_when_mixed() {
-        for (emoji, expected) in [(["👍", "👍", "❤️"], 3), (["👍", "👍", "👍"], 0)] {
+    fn the_reaction_list_opens_above_and_offers_another_emoji() {
+        let mut app = app();
+        app.backend.record_demo_commands();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        let chat = app.open_chat.clone().unwrap();
+        let id = "ada-photo";
+        let reactor = "15550009999@s.whatsapp.net";
+        // The last message, so there is room over its badge.
+        let messages = &mut app.conversations.get_mut(&chat).unwrap().messages;
+        let place = messages
+            .iter()
+            .position(|message| message.id == id)
+            .unwrap();
+        messages.truncate(place + 1);
+        messages[place].reactions = vec![crate::model::Reaction {
+            sender: reactor.into(),
+            from_me: false,
+            emoji: "👍".into(),
+        }];
+        app.avatars.insert(reactor.into(), None);
+        for _ in 0..4 {
+            render(&mut app, &ctx);
+        }
+        app.backend.take_demo_commands();
+        let bubble = crate::ui::conversation::bubble_id(&chat, id);
+        let badge = ctx.read_response(bubble.with("reactions")).unwrap().rect;
+        let click = |app: &mut App, at: egui::Pos2| {
+            frame_sized(app, &ctx, 780.0, vec![egui::Event::PointerMoved(at)]);
+            frame_sized(app, &ctx, 780.0, vec![primary(at, true)]);
+            frame_sized(app, &ctx, 780.0, vec![primary(at, false)]);
+        };
+        click(&mut app, badge.center());
+        assert!(app.backend.take_demo_commands().iter().any(|command| matches!(command, crate::backend::Command::FetchAvatar { id, force: true, .. } if id == reactor)));
+        for _ in 0..3 {
+            frame_sized(&mut app, &ctx, 780.0, vec![]);
+        }
+        let list = ctx
+            .memory(|memory| memory.area_rect(bubble.with("reaction-list")))
+            .expect("the reaction list is open");
+        assert!(list.bottom() <= badge.top(), "{list:?} over {badge:?}");
+        // From their side, it grows into the conversation, off the chat list.
+        assert!(
+            (list.left() - badge.left()).abs() <= 1.0,
+            "{list:?} over {badge:?}"
+        );
+        let add = ctx
+            .read_response(crate::ui::conversation::add_reaction_id(&chat, id))
+            .expect("the button for another emoji")
+            .rect;
+        click(&mut app, add.center());
+        frame_sized(&mut app, &ctx, 780.0, vec![]);
+        assert!(!egui::Popup::is_id_open(&ctx, bubble.with("reaction-list")));
+        assert_eq!(app.reaction_target, Some((chat, id.to_owned())));
+    }
+
+    /// The reaction list runs the popup's full width, with each person's
+    /// emoji at its right edge (#1270).
+    #[test]
+    fn the_reaction_list_aligns_every_emoji_at_its_right_edge() {
+        for (emoji, expected) in [(["👍", "👍", "❤️"], 3), (["👍", "👍", "👍"], 3)] {
             let mut app = app();
             let ctx = egui::Context::default();
             app.attach(&ctx);
@@ -32905,11 +33384,9 @@ mod bubble_detail_tests {
             let bubble = crate::ui::conversation::bubble_id(chat, id);
             let frame = rect(&ctx, bubble.with("rect")).expect("the bubble was drawn");
             let label = rect(&ctx, bubble.with("forwarded")).expect("the label was drawn");
-            // The label starts where the bubble's content starts: the edge
-            // of the picture under it, or the bubble's text padding when
-            // there is none, the same on both sides.
-            let start = rect(&ctx, bubble.with("picture"))
-                .map_or(frame.left() + 12.0, |picture| picture.left());
+            // The label starts at the bubble's text padding, the same on
+            // both sides; a picture under it reaches past to the thin rim.
+            let start = frame.left() + 12.0;
             assert!(
                 (label.left() - start).abs() < 0.5,
                 "{id}: the label starts at the bubble's start ({label:?} in {frame:?})"
@@ -32951,17 +33428,23 @@ mod bubble_detail_tests {
                 "{id}: the time sits in the picture's bottom corner ({footer:?} in {picture:?})"
             );
             assert!(
-                frame.bottom() - picture.bottom() <= 7.0,
+                (frame.bottom() - picture.bottom() - 4.0).abs() < 0.5,
                 "{id}: no strip under the picture ({picture:?} in {frame:?})"
             );
             assert!(
-                (frame.left() + 10.0 - picture.left()).abs() < 0.5
-                    && (frame.right() - 10.0 - picture.right()).abs() < 0.5,
+                (frame.left() + 4.0 - picture.left()).abs() < 0.5
+                    && (frame.right() - 4.0 - picture.right()).abs() < 0.5,
                 "{id}: the bubble wraps the picture ({picture:?} in {frame:?})"
             );
         }
         let bubble = crate::ui::conversation::bubble_id(chat, "photos-caption");
         let picture = rect(&ctx, bubble.with("picture")).expect("the captioned picture");
+        let frame = rect(&ctx, bubble.with("rect")).expect("the captioned bubble");
+        assert!(
+            (frame.left() + 4.0 - picture.left()).abs() < 0.5
+                && (frame.right() - 4.0 - picture.right()).abs() < 0.5,
+            "a captioned picture keeps the same thin rim ({picture:?} in {frame:?})"
+        );
         let footer = rect(
             &ctx,
             crate::ui::conversation::footer_id(chat, "photos-caption"),

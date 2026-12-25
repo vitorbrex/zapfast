@@ -1,9 +1,12 @@
 //! User preferences stored in JSON.
 
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+/// The info panel's width until it is dragged.
+pub(crate) const INFO_PANE_WIDTH: f32 = 380.0;
 
 /// Verifying the locked-chat code costs about 20 ms, paid once per distinct
 /// typed string. ponytail: fixed cost, revisit if it lags the search field.
@@ -88,7 +91,7 @@ impl FontChoice {
 }
 
 /// Where a conversation's background comes from. One choice serves every
-/// conversation of the account.
+/// conversation of the account, except those with a [`ChatLook`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WallpaperChoice {
@@ -738,7 +741,7 @@ impl Default for Settings {
             zoom: 1.0,
             sidebar_width: 0.0,
             search_pane_width: 380.0,
-            info_pane_width: 380.0,
+            info_pane_width: INFO_PANE_WIDTH,
             enter_sends: true,
             send_read_receipts: true,
             send_typing: true,
@@ -804,7 +807,92 @@ pub const BUILT_IN_GIPHY_KEY: Option<&str> = match option_env!("ZAPFAST_GIPHY_KE
     _ => option_env!("FASTSAPP_GIPHY_KEY"),
 };
 
+/// The whole look of one conversation: its background, its sent bubble and
+/// its notification dot. A conversation with one of its own no longer follows
+/// the general look, until Reset removes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChatLook {
+    pub wallpaper_choice: Option<WallpaperChoice>,
+    pub wallpaper_color: WallpaperColor,
+    pub dark_wallpaper_color: WallpaperColor,
+    pub show_wallpaper: bool,
+    pub wallpaper_image: Option<PathBuf>,
+    pub sent_bubble: Option<[u8; 3]>,
+    pub unread_dot: Option<[u8; 3]>,
+}
+
+impl Default for ChatLook {
+    fn default() -> Self {
+        Settings::default().look(None)
+    }
+}
+
+impl ChatLook {
+    pub fn wallpaper_color_for(&self, dark: bool) -> WallpaperColor {
+        if dark {
+            self.dark_wallpaper_color
+        } else {
+            self.wallpaper_color
+        }
+    }
+
+    /// The background to show now.
+    pub fn choice(&self, dark: bool) -> WallpaperChoice {
+        choice_or_default(
+            self.wallpaper_choice,
+            self.wallpaper_image.is_some(),
+            self.wallpaper_color_for(dark),
+        )
+    }
+
+    pub fn wallpaper_background(&self, palette: &crate::theme::Palette) -> egui::Color32 {
+        self.wallpaper_color_for(palette.dark).color32(palette)
+    }
+
+    /// Stops using a picture that is being removed. Returns whether it was
+    /// in use.
+    pub fn forget_image(&mut self, path: &Path) -> bool {
+        if self.wallpaper_image.as_deref() != Some(path) {
+            return false;
+        }
+        if matches!(self.wallpaper_choice, None | Some(WallpaperChoice::Upload)) {
+            self.wallpaper_choice = Some(WallpaperChoice::Preset(0));
+            self.show_wallpaper = true;
+        }
+        self.wallpaper_image = None;
+        true
+    }
+}
+
+fn choice_or_default(
+    choice: Option<WallpaperChoice>,
+    uploaded: bool,
+    color: WallpaperColor,
+) -> WallpaperChoice {
+    choice.unwrap_or(if uploaded {
+        WallpaperChoice::Upload
+    } else if color != WallpaperColor::Theme {
+        WallpaperChoice::Solid
+    } else {
+        WallpaperChoice::Preset(0)
+    })
+}
+
 impl Settings {
+    /// The general look, with the account's own picture.
+    pub fn look(&self, wallpaper_image: Option<PathBuf>) -> ChatLook {
+        ChatLook {
+            wallpaper_choice: self.wallpaper_choice,
+            wallpaper_color: self.wallpaper_color,
+            dark_wallpaper_color: self.dark_wallpaper_color,
+            show_wallpaper: self.show_wallpaper,
+            wallpaper_image,
+            sent_bubble: self.sent_bubble,
+            unread_dot: self.unread_dot,
+        }
+    }
+
     pub fn wallpaper_color_for(&self, dark: bool) -> WallpaperColor {
         if dark {
             self.dark_wallpaper_color
@@ -816,13 +904,11 @@ impl Settings {
     /// The background every conversation shows now. `uploaded` says whether
     /// the account has an image of its own.
     pub fn wallpaper_choice_for(&self, uploaded: bool, dark: bool) -> WallpaperChoice {
-        self.wallpaper_choice.unwrap_or(if uploaded {
-            WallpaperChoice::Upload
-        } else if self.wallpaper_color_for(dark) != WallpaperColor::Theme {
-            WallpaperChoice::Solid
-        } else {
-            WallpaperChoice::Preset(0)
-        })
+        choice_or_default(
+            self.wallpaper_choice,
+            uploaded,
+            self.wallpaper_color_for(dark),
+        )
     }
 
     /// The wallpaper colour for `palette`, with Theme resolved against it.
@@ -1085,6 +1171,28 @@ pub struct AccountSettings {
     /// the theme on screen as its own.
     #[serde(deserialize_with = "or_none", skip_serializing_if = "Option::is_none")]
     pub theme: Option<AccountTheme>,
+    /// The conversations with a look of their own, by chat.
+    #[serde(
+        deserialize_with = "readable_looks",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub chat_looks: BTreeMap<String, ChatLook>,
+}
+
+/// Reads the looks it can and drops the others, so one damaged entry never
+/// costs the preferences beside it.
+fn readable_looks<'de, D>(deserializer: D) -> Result<BTreeMap<String, ChatLook>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let serde_json::Value::Object(entries) = value else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(entries
+        .into_iter()
+        .filter_map(|(chat, look)| Some((chat, serde_json::from_value(look).ok()?)))
+        .collect())
 }
 
 /// Reads a theme that may be unreadable here (a choice a newer release
@@ -1150,6 +1258,7 @@ impl Default for AccountSettings {
             wallpaper_images: Vec::new(),
             wallpaper_image: None,
             history_prefetch: false,
+            chat_looks: BTreeMap::new(),
             list_filter: None,
             recent_searches: Vec::new(),
             call_filter: None,
@@ -1171,6 +1280,7 @@ impl AccountSettings {
             wallpaper_images: settings.wallpaper_image.iter().cloned().collect(),
             wallpaper_image: settings.wallpaper_image.clone(),
             history_prefetch: false,
+            chat_looks: BTreeMap::new(),
             list_filter: None,
             recent_searches: Vec::new(),
             call_filter: None,
@@ -1861,6 +1971,19 @@ mod tests {
         assert_eq!(WallpaperColor::Beige.rgb(), Some([245, 241, 235]));
         assert_eq!(WallpaperColor::Black.rgb(), Some([22, 23, 23]));
         assert_eq!(WallpaperColor::WillowBrook.label(), "Willow Brook");
+    }
+
+    #[test]
+    fn conversation_looks_survive_a_round_trip_and_a_damaged_entry() {
+        let mut settings = AccountSettings::default();
+        let mut look = Settings::default().look(None);
+        look.wallpaper_choice = Some(WallpaperChoice::Preset(2));
+        settings.chat_looks.insert("one".into(), look.clone());
+        let mut json = serde_json::to_value(&settings).unwrap();
+        json["chat_looks"]["two"] = serde_json::json!({ "wallpaper_choice": 7 });
+        let read: AccountSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(read.chat_looks.get("one"), Some(&look));
+        assert!(!read.chat_looks.contains_key("two"));
     }
 
     #[test]

@@ -213,6 +213,10 @@ msgstr "限時訊息"
 msgid "Yesterday"
 msgstr "昨天"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "今天 {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4339,6 +4343,48 @@ msgstr "預設"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "由 {name} 重新設計"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "正在傳送你的回覆…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "此動態已無法使用"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "無法傳送回應"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "輸入回覆…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} 個回應"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "電話號碼"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "不在你的聯絡人中"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "輸入電話號碼以開始聊天"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "刪除數字"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "聊天主題"
 
 #~ msgid "Back to the chats"
 #~ msgstr "返回對話"

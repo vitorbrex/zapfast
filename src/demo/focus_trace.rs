@@ -886,7 +886,7 @@ fn walk_to(trace: &mut Trace, label: &str) {
 /// them back on the message.
 #[test]
 fn message_menu_items_open_dialogs_with_one_focus_change() {
-    for item in ["Forward", "Delete for me", "Message info"] {
+    for item in ["Forward", "Delete for me"] {
         let mut trace = Trace::new(app());
         focus_stop(&mut trace, Stop::Messages);
         let row = trace.last().clone();
@@ -904,6 +904,29 @@ fn message_menu_items_open_dialogs_with_one_focus_change() {
         );
         escape_back_to_the_list(&mut trace, &row, &scenario);
     }
+}
+
+/// Message info opens beside the chat: focus goes once to its Close button,
+/// and Escape puts the reader back on the message.
+#[test]
+fn message_info_takes_focus_once_and_gives_it_back() {
+    let mut trace = Trace::new(app());
+    focus_stop(&mut trace, Stop::Messages);
+    let row = trace.last().clone();
+    trace.press("Shift+F10", egui::Key::F10, egui::Modifiers::SHIFT);
+    walk_to(&mut trace, "Message info");
+    let press = tap(&mut trace, "Enter", egui::Key::Enter, egui::Modifiers::NONE);
+    let scenario = "the message menu's Message info";
+    assert!(
+        trace.app.info_message.is_some(),
+        "{scenario} opens the pane"
+    );
+    assert!(
+        trace.last().name.contains("Close"),
+        "{scenario}\n{}",
+        trace.dump(press)
+    );
+    escape_back_to_the_list(&mut trace, &row, scenario);
 }
 
 /// A primary click at `pos`, pressed in one frame and released in the next,

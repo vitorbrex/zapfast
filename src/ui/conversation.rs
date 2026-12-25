@@ -3265,27 +3265,84 @@ pub(crate) fn edit_preview_id() -> egui::Id {
     egui::Id::unique("edit-preview")
 }
 
-/// The message as it will read once the edit is sent, on the chat's own
-/// wallpaper. It answers to nothing: a press here must not open a photo.
+/// The message as it will read once the edit is sent.
 fn edit_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
-    let id = edit_preview_id();
+    let mut message = message.clone();
+    // Its own id keeps the preview apart from the row in the conversation.
+    message.id = format!("{}-edit-preview", message.id);
+    message.content.set_edited_text(app.composer.clone());
+    message_on_wallpaper(
+        app,
+        ui,
+        chat,
+        &message,
+        WallpaperPreview {
+            id: edit_preview_id(),
+            min_height: EDIT_PREVIEW_HEIGHT,
+            pad: EDIT_PREVIEW_PAD,
+            right: EDIT_PREVIEW_PAD,
+            follow_end: true,
+        },
+    );
+}
+
+pub(crate) fn info_preview_id() -> egui::Id {
+    egui::Id::unique("message-info-preview")
+}
+
+/// The message as its bubble shows it, at the top of its info pane.
+pub(super) fn info_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
+    let mut message = message.clone();
+    message.id = format!("{}-info-preview", message.id);
+    let right = (ui.available_width() * 0.1).clamp(16.0, 64.0).round();
+    message_on_wallpaper(
+        app,
+        ui,
+        chat,
+        &message,
+        WallpaperPreview {
+            id: info_preview_id(),
+            min_height: 0.0,
+            pad: 24.0,
+            right,
+            follow_end: false,
+        },
+    );
+}
+
+struct WallpaperPreview {
+    id: egui::Id,
+    min_height: f32,
+    /// Above and below the bubble, and on its left.
+    pad: f32,
+    right: f32,
+    /// Keeps the end of a long message in view while it is edited.
+    follow_end: bool,
+}
+
+/// One message in its real bubble on the chat's own wallpaper. It answers to
+/// nothing: a press here must not open a photo.
+fn message_on_wallpaper(
+    app: &App,
+    ui: &mut egui::Ui,
+    chat: &Chat,
+    message: &Message,
+    place: WallpaperPreview,
+) {
+    let id = place.id;
     let measured_id = id.with("bubble");
     let bubble_height = ui
         .ctx()
         .data(|data| data.get_temp::<f32>(measured_id))
         .unwrap_or(0.0);
     let tallest = (ui.ctx().content_rect().height() * 0.5).max(120.0);
-    let height = (bubble_height + 2.0 * EDIT_PREVIEW_PAD)
-        .max(EDIT_PREVIEW_HEIGHT)
+    let height = (bubble_height + 2.0 * place.pad)
+        .max(place.min_height)
         .min(tallest);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     ui.ctx().data_mut(|data| data.insert_temp(id, rect));
     crate::wallpaper::paint_rect(ui, rect, &app.wallpaper());
 
-    let mut message = message.clone();
-    // Its own id keeps the preview apart from the row in the conversation.
-    message.id = format!("{}-edit-preview", message.id);
-    message.content.set_edited_text(app.composer.clone());
     let names_or = |id: &str, hint: Option<&str>| app.display_name_or(id, hint);
     let mention_names = |id: &str| app.mention_name(id);
     let avatars = HashMap::new();
@@ -3334,13 +3391,18 @@ fn edit_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
     inside.spacing_mut().item_spacing.y = 0.0;
     inside.spacing_mut().scroll.floating_allocated_width = 0.0;
     egui::ScrollArea::vertical()
-        .id_salt("edit-preview-scroll")
+        .id_salt(id.with("scroll"))
         .auto_shrink(false)
-        .stick_to_bottom(true)
+        .stick_to_bottom(place.follow_end)
         .show(&mut inside, |ui| {
-            ui.add_space(((height - bubble_height) / 2.0).max(EDIT_PREVIEW_PAD));
+            ui.add_space(((height - bubble_height) / 2.0).max(place.pad));
             let drawn = Frame::new()
-                .inner_margin(Margin::symmetric(EDIT_PREVIEW_PAD as i8, 0))
+                .inner_margin(Margin {
+                    left: place.pad as i8,
+                    right: place.right as i8,
+                    top: 0,
+                    bottom: 0,
+                })
                 .show(ui, |ui| {
                     ui.visuals_mut().disabled_alpha = 1.0;
                     ui.disable();
@@ -3348,7 +3410,7 @@ fn edit_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
                     bubble(
                         ui,
                         &view,
-                        &message,
+                        message,
                         None,
                         RunPlace {
                             show_sender: false,
@@ -3361,10 +3423,10 @@ fn edit_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
                 .response
                 .rect
                 .height();
-            ui.add_space(EDIT_PREVIEW_PAD);
+            ui.add_space(place.pad);
             if (drawn - bubble_height).abs() > 0.5 {
                 ui.data_mut(|data| data.insert_temp(measured_id, drawn));
-                ui.ctx().request_discard("edit preview height");
+                ui.ctx().request_discard("message preview height");
             }
         });
 }
@@ -3374,7 +3436,10 @@ fn edit_preview(app: &App, ui: &mut egui::Ui, chat: &Chat, message: &Message) {
 pub(super) fn edit_body(app: &mut App, ui: &mut egui::Ui, chat: &Chat, message: Option<&Message>) {
     let palette = app.palette;
     if let Some(message) = message {
-        edit_preview(app, ui, chat, message);
+        // The window floats over the conversation, outside its look.
+        app.in_look(Some(chat.id.clone()), |app| {
+            edit_preview(app, ui, chat, message);
+        });
         ui.add_space(16.0);
     }
     app.prepare_composer_undo(ui.ctx());
@@ -7377,19 +7442,9 @@ fn same_run(message: &Message, next: &Message) -> bool {
 
 /// Room around a bubble's contents: none around a picture that stands
 /// without one, Messages' insets in its style, WhatsApp's otherwise.
-fn bubble_margin(palette: &Palette, message: &Message, over_picture: bool) -> Margin {
+fn bubble_margin(palette: &Palette, message: &Message) -> Margin {
     if bare_picture(palette, message) {
         Margin::ZERO
-    } else if over_picture
-        && palette.bubbles != theme::BubbleStyle::Messages
-        && !carries_card(message)
-    {
-        Margin {
-            left: 10,
-            right: 10,
-            top: 6,
-            bottom: 6,
-        }
     } else {
         text_margin(palette)
     }
@@ -7405,17 +7460,19 @@ fn opens_with_box(message: &Message) -> bool {
             Content::Interactive {
                 card: Some(card), ..
             } => card.document.is_some(),
-            Content::Video { note, .. } => !note && message.thumbnail.is_none(),
+            Content::Image { .. } => true,
+            Content::Video { note, .. } => !note,
             Content::Location { .. } | Content::LiveLocation { .. } => true,
             _ => false,
         }
 }
 
-/// The thin rim of bubble left around a link's or a file's card, or a map.
+/// The thin rim of bubble left around a picture, a link's or a file's card,
+/// or a map.
 const CARD_INSET: i8 = 4;
 
-/// Whether a message shares a link, a file or a map as a card, which reaches past
-/// the text's margin to a thin rim of the bubble.
+/// Whether a message shares a picture, a link, a file or a map as a card, which
+/// reaches past the text's margin to a thin rim of the bubble.
 fn carries_card(message: &Message) -> bool {
     match &message.content {
         Content::Text { preview, .. } => preview.is_some(),
@@ -7423,9 +7480,8 @@ fn carries_card(message: &Message) -> bool {
         Content::Interactive {
             card: Some(card), ..
         } => card.document.is_some() && card.image.is_none() && card.carousel.is_empty(),
-        Content::Video { note, media, .. } => {
-            !note && message.thumbnail.is_none() && media.path.is_none()
-        }
+        Content::Image { .. } => true,
+        Content::Video { note, .. } => !note,
         Content::Location { .. } | Content::LiveLocation { .. } => true,
         _ => false,
     }
@@ -7439,6 +7495,31 @@ fn card_bleed(palette: &Palette, message: &Message) -> f32 {
     } else {
         0.0
     }
+}
+
+/// Whether `message` shows a photo or a video frame that fills the bubble up
+/// to its thin rim. A video with neither poster nor file is a file card.
+fn framed_picture(message: &Message) -> bool {
+    match &message.content {
+        Content::Image { .. } => true,
+        Content::Video { note, media, .. } => {
+            !note && (message.thumbnail.is_some() || media.path.is_some())
+        }
+        _ => false,
+    }
+}
+
+/// Lays `add` out `bleed` past the bubble's text on either side.
+fn past_text<R>(ui: &mut egui::Ui, bleed: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    Frame::new()
+        .outer_margin(Margin::symmetric(-(bleed as i8), 0))
+        .show(ui, add)
+        .inner
+}
+
+/// Whether a video's controls cover the corner its time stands in.
+fn controls_id(message: &Message) -> egui::Id {
+    bubble_id(&message.chat, &message.id).with("controls")
 }
 
 /// How round such a card is: concentric with a Messages bubble's corners.
@@ -7511,7 +7592,7 @@ fn bubble_frame(
     // the bubble closes under it as evenly as it opens above it.
     let over_picture = album.is_none() && time_over_picture(message);
     let mut tiles: Vec<(Rect, String)> = Vec::new();
-    let mut margin = bubble_margin(&palette, message, over_picture);
+    let mut margin = bubble_margin(&palette, message);
     // A box at the very top (a quote, a link's card, a file) sits as far
     // from the bubble's top as from its side, so the two read as one even
     // frame; the bubble's text margin above a line of words would crowd it.
@@ -7533,7 +7614,8 @@ fn bubble_frame(
     {
         margin.bottom = CARD_INSET;
     }
-    // A map alone, with the time over it, keeps one thin rim all around.
+    // A map or a picture alone, with the time over it, keeps one thin rim
+    // all around.
     if over_picture && carries_card(message) && !bare_picture(&palette, message) {
         margin.bottom = CARD_INSET;
     }
@@ -7599,7 +7681,7 @@ fn bubble_frame(
         let pinned = view.pins.is_some_and(|ids| ids.contains(&last.id));
         let reserve = footer_width(ui, view.locale, last, starred, pinned);
         let settled = album
-            .map(|_| CARD_WIDTH.min(cap))
+            .map(|_| (CARD_WIDTH - 2.0 * card_bleed(&palette, message)).min(cap))
             .or_else(|| settled_width(ui, view, message, cap));
         if ui.input(|input| input.pointer.secondary_clicked()) {
             ui.ctx()
@@ -7633,7 +7715,14 @@ fn bubble_frame(
             for (member, quoted) in quotes {
                 quote_block(ui, view, member, quoted, settled.unwrap_or(cap), actions);
             }
-            tiles = album_content(ui, view, messages, settled.unwrap_or(cap), actions);
+            tiles = album_content(
+                ui,
+                view,
+                messages,
+                settled.unwrap_or(cap),
+                card_bleed(&palette, message),
+                actions,
+            );
             // The row puts each member's reactions on its tile.
             ui.ctx()
                 .data_mut(|data| data.insert_temp(album_tiles_id(bubble_id), tiles.clone()));
@@ -7667,7 +7756,14 @@ fn bubble_frame(
             }
         };
         if over_picture && let Some(picture) = slot {
-            footer_over_picture(ui, view, message, picture, starred, pinned, actions);
+            // A video's controls take the corner while they show.
+            let controls = ui
+                .ctx()
+                .data(|data| data.get_temp::<bool>(controls_id(message)))
+                .unwrap_or(false);
+            if !controls {
+                footer_over_picture(ui, view, message, picture, starred, pinned, actions);
+            }
         } else {
             // A kept picture's footer goes under it, not in its middle.
             let slot = slot.filter(|_| !uncaptioned_picture(message));
@@ -7940,6 +8036,17 @@ fn bubble_frame(
     } else {
         width
     };
+    // A right-click inside selected text is about that text, not the message.
+    let selection_only = !keys_menu && !reacting && kept_text_selection(ui.ctx()).is_some();
+    let width = if selection_only {
+        widgets::menu_shortcut_width(
+            ui,
+            &crate::i18n::gettext(view.locale, "Copy"),
+            &super::keys::label("Ctrl+C"),
+        )
+    } else {
+        width
+    };
     let open = if right_clicked || force_menu || reacting || keyboard_clicked {
         Some(egui::SetOpenCommand::Bool(true))
     } else if bubble.clicked() {
@@ -7978,7 +8085,11 @@ fn bubble_frame(
         popup.at_pointer_fixed()
     };
     let menu = popup.show(|ui| {
-        context_menu(ui, view, menu_target, MenuOrigin::Chat, actions);
+        if selection_only {
+            selected_text_menu(ui, view);
+        } else {
+            context_menu(ui, view, menu_target, MenuOrigin::Chat, actions);
+        }
     });
     if let Some(menu) = &menu {
         ui.ctx()
@@ -8087,6 +8198,10 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
         let bleed = card_bleed(&view.palette, message);
         return Some((LOCATION_CARD_WIDTH - 2.0 * bleed).min(cap));
     }
+    if framed_picture(message) && message.quoted.is_some() {
+        let bleed = card_bleed(&view.palette, message);
+        return Some((CARD_WIDTH - 2.0 * bleed).min(cap));
+    }
     if matches!(message.content, Content::Contact { .. }) {
         return Some(CONTACT_CARD_WIDTH.min(cap));
     }
@@ -8120,7 +8235,9 @@ fn settled_width(ui: &egui::Ui, view: &View<'_>, message: &Message, cap: f32) ->
             Content::Interactive { card, .. } => card.is_some(),
             // Videos without a poster use the file-row layout, except the
             // round ones, which always draw as a circle.
-            Content::Video { note, .. } => !note && message.thumbnail.is_none(),
+            Content::Video { note, media, .. } => {
+                !note && message.thumbnail.is_none() && media.path.is_none()
+            }
             _ => false,
         };
     card.then(|| {
@@ -8735,7 +8852,8 @@ fn uncaptioned_picture(message: &Message) -> bool {
                 address: None,
                 ..
             }
-    )
+    ) || (framed_picture(message)
+        && matches!(message.content, Content::Video { caption: None, .. }))
 }
 
 /// The ticks a message in this view shows (see [`display_delivery`]).
@@ -8782,16 +8900,64 @@ fn picture_radius(palette: &Palette, message: &Message) -> f32 {
     if bare_picture(palette, message) {
         f32::from(widgets::MESSAGES_BUBBLE_RADIUS)
     } else {
-        6.0
+        f32::from(card_radius(palette))
     }
 }
 
-/// Space between a picture's edges and the time drawn over it: the scrim
-/// around the time keeps a few points clear of the rounded corner.
+/// Space between a picture's edges and the time drawn over it, clear of the
+/// rounded corner.
 const OVER_PICTURE_INSET: Vec2 = vec2(10.0, 6.0);
 
+/// A soft shade along a picture's foot: even and dark enough under the time
+/// for white text on a white photo, fading out upwards. It runs from side to
+/// side, so no edge of it shows on the photo.
+fn picture_shade(row: Rect, picture: Rect, radius: f32) -> egui::Mesh {
+    const FADE: f32 = 48.0;
+    const STEPS: usize = 12;
+    let smooth = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let step = |i: usize| i as f32 / STEPS as f32;
+    let mut ys: Vec<f32> = (0..=STEPS)
+        .map(|i| row.top() - FADE * (1.0 - step(i)))
+        // The last lines follow the picture's rounded corners.
+        .chain((0..=STEPS).map(|i| picture.bottom() - radius * (1.0 - step(i))))
+        .map(|y| y.clamp(picture.top(), picture.bottom()))
+        .collect();
+    ys.sort_by(f32::total_cmp);
+    let mut mesh = egui::Mesh::default();
+    for (line, &y) in ys.iter().enumerate() {
+        let into = (radius - (picture.bottom() - y)).max(0.0);
+        let inset = radius - (radius * radius - into * into).max(0.0).sqrt();
+        let shade = f32::from(OVER_PICTURE_SHADE) * smooth((y - row.top()) / FADE + 1.0);
+        let color = Color32::from_black_alpha(shade.round() as u8);
+        mesh.colored_vertex(pos2(picture.left() + inset, y), color);
+        mesh.colored_vertex(pos2(picture.right() - inset, y), color);
+        if line > 0 {
+            let corner = 2 * line as u32;
+            mesh.add_triangle(corner - 2, corner - 1, corner);
+            mesh.add_triangle(corner - 1, corner, corner + 1);
+        }
+    }
+    mesh
+}
+
+/// How dark the shade is under the time: the blue read ticks keep 3:1 on a
+/// white photo.
+const OVER_PICTURE_SHADE: u8 = 165;
+
+/// The palette for marks over a picture: its shade is dark in either theme,
+/// so the read ticks take the dark theme's blue.
+fn over_picture(palette: &Palette) -> Palette {
+    Palette {
+        read: Palette::dark().read,
+        ..*palette
+    }
+}
+
 /// Paints the time and ticks over the bottom corner of a picture without a
-/// caption, in white on a soft dark scrim so they read on any picture.
+/// caption, in white on a soft shade so they read on any picture.
 fn footer_over_picture(
     ui: &mut egui::Ui,
     view: &View<'_>,
@@ -8828,16 +8994,18 @@ fn footer_over_picture(
         picture.right_bottom() - OVER_PICTURE_INSET,
     );
     if ui.is_rect_visible(picture) {
-        let scrim = row.expand2(vec2(6.0, 2.0)).intersect(picture);
-        ui.painter()
-            .rect_filled(scrim, scrim.height() / 2.0, Color32::from_black_alpha(110));
+        ui.painter().add(picture_shade(
+            row,
+            picture,
+            picture_radius(palette, message),
+        ));
     }
     let mut x = row.right();
     if message.from_me {
         let ticks = Rect::from_center_size(pos2(x - 7.5, row.center().y), Vec2::splat(15.0));
         widgets::ticks_in(
             ui,
-            palette,
+            &over_picture(palette),
             ticks,
             shown_delivery(view, message),
             Color32::WHITE,
@@ -9261,118 +9429,349 @@ fn reactions(ui: &mut egui::Ui, view: &View<'_>, message: &Message, actions: &mu
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_description(reaction_tooltip_lines(&groups, name).join("\n"));
     });
+    if response.clicked() {
+        // A picture that failed to load once would otherwise stay missing.
+        actions.push(Action::RetryMissingAvatars(
+            message
+                .reactions
+                .iter()
+                .map(|reaction| reactor_id(view, reaction).to_owned())
+                .collect(),
+        ));
+    }
+    // Over the conversation, never over the list of chats beside it: the
+    // panel grows away from the side the bubble sits at.
+    let (opens, otherwise) = if message.from_me {
+        (
+            egui::RectAlign::TOP_END,
+            [
+                egui::RectAlign::BOTTOM_END,
+                egui::RectAlign::TOP_START,
+                egui::RectAlign::BOTTOM_START,
+            ],
+        )
+    } else {
+        (
+            egui::RectAlign::TOP_START,
+            [
+                egui::RectAlign::BOTTOM_START,
+                egui::RectAlign::TOP_END,
+                egui::RectAlign::BOTTOM_END,
+            ],
+        )
+    };
+    let panel = ReactionPanel::of(&palette);
     egui::Popup::menu(&response)
         .id(bubble_id(&message.chat, &message.id).with("reaction-list"))
-        .width(280.0)
-        .frame(widgets::menu_frame(&palette))
+        .align(opens)
+        .align_alternatives(&otherwise)
+        .gap(8.0)
+        .width(REACTION_LIST_WIDTH)
+        .frame(
+            widgets::menu_frame(&palette)
+                .fill(panel.fill)
+                .stroke(Stroke::new(1.0, panel.line))
+                .inner_margin(0),
+        )
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt("reaction-summary")
-                .scroll_source(super::widgets::drag_row_source())
-                .on_drag_cursor(egui::CursorIcon::Grabbing)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        let own = own_reaction(message);
-                        for (emoji, people) in &groups {
-                            if summary_chip(ui, view, message, emoji, people.len(), own) {
-                                // Ours removes it, any other sends it, as
-                                // the menu's quick reactions do.
-                                actions.push(Action::React {
-                                    chat: view.chat.id.clone(),
-                                    message: message.id.clone(),
-                                    emoji: reaction_choice(own, emoji),
-                                });
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-            widgets::menu_separator(ui, &palette);
-            // Each row names its emoji only when the list mixes several: with
-            // one, the summary above already says it. The list takes the
-            // popup's width, so its scroll bar runs along the popup's edge
-            // rather than beside the longest name, and the emoji line up at
-            // the right, clear of the bar (#1270).
-            let mixed = groups.len() > 1;
-            let scroll = ui.spacing().scroll;
-            let bar_room = scroll.bar_width + scroll.bar_outer_margin;
-            let mut emoji_rects = Vec::new();
-            egui::ScrollArea::vertical()
-                .max_height(300.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    for (emoji, people) in &groups {
-                        for reaction in people {
-                            ui.horizontal(|ui| {
-                                let who = name(reaction);
-                                let id = if reaction.from_me {
-                                    view.me.unwrap_or(&reaction.sender)
-                                } else {
-                                    &reaction.sender
-                                };
-                                widgets::avatar(
-                                    ui,
-                                    &palette,
-                                    &who,
-                                    id,
-                                    widgets::avatar_size::SM,
-                                    view.avatars.get(id).and_then(|path| path.as_deref()),
-                                );
-                                if reaction.from_me {
-                                    if ui
-                                        .add_enabled_ui(view.chat.can_send(), |ui| {
-                                            widgets::text_pill(ui, &palette, &who, false)
-                                        })
-                                        .inner
-                                        .on_hover_text(crate::i18n::gettext(
-                                            view.locale,
-                                            "Remove reaction",
-                                        ))
-                                        .clicked()
-                                    {
-                                        actions.push(Action::React {
-                                            chat: view.chat.id.clone(),
-                                            message: message.id.clone(),
-                                            emoji: String::new(),
-                                        });
-                                        ui.close();
-                                    }
-                                } else {
-                                    widgets::rich_text(
-                                        ui,
-                                        &who,
-                                        theme::TextStyle::Secondary.font(),
-                                        palette.text,
-                                    );
-                                }
-                                if mixed {
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            ui.add_space(bar_room);
-                                            let drawn = widgets::rich_text(
-                                                ui,
-                                                emoji,
-                                                theme::TextStyle::BodyLarge.font(),
-                                                palette.text,
-                                            );
-                                            emoji_rects.push(drawn.rect);
-                                        },
-                                    );
-                                }
-                            });
-                        }
+        .show(|ui| reaction_list(ui, view, message, &groups, name, actions));
+}
+
+/// The reaction list's own levels: on a dark theme it is a panel darker than
+/// the menus, so the avatars and emoji stand out on it.
+struct ReactionPanel {
+    fill: Color32,
+    /// A hovered row or chip, and the chip we reacted with.
+    lift: Color32,
+    line: Color32,
+}
+
+impl ReactionPanel {
+    fn of(palette: &Palette) -> Self {
+        if palette.dark {
+            Self {
+                fill: palette.surface,
+                lift: palette.overlay,
+                line: palette.overlay,
+            }
+        } else {
+            Self {
+                fill: palette.popover(),
+                lift: palette.menu_hover(),
+                line: palette.outline,
+            }
+        }
+    }
+}
+
+/// The width of the reaction list, and the room it keeps when few reacted.
+const REACTION_LIST_WIDTH: f32 = 340.0;
+const REACTION_LIST_MIN_HEIGHT: f32 = 240.0;
+/// The list's side margin, shared by its title, its chips and its rows.
+const REACTION_LIST_INSET: f32 = 16.0;
+const REACTION_ROW_HEIGHT: f32 = 56.0;
+const REACTION_CHIP_HEIGHT: f32 = 32.0;
+
+/// Whose picture and colour a reaction shows.
+fn reactor_id<'a>(view: &'a View<'_>, reaction: &'a crate::model::Reaction) -> &'a str {
+    if reaction.from_me {
+        view.me.unwrap_or(&reaction.sender)
+    } else {
+        &reaction.sender
+    }
+}
+
+/// Everyone who reacted to a message: how many, a chip per emoji after the
+/// button that picks another, and a row per person with the emoji they sent.
+fn reaction_list(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    message: &Message,
+    groups: &[(&str, Vec<&crate::model::Reaction>)],
+    name: impl Fn(&crate::model::Reaction) -> String,
+    actions: &mut Vec<Action>,
+) {
+    let palette = view.palette;
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    ui.set_min_height(REACTION_LIST_MIN_HEIGHT);
+    let total: usize = groups.iter().map(|(_, people)| people.len()).sum();
+    ui.add_space(REACTION_LIST_INSET);
+    let heading = crate::i18n::ngettext(view.locale, "{} reaction", "{} reactions", total as u32)
+        .replace("{}", &total.to_string());
+    let title = widgets::line(
+        ui,
+        &heading,
+        theme::TextStyle::LabelButton.font(),
+        palette.secondary,
+        ui.available_width() - 2.0 * REACTION_LIST_INSET,
+        1,
+    );
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), title.size().y), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &heading));
+    title.paint(
+        ui,
+        rect.min + vec2(REACTION_LIST_INSET, 0.0),
+        palette.secondary,
+    );
+    ui.add_space(12.0);
+    egui::ScrollArea::horizontal()
+        .id_salt("reaction-summary")
+        .scroll_source(super::widgets::drag_row_source())
+        .on_drag_cursor(egui::CursorIcon::Grabbing)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.add_space(REACTION_LIST_INSET);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if view.chat.can_send() && add_reaction_chip(ui, view, message) {
+                    actions.push(open_reaction_picker_action(
+                        &view.chat.id,
+                        &message.id,
+                        false,
+                    ));
+                    ui.close();
+                }
+                let own = own_reaction(message);
+                for (emoji, people) in groups {
+                    if summary_chip(ui, view, message, emoji, people.len(), own) {
+                        // Ours removes it, any other sends it, as the menu's
+                        // quick reactions do.
+                        actions.push(Action::React {
+                            chat: view.chat.id.clone(),
+                            message: message.id.clone(),
+                            emoji: reaction_choice(own, emoji),
+                        });
+                        ui.close();
                     }
-                });
-            ui.ctx().data_mut(|data| {
-                data.insert_temp(
-                    reaction_list_emoji_id(&message.chat, &message.id),
-                    emoji_rects,
-                )
+                }
+                ui.add_space(REACTION_LIST_INSET - 8.0);
             });
         });
+    ui.add_space(12.0);
+    let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter()
+        .rect_filled(rule, 0.0, ReactionPanel::of(&palette).line);
+    ui.add_space(4.0);
+    // The list takes the popup's width, so its scroll bar runs along the
+    // popup's edge rather than beside the longest name, and the emoji line up
+    // at the right, clear of the bar (#1270).
+    let mut emoji_rects = Vec::new();
+    egui::ScrollArea::vertical()
+        .max_height(5.0 * REACTION_ROW_HEIGHT)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for (emoji, people) in groups {
+                for reaction in people {
+                    let (clicked, emoji_rect) =
+                        reaction_row(ui, view, message, reaction, &name(reaction), emoji);
+                    emoji_rects.push(emoji_rect);
+                    if clicked {
+                        actions.push(Action::React {
+                            chat: view.chat.id.clone(),
+                            message: message.id.clone(),
+                            emoji: String::new(),
+                        });
+                        ui.close();
+                    }
+                }
+            }
+        });
+    ui.add_space(4.0);
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(
+            reaction_list_emoji_id(&message.chat, &message.id),
+            emoji_rects,
+        )
+    });
+}
+
+/// One person of the reaction list: picture, name, and their emoji at the
+/// right. Ours takes the reaction back. Returns whether it was clicked, and
+/// where the emoji is.
+fn reaction_row(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    message: &Message,
+    reaction: &crate::model::Reaction,
+    who: &str,
+    emoji: &str,
+) -> (bool, Rect) {
+    let palette = view.palette;
+    let removes = reaction.from_me && view.chat.can_send();
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), REACTION_ROW_HEIGHT),
+        Sense::hover(),
+    );
+    let response = ui.interact(
+        rect,
+        bubble_id(&message.chat, &message.id).with(("reaction-row", &reaction.sender, emoji)),
+        if removes {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    response.widget_info(|| {
+        let role = if reaction.from_me {
+            egui::Role::Button
+        } else {
+            egui::Role::Label
+        };
+        egui::WidgetInfo::labeled(role, removes || !reaction.from_me, who)
+    });
+    if removes {
+        theme::reveal_focus(&response);
+    }
+    let scroll = ui.spacing().scroll;
+    let edge = REACTION_LIST_INSET.max(scroll.bar_width + scroll.bar_outer_margin);
+    let face = widgets::line(
+        ui,
+        emoji,
+        theme::TextStyle::Emoji.font(),
+        palette.text,
+        REACTION_ROW_HEIGHT,
+        1,
+    );
+    let emoji_rect = Rect::from_min_size(
+        pos2(
+            rect.right() - edge - face.size().x,
+            rect.center().y - face.size().y / 2.0,
+        ),
+        face.size(),
+    );
+    if ui.is_rect_visible(rect) {
+        let lit = rect.shrink2(vec2(4.0, 0.0));
+        if removes && response.hovered() {
+            ui.painter()
+                .rect_filled(lit, 12.0, ReactionPanel::of(&palette).lift);
+        }
+        theme::focus_outline(ui, response.id, lit, 12.0);
+        let id = reactor_id(view, reaction);
+        let size = widgets::avatar_size::MD;
+        let picture = Rect::from_center_size(
+            pos2(
+                rect.left() + REACTION_LIST_INSET + size / 2.0,
+                rect.center().y,
+            ),
+            Vec2::splat(size),
+        );
+        widgets::paint_avatar(
+            ui,
+            &palette,
+            picture,
+            who,
+            id,
+            view.avatars.get(id).and_then(|path| path.as_deref()),
+        );
+        let left = picture.right() + 12.0;
+        let line = widgets::line(
+            ui,
+            who,
+            theme::TextStyle::Body.font(),
+            palette.text,
+            emoji_rect.left() - 12.0 - left,
+            1,
+        );
+        line.paint(
+            ui,
+            pos2(left, rect.center().y - line.size().y / 2.0),
+            palette.text,
+        );
+        face.paint(ui, emoji_rect.min, palette.text);
+    }
+    if !removes {
+        return (false, emoji_rect);
+    }
+    let clicked = response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(crate::i18n::gettext(view.locale, "Remove reaction"))
+        .clicked();
+    (clicked, emoji_rect)
+}
+
+/// Stable id of the reaction list's button for another emoji, for tests.
+pub fn add_reaction_id(chat: &str, message: &str) -> egui::Id {
+    bubble_id(chat, message).with("reaction-add")
+}
+
+/// The chip ahead of a reaction list's emoji that opens the full picker.
+/// Returns whether it was clicked.
+fn add_reaction_chip(ui: &mut egui::Ui, view: &View<'_>, message: &Message) -> bool {
+    let palette = view.palette;
+    let (rect, _) = ui.allocate_exact_size(vec2(44.0, REACTION_CHIP_HEIGHT), Sense::hover());
+    let response = ui.interact(
+        rect,
+        add_reaction_id(&message.chat, &message.id),
+        Sense::click(),
+    );
+    let label = crate::i18n::gettext(view.locale, "React with any emoji");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &*label));
+    theme::reveal_focus(&response);
+    let radius = rect.height() / 2.0;
+    theme::focus_outline(ui, response.id, rect, radius);
+    if ui.is_rect_visible(rect) {
+        if response.hovered() {
+            ui.painter()
+                .rect_filled(rect, radius, ReactionPanel::of(&palette).lift);
+        }
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0, ReactionPanel::of(&palette).line),
+            egui::StrokeKind::Inside,
+        );
+        theme::paint_icon(ui, Icon::SmilePlus, rect, 20.0, palette.secondary);
+    }
+    let clicked = response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
+        .clicked();
+    if clicked {
+        // The picker opens where this button was.
+        let anchor = bubble_id(&message.chat, &message.id).with("react-rect");
+        ui.ctx().data_mut(|data| data.insert_temp(anchor, rect));
+    }
+    clicked
 }
 
 /// Where the reaction list drew each row's emoji, for layout tests.
@@ -9383,7 +9782,7 @@ pub fn reaction_chip_id(chat: &str, message: &str, emoji: &str) -> egui::Id {
 
 /// One emoji of a reaction list's summary with how many sent it, as a chip
 /// that reacts with the same emoji, or takes ours back when it is ours (then
-/// ringed in the accent). Returns whether it was clicked.
+/// filled). Returns whether it was clicked.
 fn summary_chip(
     ui: &mut egui::Ui,
     view: &View<'_>,
@@ -9398,12 +9797,15 @@ fn summary_chip(
     let line = widgets::line(
         ui,
         &format!("{emoji} {count}"),
-        theme::TextStyle::Secondary.font(),
+        theme::TextStyle::Body.font(),
         palette.text,
         120.0,
         1,
     );
-    let (rect, _) = ui.allocate_exact_size(line.size() + vec2(16.0, 8.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(line.size().x + 24.0, REACTION_CHIP_HEIGHT),
+        Sense::hover(),
+    );
     let response = ui.interact(
         rect,
         reaction_chip_id(&message.chat, &message.id, emoji),
@@ -9424,19 +9826,16 @@ fn summary_chip(
     theme::focus_outline(ui, response.id, rect, rect.height() / 2.0);
     if ui.is_rect_visible(rect) {
         let radius = rect.height() / 2.0;
-        if ours {
+        if ours || (enabled && response.hovered()) {
             ui.painter()
-                .rect_filled(rect, radius, palette.surface_active);
-            ui.painter().rect_stroke(
-                rect,
-                radius,
-                Stroke::new(1.5, palette.accent),
-                egui::StrokeKind::Inside,
-            );
-        } else if enabled && response.hovered() {
-            ui.painter()
-                .rect_filled(rect, radius, palette.surface_hover);
+                .rect_filled(rect, radius, ReactionPanel::of(&palette).lift);
         }
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0, ReactionPanel::of(&palette).line),
+            egui::StrokeKind::Inside,
+        );
         line.paint(ui, rect.center() - line.size() / 2.0, palette.text);
     }
     if !enabled {
@@ -9856,6 +10255,24 @@ fn reaction_bar(
     });
 }
 
+/// The menu of a right-click inside selected text: Copy takes that text, as
+/// the desktop menus do. egui copies a label selection on a Copy event.
+fn selected_text_menu(ui: &mut egui::Ui, view: &View<'_>) {
+    let label = crate::i18n::gettext(view.locale, "Copy");
+    let shortcut = super::keys::label("Ctrl+C");
+    let copy = widgets::menu_frame(&view.palette)
+        .show(ui, |ui| {
+            widgets::menu_item_shortcut(ui, &view.palette, &label, &shortcut)
+        })
+        .inner;
+    if copy {
+        // Copy on the next pass: see `messages`.
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(kept_copy_pending_id(), true));
+        ui.ctx().request_repaint();
+    }
+}
+
 /// A message's menu: the reaction bar, then the actions on a card of their
 /// own. Its popup draws no frame.
 fn context_menu(
@@ -9961,21 +10378,7 @@ fn message_actions(
     {
         actions.push(Action::CopyText(url));
     }
-    if kept_text_selection(ui.ctx()).is_some() {
-        // A right-click inside selected text: Copy takes that text, as the
-        // desktop menus do. egui copies a label selection on a Copy event.
-        if widgets::menu_item(
-            ui,
-            &palette,
-            Some(Icon::Copy),
-            &crate::i18n::gettext(view.locale, "Copy"),
-        ) {
-            // Copy on the next pass: see `messages`.
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(kept_copy_pending_id(), true));
-            ui.ctx().request_repaint();
-        }
-    } else if let Some(text) = copyable_text(&message.content)
+    if let Some(text) = copyable_text(&message.content)
         && widgets::menu_item(
             ui,
             &palette,
@@ -10599,6 +11002,9 @@ pub(crate) fn copy_key_action(
 /// quotes a message of another chat, which opens at it.
 pub(crate) fn quote_jump_action(quoted: &crate::model::Quoted) -> Action {
     match &quoted.chat {
+        Some(chat) if chat == crate::model::STATUS_CHAT => {
+            Action::OpenQuotedStatus(quoted.id.clone())
+        }
         Some(chat) => Action::OpenMessage {
             chat: chat.clone(),
             message: quoted.id.clone(),
@@ -10902,7 +11308,10 @@ fn content(
             media,
             motion,
         } => {
-            let drawn = picture(ui, view, message, media, width, None, actions);
+            let bleed = card_bleed(&view.palette, message);
+            let drawn = past_text(ui, bleed, |ui| {
+                picture(ui, view, message, media, width + 2.0 * bleed, None, actions)
+            });
             if let Some(motion) = motion {
                 motion_clip(ui, view, message, motion, drawn, actions);
             }
@@ -10913,7 +11322,8 @@ fn content(
                 // The time and ticks go over the picture's corner.
                 return Some(drawn);
             };
-            let drawn = drawn.width();
+            let drawn = (drawn.width() - 2.0 * bleed).max(0.0);
+            ui.add_space(4.0);
             {
                 // Wrap the caption to the settled image or quote width.
                 let wrap = if message.quoted.is_some() {
@@ -10953,8 +11363,23 @@ fn content(
         } => {
             let drawn = if *note {
                 video_note(ui, view, message, media, *seconds, actions)
+            } else if framed_picture(message) {
+                let bleed = card_bleed(&view.palette, message);
+                let room = width + 2.0 * bleed;
+                let drawn = past_text(ui, bleed, |ui| {
+                    video(ui, view, message, media, *seconds, *gif, room, actions)
+                });
+                ui.ctx().data_mut(|data| {
+                    data.insert_temp(bubble_id(&view.chat.id, &message.id).with("picture"), drawn);
+                });
+                if caption.is_none() {
+                    // The time and ticks go over the video's corner.
+                    return Some(drawn);
+                }
+                ui.add_space(4.0);
+                (drawn.width() - 2.0 * bleed).max(0.0)
             } else {
-                video(ui, view, message, media, *seconds, *gif, width, actions)
+                video(ui, view, message, media, *seconds, *gif, width, actions).width()
             };
             caption.as_ref().and_then(|caption| {
                 let wrap = if message.quoted.is_some() {
@@ -11610,35 +12035,39 @@ fn carousel_arrow(
 }
 
 /// Draws WhatsApp's media-album items as one compact grid with one batch
-/// action, and returns where each member's tile was drawn.
+/// action, and returns where each member's tile was drawn. The grid reaches
+/// `bleed` past the captions on either side.
 fn album_content(
     ui: &mut egui::Ui,
     view: &View<'_>,
     messages: &[Message],
     width: f32,
+    bleed: f32,
     actions: &mut Vec<Action>,
 ) -> Vec<(Rect, String)> {
     let gap = 3.0;
     let columns = 2;
-    let tile = ((width - gap * (columns - 1) as f32) / columns as f32).max(80.0);
+    let tile = ((width + 2.0 * bleed - gap * (columns - 1) as f32) / columns as f32).max(80.0);
     let mut tiles = Vec::with_capacity(messages.len());
-    for (row, chunk) in messages.chunks(columns).enumerate() {
-        // An own bubble lays out right to left; the grid keeps reading order.
-        ui.allocate_ui_with_layout(
-            vec2(tile * columns as f32 + gap, tile),
-            Layout::left_to_right(Align::Min),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for (column, message) in chunk.iter().enumerate() {
-                    if let Some(rect) =
-                        album_tile(ui, view, message, vec2(tile, tile), row, column, actions)
-                    {
-                        tiles.push((rect, message.id.clone()));
+    past_text(ui, bleed, |ui| {
+        for (row, chunk) in messages.chunks(columns).enumerate() {
+            // An own bubble lays out right to left; the grid keeps reading order.
+            ui.allocate_ui_with_layout(
+                vec2(tile * columns as f32 + gap, tile),
+                Layout::left_to_right(Align::Min),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for (column, message) in chunk.iter().enumerate() {
+                        if let Some(rect) =
+                            album_tile(ui, view, message, vec2(tile, tile), row, column, actions)
+                        {
+                            tiles.push((rect, message.id.clone()));
+                        }
                     }
-                }
-            },
-        );
-    }
+                },
+            );
+        }
+    });
 
     for message in messages {
         let caption = match &message.content {
@@ -11739,6 +12168,7 @@ fn album_tile(
     actions: &mut Vec<Action>,
 ) -> Option<Rect> {
     let media = message.content.media()?;
+    let radius = f32::from(card_radius(&view.palette));
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let kind = if matches!(message.content, Content::Image { .. }) {
         crate::i18n::gettext(view.locale, "Photo")
@@ -11760,7 +12190,7 @@ fn album_tile(
     });
     theme::reveal_focus(&response);
     if ui.is_rect_visible(rect) {
-        ui.painter().rect_filled(rect, 5.0, view.palette.surface);
+        ui.painter().rect_filled(rect, radius, view.palette.surface);
         let uri = media
             .path
             .as_ref()
@@ -11801,7 +12231,7 @@ fn album_tile(
                 image
                     .uv(Rect::from_center_size(pos2(0.5, 0.5), uv))
                     .fit_to_exact_size(size)
-                    .corner_radius(5.0)
+                    .corner_radius(radius)
                     .paint_at(ui, rect);
             }
         }
@@ -11842,7 +12272,7 @@ fn album_tile(
     {
         motion_clip(ui, view, message, motion, rect, actions);
     }
-    theme::focus_outline(ui, response.id, rect, 5.0);
+    theme::focus_outline(ui, response.id, rect, radius);
     // Each member keeps its own failure: the others stay usable, and a click
     // on this one retries it.
     let response = if let MediaState::Failed(error) = &media.state {
@@ -13717,9 +14147,10 @@ fn video(
     gif: bool,
     width: f32,
     actions: &mut Vec<Action>,
-) -> f32 {
+) -> Rect {
     use crate::video::State;
     let palette = view.palette;
+    let radius = picture_radius(&palette, message);
     // A video sent before ZapFast made thumbnails has none; its file is
     // here, so its first frame stands in. Without either, it is a file card.
     let thumbnail = message.thumbnail.as_deref();
@@ -13745,7 +14176,7 @@ fn video(
             width,
             actions,
         );
-        return width;
+        return Rect::from_min_size(ui.cursor().min, vec2(width, 0.0));
     }
     let limit = width.min(PICTURE_WIDTH);
     // Without its size, a widescreen frame that fills the bubble: the hint is
@@ -13768,11 +14199,12 @@ fn video(
     };
     if let Some(animation::Frame::Ready(texture)) = &playing {
         if ui.is_rect_visible(rect) {
-            ui.painter().image(
-                texture.id(),
+            paint_texture(
+                ui,
                 rect,
+                texture.id(),
                 Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-                Color32::WHITE,
+                radius,
             );
         }
         if response
@@ -13782,36 +14214,44 @@ fn video(
         {
             actions.push(Action::OpenFile(path.clone()));
         }
-        return size.x;
+        return rect;
     }
     let status = media
         .path
         .as_ref()
         .filter(|_| !gif)
         .and_then(|_| view.video.status(&message.id));
+    // Controls show while paused and while the pointer is over the video, as
+    // in other players.
+    let controls = status.as_ref().is_some_and(|status| {
+        status.state == State::Paused
+            || (status.state == State::Playing && ui.rect_contains_pointer(rect))
+    });
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(controls_id(message), controls));
     if ui.is_rect_visible(rect) {
         if status.is_some() {
             view.video.saw(&message.id);
         }
         match status.as_ref().and_then(|status| status.frame.as_ref()) {
             Some(frame) => {
-                ui.painter().rect_filled(rect, 6.0, Color32::BLACK);
+                ui.painter().rect_filled(rect, radius, Color32::BLACK);
                 paint_texture(
                     ui,
                     fit_within(frame.resolution_vec2(), rect),
                     frame.id(),
                     Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-                    6.0,
+                    radius,
                 );
             }
             None => match (thumbnail, &media.path) {
                 (Some(thumbnail), _) => {
                     // Registering the poster decodes it, so it waits for the row to show.
                     let uri = thumbnail_uri(ui.ctx(), &message.chat, &message.id, thumbnail);
-                    paint_cover(ui, uri, rect, 6.0);
+                    paint_cover(ui, uri, rect, radius);
                 }
                 (None, Some(path)) => {
-                    ui.painter().rect_filled(rect, 6.0, Color32::BLACK);
+                    ui.painter().rect_filled(rect, radius, Color32::BLACK);
                     if let animation::Frame::Ready(texture) =
                         animation::frame(ui, path, rect, false)
                     {
@@ -13820,7 +14260,7 @@ fn video(
                             fit_within(texture.resolution_vec2(), rect),
                             texture.id(),
                             Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)),
-                            6.0,
+                            radius,
                         );
                     }
                 }
@@ -13830,7 +14270,7 @@ fn video(
         let state = status.as_ref().map(|status| status.state);
         if state != Some(State::Playing) {
             ui.painter()
-                .rect_filled(rect, 6.0, Color32::from_black_alpha(40));
+                .rect_filled(rect, radius, Color32::from_black_alpha(40));
             let disc = Rect::from_center_size(rect.center(), Vec2::splat(48.0));
             ui.painter()
                 .circle_filled(disc.center(), 24.0, Color32::from_black_alpha(140));
@@ -13861,11 +14301,7 @@ fn video(
         }
         match (&status, &media.path) {
             (Some(status), Some(path)) => {
-                // Controls show while paused and while the pointer is over
-                // the video, as in other players.
-                if status.state == State::Paused
-                    || (status.state == State::Playing && ui.rect_contains_pointer(rect))
-                {
+                if controls {
                     video_controls(
                         ui,
                         &VideoControls {
@@ -13940,7 +14376,7 @@ fn video(
     {
         actions.push(expand_video_action(&message.id, path));
     }
-    size.x
+    rect
 }
 
 /// What "Fill the window" does: the video covers the window, starting it
@@ -16155,7 +16591,7 @@ END:VCARD"
     fn a_capital_is_centred_in_a_text_bubble() {
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
-        let margin = bubble_margin(&Palette::dark(), &message(Content::text("H")), false);
+        let margin = bubble_margin(&Palette::dark(), &message(Content::text("H")));
         let mut job = egui::text::LayoutJob::default();
         job.append(
             "H",
@@ -17337,6 +17773,62 @@ END:VCARD"
     }
 
     #[test]
+    fn the_shade_is_dark_under_the_time_and_gone_above_it() {
+        let picture = Rect::from_min_size(egui::Pos2::ZERO, vec2(240.0, 180.0));
+        let row = Rect::from_min_max(pos2(170.0, 159.0), pos2(230.0, 174.0));
+        let mesh = picture_shade(row, picture, 6.0);
+        for vertex in &mesh.vertices {
+            assert!(picture.contains(vertex.pos), "{:?}", vertex.pos);
+            if vertex.pos.y >= row.top() {
+                assert_eq!(vertex.color.a(), OVER_PICTURE_SHADE);
+            }
+            if vertex.pos.y <= row.top() - 48.0 {
+                assert_eq!(vertex.color.a(), 0);
+            }
+        }
+        // On a white photo, the worst case, the time and the read ticks read.
+        let shaded = Color32::from_gray(255 - OVER_PICTURE_SHADE);
+        for palette in [Palette::dark(), Palette::light()] {
+            let ticks = over_picture(&palette).read;
+            assert!(theme::contrast(ticks, shaded) >= 3.0);
+        }
+        assert!(theme::contrast(Color32::WHITE, shaded) >= 4.5);
+    }
+
+    #[test]
+    fn photos_and_videos_keep_the_thin_rim_of_a_map() {
+        let video = |note: bool| Message {
+            content: Content::Video {
+                caption: None,
+                media: crate::model::Media {
+                    mime: "video/mp4".into(),
+                    size: 1,
+                    width: Some(640),
+                    height: Some(480),
+                    album: None,
+                    path: None,
+                    state: Default::default(),
+                },
+                seconds: None,
+                gif: false,
+                note,
+            },
+            thumbnail: Some(vec![0]),
+            ..crate::archive::tests::message("1@s.whatsapp.net", "m1", 0, false)
+        };
+        let palette = Palette::dark();
+        let margin = bubble_margin(&palette, &video(false));
+        assert_eq!(
+            f32::from(margin.left) - card_bleed(&palette, &video(false)),
+            f32::from(CARD_INSET)
+        );
+        assert!(time_over_picture(&video(false)));
+        // A round video note draws its own circle, without a rim.
+        assert!(!framed_picture(&video(true)));
+        assert!(!time_over_picture(&video(true)));
+    }
+
+    #[test]
     fn a_picture_without_a_caption_paints_the_marks_it_carries() {
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
@@ -17950,7 +18442,7 @@ mod reaction_tests {
         let rim = f32::from(CARD_INSET);
         for spot in [spot(None, None), spot(Some("Ada's place"), None)] {
             let palette = Palette::dark();
-            let margin = bubble_margin(&palette, &spot, time_over_picture(&spot));
+            let margin = bubble_margin(&palette, &spot);
             assert_eq!(f32::from(margin.left) - card_bleed(&palette, &spot), rim);
         }
         assert_eq!(card_bleed(&Palette::messages(), &spot(None, None)), 0.0);

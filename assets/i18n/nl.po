@@ -216,6 +216,10 @@ msgstr "Verdwijnende berichten"
 msgid "Yesterday"
 msgstr "Gisteren"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "Vandaag om {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4396,3 +4400,46 @@ msgstr "Kant-en-klaar"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "Herontwerp door {name}"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "Je antwoord wordt verzonden…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "Deze status is niet meer beschikbaar"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "De reactie kon niet worden verzonden"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "Typ een antwoord…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} reactie"
+msgstr[1] "{} reacties"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "Telefoonnummer"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "Niet in je contacten"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "Voer een telefoonnummer in om een chat te starten"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "Cijfer wissen"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "Chatthema"

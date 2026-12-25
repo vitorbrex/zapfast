@@ -637,6 +637,8 @@ impl Palette {
                 secondary: meta,
                 dim: meta,
                 read: readable_on(fill, Color32::from_rgb(0x53, 0xbd, 0xeb), self.text, 3.0),
+                // The green vanishes on an orange or red bubble.
+                link: readable_on(fill, self.link, self.text, 4.5),
                 ..*self
             };
         }
@@ -684,7 +686,7 @@ impl Palette {
             link: if own_messages {
                 Color32::WHITE
             } else {
-                self.link
+                readable_on(fill, self.link, self.text, 4.5)
             },
             ..*self
         }
@@ -1458,11 +1460,15 @@ fastframe_icons::icons! {
         CircleAlert => "circle-alert",
         CircleCheck => "circle-check",
         CircleHelp => "circle-help",
+        CircleMinus => "circle-minus",
         CircleDashed => "circle-dashed",
         CircleX => "circle-x",
         Clock => "clock",
         Contact => "contact",
         Copy => "copy",
+        Delete => "delete",
+        Dialpad => "dialpad",
+    Status => "status",
         Crop => "crop",
         Download => "download",
         Timer => "timer",
@@ -1488,6 +1494,7 @@ fastframe_icons::icons! {
         Lock => "lock",
         LockOpen => "lock-open",
         LogOut => "log-out",
+        Mail => "mail",
         MapPin => "map-pin",
         Maximize => "maximize",
         MessageCircle => "message-circle",
@@ -1526,6 +1533,7 @@ fastframe_icons::icons! {
         ShieldOff => "shield-off",
         Smartphone => "smartphone",
         Smile => "smile",
+        SmilePlus => "smile-plus",
         Square => lucide "square",
         SquarePen => "square-pen",
         Star => "star",
@@ -1538,6 +1546,7 @@ fastframe_icons::icons! {
         Undo => "undo-2",
         User => "user",
         UserMinus => "user-minus",
+        UserClock => "user-clock",
         UserPlus => "user-plus",
         Users => "users",
         Video => "video",

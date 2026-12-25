@@ -1224,6 +1224,35 @@ pub fn menu_item_response(
     menu_item_named(ui, palette, icon, label, label, enabled)
 }
 
+/// The room between a row's label and the shortcut at its end.
+const MENU_SHORTCUT_GAP: f32 = 24.0;
+
+/// The width of a menu whose one row is `label` with `shortcut` at its end.
+pub fn menu_shortcut_width(ui: &Ui, label: &str, shortcut: &str) -> f32 {
+    let shortcut = ui.painter().layout_no_wrap(
+        shortcut.to_owned(),
+        theme::TextStyle::Caption.font(),
+        Color32::WHITE,
+    );
+    menu_width(ui, &[label], false) + MENU_SHORTCUT_GAP + shortcut.size().x
+}
+
+/// A menu row without an icon, its keyboard shortcut at the end.
+pub fn menu_item_shortcut(ui: &mut Ui, palette: &Palette, label: &str, shortcut: &str) -> bool {
+    let response = menu_item_response(ui, palette, None, label, true);
+    let galley = ui.painter().layout_no_wrap(
+        shortcut.to_owned(),
+        theme::TextStyle::Caption.font(),
+        palette.dim,
+    );
+    let at = pos2(
+        response.rect.right() - 11.0 - galley.size().x,
+        response.rect.center().y - galley.size().y / 2.0,
+    );
+    ui.painter().galley(at, galley, palette.dim);
+    response.clicked()
+}
+
 /// As [`menu_item_response`], with a screen reader name that differs from the
 /// visible `label`, for a row whose unavailability needs explaining.
 pub fn menu_item_named(
@@ -1836,6 +1865,70 @@ pub fn copyable_text(
         theme::paint_icon(ui, Icon::Copy, icon, ICON, palette.text);
     }
     response
+}
+
+/// The pill of a [`pill_action`]: its size, and the gap over its label.
+pub const PILL_ACTION: Vec2 = Vec2::new(60.0, 48.0);
+const PILL_ACTION_GAP: f32 = 8.0;
+
+/// The height a [`pill_action`] takes: the pill and its one-line label.
+pub fn pill_action_height() -> f32 {
+    PILL_ACTION.y + PILL_ACTION_GAP + theme::TextStyle::Meta.line_height()
+}
+
+/// An action as a quiet pill with its icon, named under it, in a cell of
+/// `width`. `shown` is the short label that is drawn and `full` the one
+/// assistive technology reads.
+pub fn pill_action(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    shown: &str,
+    full: &str,
+    width: f32,
+    enabled: bool,
+) -> egui::Response {
+    const ICON: f32 = 22.0;
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, pill_action_height()), sense);
+    let pill = Rect::from_min_size(
+        pos2(rect.center().x - PILL_ACTION.x / 2.0, rect.top()),
+        PILL_ACTION,
+    );
+    let radius = PILL_ACTION.y / 2.0;
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, pill, radius);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, full));
+    let fill = if !enabled {
+        palette.surface
+    } else if response.is_pointer_button_down_on() {
+        palette.surface_active
+    } else if response.hovered() {
+        palette
+            .surface_hover
+            .lerp_to_gamma(palette.surface_active, 0.5)
+    } else {
+        palette.surface
+    };
+    let ink = if enabled {
+        palette.text
+    } else {
+        palette.secondary
+    };
+    ui.painter().rect_filled(pill, radius, fill);
+    theme::paint_icon(ui, icon, pill, ICON, ink);
+    let label = role_line(ui, shown, theme::TextStyle::Meta, ink, width, 1);
+    let left = rect.center().x - label.size().x / 2.0;
+    label.paint(ui, pos2(left, pill.bottom() + PILL_ACTION_GAP), ink);
+    if enabled {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
 }
 
 pub fn empty_state(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body: &str) {
@@ -5112,6 +5205,12 @@ pub fn form_field(
             .margin(egui::Margin::ZERO)
             .desired_width(value_rect.width()),
     );
+    // `put` leaves the cursor under the value, so what comes next would cover
+    // the note. An open note takes its own room.
+    if note_open > 0.0 {
+        let bottom = egui::lerp(value_rect.bottom()..=rect.bottom(), note_open);
+        ui.advance_cursor_after_rect(rect.with_max_y(bottom));
+    }
     let focused = response.has_focus();
     let empty = response
         .ctx
@@ -6805,6 +6904,7 @@ mod raw_controls {
         ),
         ("settings.rs", "sections", "with the Settings task"),
         ("updates.rs", "composer", "status composer"),
+        ("updates.rs", "reply_bar", "reply composer over the status"),
         ("widgets.rs", "search_field", "search has its own field"),
         ("widgets.rs", "ds_field", "the DS field itself"),
         ("widgets.rs", "frame", "test"),

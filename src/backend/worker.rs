@@ -5741,6 +5741,14 @@ impl Worker {
                 let id = self.canonical(&update.jid);
                 self.refresh_avatar(id, update.removed);
             }
+            E::BusinessStatusUpdate(update) => {
+                let id = self.canonical(&update.jid);
+                if self.is_me(&id) {
+                    self.fetch_business(id);
+                } else {
+                    self.emit(Event::BusinessStale(id));
+                }
+            }
             E::UserAboutUpdate(update) if self.is_me(&self.canonical(&update.jid)) => {
                 let _ = self.archive.set_meta("me_about", &update.status);
                 self.me_about = Some(update.status.clone()).filter(|about| !about.is_empty());
@@ -8835,6 +8843,10 @@ impl Worker {
                 caption,
             } => self.send_status_image(attempt, path, caption),
             Command::PickStatusImage { token } => self.pick_status_image(token),
+            Command::ReactStatus { id, emoji } => self.react_status(id, emoji),
+            Command::StatusReactionFailed { id, sent, previous } => {
+                self.status_reaction_failed(&id, sent.as_deref(), previous.as_deref());
+            }
             Command::MarkStatusViewed {
                 id,
                 sender,
@@ -9907,6 +9919,55 @@ impl Worker {
                         .replace("{name}", &name.to_string()),
                 ));
                 self.emit_chat(&id);
+            }
+            Command::LookupNumber { phone } => {
+                let Some(client) = self.client.clone() else {
+                    self.emit(Event::NumberChecked {
+                        phone,
+                        result: Err(()),
+                    });
+                    return;
+                };
+                let commands = self.commands.clone();
+                let generation = self.contact_generation;
+                tokio::spawn(async move {
+                    let result = client
+                        .contacts()
+                        .is_on_whatsapp(&[Jid::pn(&phone)])
+                        .await
+                        .map(|results| {
+                            results
+                                .iter()
+                                .find(|found| found.is_registered)
+                                .map(|found| {
+                                    let number = registered_number(
+                                        &phone,
+                                        &found.jid,
+                                        found.pn_jid.as_ref(),
+                                    );
+                                    let name = found
+                                        .verified_name
+                                        .as_ref()
+                                        .and_then(|verified| verified.name.clone());
+                                    (format!("{number}@s.whatsapp.net"), name)
+                                })
+                        })
+                        .map_err(|_| ());
+                    let _ = commands.send(Command::NumberLooked {
+                        generation,
+                        phone,
+                        result,
+                    });
+                });
+            }
+            Command::NumberLooked {
+                generation,
+                phone,
+                result,
+            } => {
+                if generation == self.contact_generation {
+                    self.emit(Event::NumberChecked { phone, result });
+                }
             }
             Command::NewContact {
                 request,
@@ -11498,6 +11559,9 @@ impl Worker {
         if id.is_empty() {
             return Err(unavailable);
         }
+        if source == crate::model::STATUS_CHAT {
+            return self.status_quote(chat, id).map(Some);
+        }
         let row = self
             .archive
             .message(source, id)
@@ -11555,6 +11619,47 @@ impl Worker {
             summary: row.content.summary(),
         };
         Ok(Some((context, shown)))
+    }
+
+    /// The quote for a reply to a status, which goes to its poster's own chat.
+    /// A post lives in the feed's table rather than among the messages.
+    fn status_quote(&self, chat: &str, id: &str) -> Result<(wa::ContextInfo, Quoted), Refusal> {
+        let unavailable = Refusal::QuoteUnavailable;
+        let status = self
+            .archive
+            .status(id)
+            .map_err(|_| unavailable)?
+            .filter(|status| !status.from_me)
+            .filter(|status| self.canonical_str(&status.sender) == self.canonical_str(chat))
+            .ok_or(unavailable)?;
+        let raw = self
+            .archive
+            .status_raw(id)
+            .map_err(|_| unavailable)?
+            .ok_or(unavailable)?;
+        let original = wa::Message::decode_from_slice(&raw).map_err(|_| unavailable)?;
+        let jid = Self::jid_of(chat).ok_or(unavailable)?;
+        let sender = Self::jid_of(&status.sender).ok_or(unavailable)?;
+        let mut context = whatsapp_rust::wacore::proto_helpers::build_quote_context_with_info(
+            status.id.clone(),
+            &sender,
+            &Jid::status_broadcast(),
+            &jid,
+            &original,
+        );
+        silence_everyone(&mut context);
+        let shown = Quoted {
+            labelled: Some(status.content.labelled()),
+            chat: Some(crate::model::STATUS_CHAT.to_owned()),
+            mentions: Default::default(),
+            sender_name: self
+                .name_for(&status.sender)
+                .or_else(|| status.sender_name.clone()),
+            summary: status.content.summary(),
+            id: status.id,
+            sender: status.sender,
+        };
+        Ok((context, shown))
     }
 
     /// The client, only while its connection is up. The handle outlives a

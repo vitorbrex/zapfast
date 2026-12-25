@@ -9,7 +9,7 @@ use egui::{Align, Color32, Frame, Key, Layout, Margin, Rect, RichText, Sense, Ve
 
 use crate::app::App;
 use crate::i18n::{Locale, gettext};
-use crate::model::{Action, ChatId, Content, STATUS_LIFE_SECS, StatusUpdate};
+use crate::model::{Action, ChatId, Content, PickerTab, STATUS_LIFE_SECS, StatusUpdate};
 use crate::theme::{self, Icon, Palette};
 use crate::ui::widgets;
 
@@ -151,6 +151,23 @@ pub fn grouped(statuses: &[StatusUpdate]) -> Vec<Group> {
     }
     arrange(&mut groups, None);
     groups
+}
+
+/// Whose posts the viewer plays when `sender`'s are opened: the list's order,
+/// ours aside. Our own posts play alone, as on the phone.
+pub fn queue(statuses: &[StatusUpdate], sender: &str) -> Vec<ChatId> {
+    let groups = grouped(statuses);
+    if groups
+        .iter()
+        .any(|group| group.ours() && group.sender == sender)
+    {
+        return vec![sender.to_owned()];
+    }
+    groups
+        .into_iter()
+        .filter(|group| !group.ours())
+        .map(|group| group.sender)
+        .collect()
 }
 
 /// Names are resolved when drawn, so contact changes also reach posts that
@@ -398,18 +415,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     } else if let Some(sender) = app.status_viewer.clone() {
         viewer(app, ui, &sender);
     } else {
-        let palette = app.palette;
-        widgets::empty_state(
-            ui,
-            &palette,
-            Icon::CircleDashed,
-            gettext(app.locale, "Updates").as_ref(),
-            gettext(
-                app.locale,
-                "Click a person to see their status. Updates disappear after 24 hours.",
-            )
-            .as_ref(),
-        );
+        start(app, ui);
     }
 }
 
@@ -566,6 +572,9 @@ fn viewer(app: &mut App, ui: &mut egui::Ui, sender: &str) {
     ) {
         app.actions.push(Action::CloseStatusViewer);
     }
+    // Past the ends of a run come the posts of whoever is next in the list.
+    let back = index > 0 || app.status_neighbour(false).is_some();
+    let on = index + 1 < group.statuses.len() || app.status_neighbour(true).is_some();
     let mut actions = Vec::new();
     body(&palette, ui, |ui| {
         let seen = seen_fraction(app, &status);
@@ -574,56 +583,44 @@ fn viewer(app: &mut App, ui: &mut egui::Ui, sender: &str) {
         let (card, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
         ui.ctx()
             .data_mut(|data| data.insert_temp(card_rect_id(), card));
-        post(app, ui, card, &status, &mut actions);
-        // Previous and Next ride on the card's edges, as on the phone.
-        let arrow = |ui: &mut egui::Ui, center: egui::Pos2, icon: Icon, label: &str| {
-            let rect = Rect::from_center_size(center, Vec2::splat(ARROW));
-            ui.painter()
-                .circle_filled(center, ARROW / 2.0, Color32::from_black_alpha(90));
-            let mut child = ui.new_child(
-                egui::UiBuilder::new()
-                    .max_rect(rect)
-                    .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
-            );
-            theme::icon_button(
-                &mut child,
-                icon,
-                18.0,
-                Color32::WHITE,
-                Color32::WHITE,
-                label,
-            )
-            .clicked()
+        // The reply bar keeps the card's foot, clear of the post and of the
+        // sides that step.
+        let bar = Rect::from_min_max(
+            pos2(card.left() + GAP, card.bottom() - GAP - REPLY_BAR),
+            pos2(card.right() - GAP, card.bottom() - GAP),
+        );
+        let stage = if status.from_me {
+            card
+        } else {
+            Rect::from_min_max(card.min, pos2(card.right(), bar.top()))
         };
-        let inset = GAP + ARROW / 2.0;
-        if index > 0
-            && arrow(
+        post(app, ui, card, stage, &status, &mut actions);
+        if !status.from_me {
+            reply_bar(app, ui, bar, &status, &mut actions);
+        }
+        // Previous and Next ride on the card's edges, as on the phone. The
+        // whole side of the card takes the click, not only the arrow.
+        if back
+            && step_side(
                 ui,
-                pos2(card.left() + inset, card.center().y),
-                Icon::ChevronLeft,
+                stage,
+                &status,
+                false,
                 gettext(locale, "Previous").as_ref(),
             )
         {
             actions.push(Action::PreviousStatus);
         }
-        if index + 1 < group.statuses.len()
-            && arrow(
-                ui,
-                pos2(card.right() - inset, card.center().y),
-                Icon::ChevronRight,
-                gettext(locale, "Next").as_ref(),
-            )
-        {
+        if on && step_side(ui, stage, &status, true, gettext(locale, "Next").as_ref()) {
             actions.push(Action::NextStatus);
         }
     });
     // Arrow keys step through the run while no field holds the keyboard.
     if !ui.memory(|memory| memory.focused().is_some()) {
-        if ui.input(|input| input.key_pressed(Key::ArrowRight)) && index + 1 < group.statuses.len()
-        {
+        if on && ui.input(|input| input.key_pressed(Key::ArrowRight)) {
             actions.push(Action::NextStatus);
         }
-        if ui.input(|input| input.key_pressed(Key::ArrowLeft)) && index > 0 {
+        if back && ui.input(|input| input.key_pressed(Key::ArrowLeft)) {
             actions.push(Action::PreviousStatus);
         }
     }
@@ -632,14 +629,324 @@ fn viewer(app: &mut App, ui: &mut egui::Ui, sender: &str) {
 
 /// The round buttons on a card's edges that step through a run.
 const ARROW: f32 = 36.0;
+/// How far in from the card's edge a click still steps: at most this, and
+/// never more than a fifth of a narrow card.
+const STEP_SIDE: f32 = 180.0;
+/// The foot of a playing clip, where its seek track takes the clicks.
+const CLIP_FOOT: f32 = 72.0;
 
-/// One post on its card filling `card`: text on its background, a picture
+/// The id of a side of the card that steps through the posts, for tests.
+pub(crate) fn step_id(forward: bool) -> egui::Id {
+    egui::Id::unique(("status-step", forward))
+}
+
+/// One side of the card, with its round arrow: a click anywhere on it steps
+/// to the post on that side. Returns whether it was clicked.
+fn step_side(
+    ui: &mut egui::Ui,
+    card: Rect,
+    status: &StatusUpdate,
+    forward: bool,
+    label: &str,
+) -> bool {
+    let width = (card.width() / 5.0).clamp(GAP * 2.0 + ARROW, STEP_SIDE);
+    let foot = match status.content {
+        Content::Video { .. } => CLIP_FOOT.min(card.height() / 3.0),
+        _ => 0.0,
+    };
+    let (left, center) = if forward {
+        (card.right() - width, card.right() - GAP - ARROW / 2.0)
+    } else {
+        (card.left(), card.left() + GAP + ARROW / 2.0)
+    };
+    let side = Rect::from_min_max(
+        pos2(left, card.top()),
+        pos2(left + width, card.bottom() - foot),
+    );
+    let response = ui
+        .interact(side, step_id(forward), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    let center = pos2(center, card.center().y);
+    let lit = response.hovered() || response.has_focus();
+    ui.painter().circle_filled(
+        center,
+        ARROW / 2.0,
+        Color32::from_black_alpha(if lit { 160 } else { 90 }),
+    );
+    let icon = if forward {
+        Icon::ChevronRight
+    } else {
+        Icon::ChevronLeft
+    };
+    theme::paint_icon(
+        ui,
+        icon,
+        Rect::from_center_size(center, Vec2::splat(ARROW)),
+        18.0,
+        Color32::WHITE,
+    );
+    if response.has_focus() {
+        ui.painter().circle_stroke(
+            center,
+            ARROW / 2.0 + 1.0,
+            egui::Stroke::new(2.0, Color32::WHITE),
+        );
+    }
+    response.clicked()
+}
+
+/// The height of the reply bar, its buttons and its field.
+const REPLY_BAR: f32 = 44.0;
+/// The widest the reply bar grows on a wide card.
+const REPLY_BAR_WIDTH: f32 = 860.0;
+/// The narrowest bar that still has room for the stickers' button.
+const REPLY_STICKERS_WIDTH: f32 = 360.0;
+/// The narrowest field that still offers the quick emoji.
+const REPLY_QUICK_WIDTH: f32 = 300.0;
+/// The emoji one click sends as an answer, as WhatsApp offers them.
+const QUICK_REPLIES: [&str; 3] = ["😍", "😂", "😮"];
+
+/// The button at the end of the reply bar: Send with text typed, else the
+/// heart.
+pub(crate) fn reply_action_id(app: &App) -> egui::Id {
+    if app.status_reply.trim().is_empty() {
+        heart_id()
+    } else {
+        send_id()
+    }
+}
+
+fn send_id() -> egui::Id {
+    egui::Id::unique("status-send")
+}
+
+/// The id of the field that answers a status, for the keys and tests.
+pub(crate) fn reply_field_id() -> egui::Id {
+    egui::Id::unique("status-reply")
+}
+
+/// The id of the heart beside that field, for tests.
+pub(crate) fn heart_id() -> egui::Id {
+    egui::Id::unique("status-heart")
+}
+
+/// The hint of a field drawn over a post. A text field takes its hint colour
+/// from the visuals, not from the text, so the fields set it there.
+const HINT_ON_POST: Color32 = Color32::from_gray(222);
+
+/// Dark enough for white text and icons on any post, light or dark.
+fn glass(lit: bool) -> Color32 {
+    Color32::from_black_alpha(if lit { 190 } else { 160 })
+}
+
+/// A round button of the reply bar: its icon, or an emoji in its place.
+fn reply_button(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    id: egui::Id,
+    icon: Icon,
+    emoji: Option<&str>,
+    label: &str,
+) -> egui::Response {
+    let response = ui
+        .interact(rect, id, Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    let lit = response.hovered() || response.has_focus();
+    ui.painter()
+        .circle_filled(rect.center(), rect.width() / 2.0, glass(lit));
+    match emoji {
+        Some(emoji) => crate::emoji::paint_cluster(
+            ui,
+            emoji,
+            Rect::from_center_size(rect.center(), Vec2::splat(22.0)),
+        ),
+        None => theme::paint_icon(ui, icon, rect, 22.0, Color32::WHITE),
+    }
+    if response.has_focus() {
+        ui.painter().circle_stroke(
+            rect.center(),
+            rect.width() / 2.0 + 1.0,
+            egui::Stroke::new(2.0, Color32::WHITE),
+        );
+    }
+    response
+}
+
+/// Answers the shown post: emoji, stickers and a line of text go to its
+/// poster's chat with the post quoted, and the heart reacts to it.
+fn reply_bar(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    room: Rect,
+    status: &StatusUpdate,
+    actions: &mut Vec<Action>,
+) {
+    let locale = app.locale;
+    let bar = Rect::from_center_size(
+        room.center(),
+        vec2(room.width().min(REPLY_BAR_WIDTH), REPLY_BAR),
+    );
+    let button = |left: f32| Rect::from_min_size(pos2(left, bar.top()), Vec2::splat(REPLY_BAR));
+    let step = REPLY_BAR + 8.0;
+    let mut left = bar.left();
+    let smile = reply_button(
+        ui,
+        button(left),
+        egui::Id::unique("status-emoji"),
+        Icon::Smile,
+        None,
+        gettext(locale, "Emoji").as_ref(),
+    );
+    app.picker_anchor = Some(smile.rect);
+    if smile.clicked() {
+        actions.push(Action::TogglePicker(PickerTab::Emoji));
+    }
+    left += step;
+    if bar.width() >= REPLY_STICKERS_WIDTH {
+        if reply_button(
+            ui,
+            button(left),
+            egui::Id::unique("status-stickers"),
+            Icon::Sticker,
+            None,
+            gettext(locale, "Stickers").as_ref(),
+        )
+        .clicked()
+        {
+            actions.push(Action::TogglePicker(PickerTab::Stickers));
+        }
+        left += step;
+    }
+    let field = Rect::from_min_max(
+        pos2(left, bar.top()),
+        pos2(bar.right() - step, bar.bottom()),
+    );
+    ui.painter()
+        .rect_filled(field, egui::CornerRadius::same(12), glass(false));
+    let answer = |text: &str| Action::ReplyStatus {
+        id: status.id.clone(),
+        sender: status.sender.clone(),
+        text: text.to_owned(),
+    };
+    let typed = !app.status_reply.trim().is_empty();
+    let mut line = field.shrink2(vec2(16.0, 8.0));
+    if !typed && field.width() >= REPLY_QUICK_WIDTH {
+        const QUICK: f32 = 36.0;
+        let start = field.right() - 8.0 - QUICK * QUICK_REPLIES.len() as f32;
+        for (at, emoji) in QUICK_REPLIES.into_iter().enumerate() {
+            let rect = Rect::from_min_size(
+                pos2(start + QUICK * at as f32, field.center().y - QUICK / 2.0),
+                Vec2::splat(QUICK),
+            );
+            let label = format!("{} {emoji}", gettext(locale, "Reply"));
+            let response = ui
+                .interact(rect, egui::Id::unique(("status-quick", at)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label)
+            });
+            if response.hovered() || response.has_focus() {
+                ui.painter().circle_filled(
+                    rect.center(),
+                    QUICK / 2.0,
+                    Color32::from_white_alpha(40),
+                );
+            }
+            crate::emoji::paint_cluster(
+                ui,
+                emoji,
+                Rect::from_center_size(rect.center(), Vec2::splat(22.0)),
+            );
+            if response.clicked() {
+                actions.push(answer(emoji));
+            }
+        }
+        line.max.x = start - 8.0;
+    }
+    let mut submit = false;
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(line)
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
+            ui.visuals_mut().weak_text_color = Some(HINT_ON_POST);
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut app.status_reply)
+                    .id(reply_field_id())
+                    .hint_text(
+                        RichText::new(gettext(locale, "Type a reply…"))
+                            .font(theme::TextStyle::BodyLarge.font()),
+                    )
+                    .font(theme::TextStyle::BodyLarge.font())
+                    .text_color(Color32::WHITE)
+                    .desired_width(line.width())
+                    .align(egui::Align2::LEFT_CENTER)
+                    .min_size(line.size())
+                    .frame(Frame::NONE),
+            );
+            if response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter)) {
+                submit = true;
+                response.request_focus();
+            }
+        },
+    );
+    let last = button(bar.right() - REPLY_BAR);
+    if typed {
+        submit |= reply_button(
+            ui,
+            last,
+            send_id(),
+            Icon::Send,
+            None,
+            gettext(locale, "Send").as_ref(),
+        )
+        .clicked();
+    } else {
+        let label = if status.reaction.is_some() {
+            gettext(locale, "Remove reaction")
+        } else {
+            gettext(locale, "React")
+        };
+        if reply_button(
+            ui,
+            last,
+            heart_id(),
+            Icon::Heart,
+            status.reaction.as_deref(),
+            label.as_ref(),
+        )
+        .clicked()
+        {
+            actions.push(Action::ReactStatus {
+                id: status.id.clone(),
+                sender: status.sender.clone(),
+                emoji: if status.reaction.is_some() {
+                    String::new()
+                } else {
+                    "❤️".to_owned()
+                },
+            });
+        }
+    }
+    let text = app.status_reply.trim();
+    if submit && !text.is_empty() {
+        actions.push(answer(text));
+    }
+}
+
+/// One post on its card filling `card`, within `stage`, the part of it the
+/// reply bar leaves free: text on its background, a picture
 /// or video with its caption, or what WhatsApp sent that this page does not
 /// show.
 fn post(
     app: &App,
     ui: &mut egui::Ui,
     card: Rect,
+    stage: Rect,
     status: &StatusUpdate,
     actions: &mut Vec<Action>,
 ) {
@@ -647,7 +954,7 @@ fn post(
     let locale = app.locale;
     let radius = egui::CornerRadius::same(CARD_RADIUS);
     // Room for the arrows on both sides of whatever the card holds.
-    let inner = card.shrink2(vec2(GAP * 2.0 + ARROW, PAD));
+    let inner = stage.shrink2(vec2(GAP * 2.0 + ARROW, PAD));
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(inner)
@@ -764,7 +1071,7 @@ fn post(
                         picture: picture_area,
                         controls: controls_area(picture_area, inner),
                     },
-                    status,
+                    &status.id,
                     path,
                     playing,
                     actions,
@@ -931,23 +1238,23 @@ fn clip(
         picture: area,
         controls,
     }: ClipArea,
-    status: &StatusUpdate,
+    id: &str,
     path: &std::path::Path,
     playing: Option<crate::video::Status>,
     actions: &mut Vec<Action>,
 ) {
     let palette = app.palette;
     let play = || Action::PlayVideo {
-        message: status.id.clone(),
+        message: id.to_owned(),
         path: path.to_owned(),
     };
     // Once per visit: a clip that ended, or that the system player took,
     // waits for a click instead of starting over.
-    if app.video_status.as_deref() != Some(status.id.as_str()) {
+    if app.video_status.as_deref() != Some(id) {
         actions.push(play());
     }
     // The player pauses a clip it is not told is on screen.
-    app.video.saw(&status.id);
+    app.video.saw(id);
     let frame = playing.as_ref().and_then(|playing| playing.frame.clone());
     match &frame {
         Some(frame) => {
@@ -965,7 +1272,7 @@ fn clip(
     let response = ui
         .interact(
             area,
-            ui.scope_id().with(("status-video", &status.id)),
+            ui.scope_id().with(("status-video", id)),
             Sense::click(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -988,7 +1295,7 @@ fn clip(
                 app,
                 palette.accent,
                 ui,
-                &status.id,
+                id,
                 path,
                 controls,
                 &playing,
@@ -1048,6 +1355,151 @@ fn progress(ui: &mut egui::Ui, palette: &Palette, count: usize, index: usize, cu
 
 /// Where a new status is written: text on a background, or a picture with a
 /// caption, and the button that posts it.
+/// The page with no status open: what a status is, and the two ways to post
+/// one, centred in the pane.
+fn start(app: &mut App, ui: &mut egui::Ui) {
+    const ICON: f32 = 56.0;
+    /// The pane width under which the title takes the smaller role.
+    const ROOMY: f32 = 560.0;
+    const TEXT_MAX: f32 = 640.0;
+    /// Room beside each label, so two of them never touch.
+    const LABEL_ROOM: f32 = 24.0;
+    let palette = app.palette;
+    let locale = app.locale;
+    let pane = ui.available_rect_before_wrap();
+    let width = (pane.width() - PAD * 2.0).clamp(1.0, TEXT_MAX);
+    let title_style = if pane.width() >= ROOMY {
+        theme::TextStyle::Display
+    } else {
+        theme::TextStyle::Headline
+    };
+    let title = widgets::paragraph(
+        ui,
+        gettext(locale, "Share status updates").as_ref(),
+        title_style.font(),
+        palette.text,
+        width,
+        Align::Center,
+    );
+    let description = widgets::paragraph(
+        ui,
+        gettext(
+            locale,
+            "Share photos, videos and text that disappear after 24 hours.",
+        )
+        .as_ref(),
+        theme::TextStyle::BodyLarge.font(),
+        palette.secondary,
+        width,
+        Align::Center,
+    );
+    let text = gettext(locale, "Text status");
+    let media = gettext(locale, "Photo and video");
+    // Both cells take the wider label, so the pair is centred as a whole.
+    let cell = [&text, &media]
+        .into_iter()
+        .map(|label| {
+            widgets::role_line(
+                ui,
+                label.as_ref(),
+                theme::TextStyle::Meta,
+                palette.text,
+                f32::INFINITY,
+                1,
+            )
+            .size()
+            .x
+        })
+        .fold(widgets::PILL_ACTION.x, f32::max)
+        + LABEL_ROOM;
+    let cell = cell.min(width / 2.0);
+    let height = ICON
+        + 32.0
+        + title.size().y
+        + 12.0
+        + description.size().y
+        + 24.0
+        + widgets::pill_action_height();
+    let center = pane.center().x;
+    let mut top = pane.top() + ((pane.height() - height) / 2.0).max(PAD);
+    let icon = Rect::from_min_size(pos2(center - ICON / 2.0, top), Vec2::splat(ICON));
+    theme::paint_icon(ui, Icon::Status, icon, ICON, palette.secondary);
+    top = icon.bottom() + 32.0;
+    for (line, color, gap) in [
+        (title, palette.text, 12.0),
+        (description, palette.secondary, 24.0),
+    ] {
+        let size = line.size();
+        let rect = Rect::from_min_size(pos2(center - size.x / 2.0, top), size);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+            line.show(ui, color)
+        });
+        top += size.y + gap;
+    }
+    let row = Rect::from_min_size(
+        pos2(center - cell, top),
+        vec2(cell * 2.0, widgets::pill_action_height()),
+    );
+    let mut row_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(Layout::left_to_right(Align::Min)),
+    );
+    row_ui.spacing_mut().item_spacing = Vec2::ZERO;
+    for (icon, label, action) in [
+        (Icon::Pencil, &text, Action::ComposeStatus),
+        (Icon::Camera, &media, Action::PickStatusImage),
+    ] {
+        if widgets::pill_action(
+            &mut row_ui,
+            &palette,
+            icon,
+            label.as_ref(),
+            label.as_ref(),
+            cell,
+            true,
+        )
+        .clicked()
+        {
+            app.actions.push(action);
+        }
+    }
+}
+
+/// The picked clip in the composer, played like a posted one.
+fn draft_clip(
+    app: &App,
+    ui: &mut egui::Ui,
+    room: Rect,
+    id: &str,
+    path: &std::path::Path,
+    actions: &mut Vec<Action>,
+) {
+    let playing = app.video.status(id);
+    // Until its first frame is decoded the clip's shape is not known.
+    let shape = playing
+        .as_ref()
+        .and_then(|playing| playing.frame.as_ref())
+        .map(|frame| frame.resolution_vec2())
+        .filter(|shape| shape.x > 0.0 && shape.y > 0.0);
+    let picture = shape.map_or(room.size(), |shape| {
+        shape * (room.width() / shape.x).min(room.height() / shape.y)
+    });
+    let picture = Rect::from_center_size(room.center(), picture);
+    clip(
+        app,
+        ui,
+        ClipArea {
+            picture,
+            controls: controls_area(picture, room),
+        },
+        id,
+        path,
+        playing,
+        actions,
+    );
+}
+
 fn composer(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let locale = app.locale;
@@ -1067,7 +1519,18 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
         if let Some(path) = app.status_image.clone() {
             ui.painter().rect_filled(card, radius, palette.surface);
             let area = card.shrink(PAD);
-            ui.put(area, widgets::file_image(ui, &path).max_size(area.size()));
+            let video = app.status_draft_video();
+            match &video {
+                Some(id) => draft_clip(app, ui, area, id, &path, &mut actions),
+                None => {
+                    ui.put(area, widgets::file_image(ui, &path).max_size(area.size()));
+                }
+            }
+            let remove = if video.is_some() {
+                gettext(locale, "Remove the video")
+            } else {
+                gettext(locale, "Remove the picture")
+            };
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), CONTROLS),
                 Layout::left_to_right(Align::Center),
@@ -1079,7 +1542,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
                         18.0,
                         palette.secondary,
                         palette.text,
-                        gettext(locale, "Remove the picture").as_ref(),
+                        remove.as_ref(),
                     )
                     .clicked()
                     {
@@ -1118,12 +1581,10 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
         ui.painter()
             .rect_filled(card, radius, background_color(app.status_background));
         let mut field = ui.new_child(egui::UiBuilder::new().max_rect(card.shrink(PAD)));
+        field.visuals_mut().weak_text_color = Some(HINT_ON_POST);
         field.add(
             egui::TextEdit::multiline(&mut app.status_text)
-                .hint_text(
-                    RichText::new(gettext(locale, "Type a status").as_ref())
-                        .color(Color32::from_white_alpha(160)),
-                )
+                .hint_text(gettext(locale, "Type a status").as_ref())
                 .text_color(Color32::WHITE)
                 .font(theme::TextStyle::TitleHeader.font())
                 .align(egui::Align2::CENTER_TOP)
@@ -1164,7 +1625,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui) {
                         18.0,
                         palette.secondary,
                         palette.text,
-                        gettext(locale, "Add a picture").as_ref(),
+                        gettext(locale, "Add a photo or video").as_ref(),
                     )
                     .clicked()
                     {
@@ -1255,6 +1716,7 @@ mod tests {
             background: None,
             viewed,
             download_failed: false,
+            reaction: None,
         }
     }
 

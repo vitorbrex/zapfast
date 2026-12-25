@@ -210,6 +210,10 @@ msgstr "Znikające wiadomości"
 msgid "Yesterday"
 msgstr "Wczoraj"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "Dzisiaj o {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -6801,3 +6805,47 @@ msgstr "Gotowe"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "Nowy wygląd: {name}"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "Wysyłanie odpowiedzi…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "Ten status nie jest już dostępny"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "Nie udało się wysłać reakcji"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "Wpisz odpowiedź…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} reakcja"
+msgstr[1] "{} reakcje"
+msgstr[2] "{} reakcji"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "Numer telefonu"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "Brak w Twoich kontaktach"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "Wpisz numer telefonu, aby rozpocząć czat"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "Usuń cyfrę"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "Motyw czatu"

@@ -1993,8 +1993,7 @@ mod tests {
                         && matches!(app.sticker_shelf, StickerShelf::Pack(_)),
                     app.sticker_search == "🐸",
                     app.sticker_search == "bom dia",
-                    matches!(app.dialog, Some(Dialog::MessageInfo { .. }))
-                        && app.message_receipts.is_some(),
+                    app.info_message.is_some() && app.message_receipts.is_some(),
                     app.chat_filter == crate::model::ChatFilter::Favorites,
                     app.label_filter.as_deref() == Some("label-work"),
                     tour.labels.contains_key("Mark as unread")

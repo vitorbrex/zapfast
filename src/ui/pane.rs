@@ -27,7 +27,7 @@ const CARD_SIDE: f32 = 4.0;
 const HEADER_HEIGHT: f32 = 32.0;
 const WEEKDAY_HEIGHT: f32 = 32.0;
 const MIN_WIDTH: f32 = 300.0;
-const MAX_WIDTH: f32 = 520.0;
+const MAX_WIDTH: f32 = 560.0;
 /// The narrowest conversation a docked pane leaves beside it. Below this the
 /// pane lies over the conversation instead of squeezing it.
 const CONVERSATION_MIN: f32 = 360.0;
@@ -118,27 +118,37 @@ pub(super) fn docked(
     let id = egui::Id::unique(id);
     // egui would remember a width a narrow window squeezed; the saved width
     // is the reader's, so it comes back when the window widens again.
+    // The panel keeps it under its salt within this scope, not the bare id.
+    let state = ui.scope_id().with(id);
     ui.ctx()
-        .data_mut(|data| data.remove::<egui::PanelState>(id));
+        .data_mut(|data| data.remove::<egui::PanelState>(state));
+    let frame = if cards {
+        widgets::card_frame(&palette, false, true)
+    } else {
+        Frame::new().fill(palette.panel).inner_margin(Margin::ZERO)
+    };
+    let margin = frame.total_margin().sum().x;
     let response = egui::Panel::right(id)
         .resizable(true)
         .default_size(wanted)
         .size_range(min..=max)
         .show_separator_line(false)
-        .frame(if cards {
-            widgets::card_frame(&palette, false, true)
-        } else {
-            Frame::new().fill(palette.panel).inner_margin(Margin::ZERO)
-        })
+        .frame(frame)
         .show(ui, |ui| {
+            // Before the contents, which may be wider than the pane.
+            let given = ui.max_rect().width() + margin;
             // Dark: a card of its own beside the conversation's, at its level.
             let card = cards.then(|| widgets::paint_card(ui, palette.panel));
             contents(app, ui);
             if let Some(card) = card {
                 widgets::paint_card_corners(ui, &palette, card);
             }
+            given
         });
     let rect = response.response.rect;
+    #[cfg(test)]
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(id.with("drawn"), rect.width()));
     if !cards {
         ui.painter().vline(
             rect.left(),
@@ -146,8 +156,10 @@ pub(super) fn docked(
             Stroke::new(1.0, palette.outline),
         );
     }
+    // Only a drag moves the edge. Contents wider than the pane must not pass
+    // for one, or the saved width would grow on every frame.
     Docking::Docked {
-        width: rect.width(),
+        width: response.inner,
         wanted,
     }
 }

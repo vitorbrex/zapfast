@@ -1,9 +1,11 @@
-//! "Chat themes": the page that sets the look every conversation shares.
+//! "Chat themes": the page that sets the look every conversation shares, and
+//! the same screens in the side panel for the look of one conversation.
 //!
 //! Four screens, one page: the themes (a carousel), all the themes (a grid),
 //! the wallpaper and the sent-bubble colour. A theme is a wallpaper, a bubble
-//! colour and the doodles together. Nothing here is per chat: the choice is
-//! one setting that every conversation reads.
+//! colour and the doodles together. The page ([`show`]) changes the general
+//! look; the panel ([`show_in_panel`]) draws inside [`App::in_look`] and
+//! changes that conversation alone.
 
 use egui::{
     Align, Color32, CornerRadius, Layout, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2,
@@ -11,8 +13,9 @@ use egui::{
 };
 
 use crate::app::App;
-use crate::model::{Action, Dialog, Page};
-use crate::settings::{WallpaperChoice, WallpaperColor};
+use crate::app::InfoFocus;
+use crate::model::{Action, Dialog, InfoView, Page};
+use crate::settings::{NotificationSound, WallpaperChoice, WallpaperColor};
 use crate::theme::{self, Icon, Palette};
 use crate::wallpaper::{self as engine, Look};
 
@@ -30,6 +33,8 @@ pub enum View {
     Bubble,
     /// The colour of the unread dots.
     Dot,
+    /// The sound of one conversation's notifications.
+    Sound,
 }
 
 impl View {
@@ -37,7 +42,9 @@ impl View {
     pub fn parent(self) -> Option<View> {
         match self {
             View::Theme => None,
-            View::AllThemes | View::Wallpaper | View::Bubble | View::Dot => Some(View::Theme),
+            View::AllThemes | View::Wallpaper | View::Bubble | View::Dot | View::Sound => {
+                Some(View::Theme)
+            }
         }
     }
 }
@@ -85,22 +92,124 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.allocate_ui_with_layout(vec2(column, 0.0), Layout::top_down(Align::Min), |ui| {
                     ui.set_width(column);
                     ui.add_space(16.0);
-                    match view {
-                        View::Theme => themes_screen(app, ui),
-                        View::AllThemes => all_themes_screen(app, ui),
-                        View::Wallpaper => wallpaper_screen(app, ui),
-                        View::Bubble => bubble_screen(app, ui),
-                        View::Dot => dot_screen(app, ui),
-                    }
+                    body(app, ui, view);
                     ui.add_space(24.0);
                 });
             });
         });
 }
 
+fn body(app: &mut App, ui: &mut egui::Ui, view: View) {
+    match view {
+        View::Theme => themes_screen(app, ui),
+        View::AllThemes => all_themes_screen(app, ui),
+        View::Wallpaper => wallpaper_screen(app, ui),
+        View::Bubble => bubble_screen(app, ui),
+        View::Dot => dot_screen(app, ui),
+        View::Sound => sound_screen(app, ui),
+    }
+}
+
+/// The screens in the info panel, for the conversation in
+/// [`App::in_look`]: the panel's own header, then the same content.
+pub fn show_in_panel(app: &mut App, ui: &mut egui::Ui) {
+    let Some(chat) = app.look_chat.clone() else {
+        return;
+    };
+    let view = app.wallpaper_view;
+    let title = tr(
+        app,
+        match view {
+            View::Theme => "Chat theme",
+            View::AllThemes => "Themes",
+            View::Wallpaper => "Wallpaper",
+            View::Bubble => "Chat bubble",
+            View::Dot => "Notification dot",
+            View::Sound => "Notification sound",
+        },
+    );
+    let back = match view.parent() {
+        Some(parent) => Action::SetWallpaperView(parent),
+        None => Action::ShowInfo(InfoView::Overview),
+    };
+    let focus = app.info_focus == Some(InfoFocus::Back);
+    if focus {
+        app.info_focus = None;
+    }
+    let label = tr(app, "Back");
+    let reset = (
+        crate::theme::Icon::RotateLeft,
+        tr(app, "Reset"),
+        reset_to_general(app, view, &chat),
+    );
+    super::info::header_with(
+        app,
+        ui,
+        (Icon::ArrowLeft, &label),
+        &title,
+        back,
+        focus,
+        Some(reset),
+    );
+    // The bar floats in the side margin, so both margins stay equal.
+    ui.spacing_mut().scroll.floating_allocated_width = 0.0;
+    egui::ScrollArea::vertical()
+        .id_salt(("chat-theme-panel", view as u8))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Frame::new()
+                .inner_margin(egui::Margin {
+                    left: SIDE as i8,
+                    right: SIDE as i8,
+                    top: 16,
+                    bottom: 24,
+                })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    body(app, ui, view);
+                });
+        });
+}
+
+/// What Reset does in the panel: the conversation goes back to the general
+/// look, all of it on the theme screens and one part on the others.
+fn reset_to_general(app: &App, view: View, chat: &str) -> Vec<Action> {
+    let general = &app.settings;
+    match view {
+        View::Theme | View::AllThemes => vec![Action::ClearChatLook(chat.to_owned())],
+        View::Wallpaper => {
+            let image = app.account().settings.wallpaper_image.clone();
+            let choice = general.wallpaper_choice_for(image.is_some(), app.palette.dark);
+            let mut actions = vec![Action::SetWallpaperDoodles(general.show_wallpaper)];
+            match (choice, image) {
+                (WallpaperChoice::Upload, Some(path)) => {
+                    actions.push(Action::SelectWallpaperImage(path));
+                }
+                _ => {
+                    actions.push(Action::SetWallpaperColor(
+                        general.wallpaper_color_for(app.palette.dark),
+                    ));
+                    actions.push(Action::SetWallpaperChoice(choice));
+                }
+            }
+            actions
+        }
+        View::Bubble => vec![Action::SetSentBubble(general.sent_bubble)],
+        View::Dot => vec![Action::SetUnreadDot(general.unread_dot)],
+        View::Sound => vec![Action::SetChatSound {
+            chat: chat.to_owned(),
+            sound: None,
+        }],
+    }
+}
+
 /// The back arrow, the title, and a Reset button at the right when `reset`
 /// has the actions it runs.
 fn header(app: &mut App, ui: &mut egui::Ui, title: &str, reset: Option<Vec<Action>>) {
+    // In the panel the header is the panel's own, above the scroll.
+    if app.look_chat.is_some() {
+        return;
+    }
     let palette = app.palette;
     let back = match app.wallpaper_view.parent() {
         Some(parent) => Action::SetWallpaperView(parent),
@@ -145,7 +254,7 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             // Leave room for the pill: a long subtitle wraps instead of touching it.
-            ui.set_max_width((ui.available_width() - 104.0).max(120.0));
+            ui.set_max_width((ui.available_width() - 116.0).max(120.0));
             theme::text(
                 ui,
                 tr(app, "Themes"),
@@ -166,6 +275,9 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
             );
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // Ends on the line of the rows' switches and arrows.
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(12.0);
             if outline_pill(ui, &palette, &tr(app, "See all")).clicked() {
                 app.actions.push(Action::SetWallpaperView(View::AllThemes));
             }
@@ -198,10 +310,9 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(8.0);
 
     // Doodles.
-    let uploaded = app.account().settings.wallpaper_image.is_some();
-    let uses_image =
-        app.settings.wallpaper_choice_for(uploaded, palette.dark) == WallpaperChoice::Upload;
-    let mut doodles = app.settings.show_wallpaper;
+    let current = app.look();
+    let uses_image = current.choice(palette.dark) == WallpaperChoice::Upload;
+    let mut doodles = current.show_wallpaper;
     let label = tr(app, "Doodles");
     let changed = ui
         .add_enabled_ui(!uses_image, |ui| {
@@ -224,7 +335,7 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(8.0);
 
     // Chat bubble: the sent colour as a dot.
-    let bubble = app.settings.sent_bubble.unwrap_or(engine::DEFAULT_BUBBLE);
+    let bubble = current.sent_bubble.unwrap_or(engine::DEFAULT_BUBBLE);
     let dot = engine::sent_fill(bubble, palette.dark);
     let label = tr(app, "Chat bubble");
     if nav_row(ui, &palette, Icon::MessageCircle, &label, |ui, rect| {
@@ -248,6 +359,14 @@ fn themes_screen(app: &mut App, ui: &mut egui::Ui) {
     .clicked()
     {
         app.actions.push(Action::SetWallpaperView(View::Dot));
+    }
+
+    // Notification sound: only a conversation has one of its own here.
+    if app.look_chat.is_some() {
+        let label = tr(app, "Notification sound");
+        if nav_row(ui, &palette, Icon::Volume2, &label, |_, _| {}).clicked() {
+            app.actions.push(Action::SetWallpaperView(View::Sound));
+        }
     }
 
     // Wallpaper: a thumbnail of what shows now.
@@ -340,12 +459,10 @@ fn apply_theme(theme_def: &engine::Theme) -> Vec<Action> {
 }
 
 fn theme_selected(app: &App, theme_def: &engine::Theme) -> bool {
-    let uploaded = app.account().settings.wallpaper_image.is_some();
-    app.settings
-        .wallpaper_choice_for(uploaded, app.palette.dark)
-        == theme_def.choice
-        && app.settings.show_wallpaper == theme_def.doodles
-        && app.settings.sent_bubble.unwrap_or(engine::DEFAULT_BUBBLE) == theme_def.bubble
+    let look = app.look();
+    look.choice(app.palette.dark) == theme_def.choice
+        && look.show_wallpaper == theme_def.doodles
+        && look.sent_bubble.unwrap_or(engine::DEFAULT_BUBBLE) == theme_def.bubble
 }
 
 /// What a theme's wallpaper looks like on its card.
@@ -394,8 +511,7 @@ fn wallpaper_screen(app: &mut App, ui: &mut egui::Ui) {
         ]),
     );
 
-    let uploaded = app.account().settings.wallpaper_image.is_some();
-    let choice = app.settings.wallpaper_choice_for(uploaded, palette.dark);
+    let choice = app.look().choice(palette.dark);
 
     // Solid colour: a row, then the swatches.
     settings_row(
@@ -405,7 +521,7 @@ fn wallpaper_screen(app: &mut App, ui: &mut egui::Ui) {
         &tr(app, "Solid color"),
         |_| (),
     );
-    let current = app.settings.wallpaper_color_for(palette.dark);
+    let current = app.look().wallpaper_color_for(palette.dark);
     let swatch = 40.0;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
@@ -494,7 +610,7 @@ fn tile_card(app: &mut App, ui: &mut egui::Ui, tile: Tile, size: Vec2, choice: W
     let palette = app.palette;
     let (cell, response) = ring_cell(ui, size);
     let rect = cell.shrink(INSET);
-    let chosen = app.account().settings.wallpaper_image.clone();
+    let chosen = app.look().wallpaper_image;
     let selected = match &tile {
         Tile::Preset(id) => choice == WallpaperChoice::Preset(*id),
         Tile::Image(path) => {
@@ -601,7 +717,7 @@ fn bubble_screen(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let title = tr(app, "Chat bubble");
     header(app, ui, &title, Some(vec![Action::SetSentBubble(None)]));
-    let current = app.settings.sent_bubble.unwrap_or(engine::DEFAULT_BUBBLE);
+    let current = app.look().sent_bubble.unwrap_or(engine::DEFAULT_BUBBLE);
     let columns = 4;
     let cell = ui.available_width() / columns as f32;
     let diameter = (cell - 2.0 * INSET).clamp(40.0, SWATCH);
@@ -654,7 +770,7 @@ fn dot_screen(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let title = tr(app, "Notification dot");
     header(app, ui, &title, Some(vec![Action::SetUnreadDot(None)]));
-    let current = app.settings.unread_dot;
+    let current = app.look().unread_dot;
     let grounds = palette.dot_backgrounds();
     let choices: Vec<Option<[u8; 3]>> = std::iter::once(None)
         .chain(engine::BUBBLES.iter().copied().map(Some))
@@ -821,13 +937,18 @@ fn settings_row<R: Default>(
     let mut result = R::default();
     ui.allocate_ui(vec2(ui.available_width(), ROW), |ui| {
         ui.horizontal_centered(|ui| {
+            // The columns of `nav_row`: icon, text and right edge line up.
+            let inset = if icon.is_some() { 12.0 } else { 0.0 };
+            ui.spacing_mut().item_spacing.x = 0.0;
             if let Some(icon) = icon {
+                ui.add_space(inset);
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
                 theme::paint_icon(ui, icon, rect, 24.0, palette.secondary);
-                ui.add_space(8.0);
+                ui.add_space(12.0);
             }
             theme::text(ui, label, theme::TextStyle::BodyLarge.font(), palette.text);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(inset);
                 result = trailing(ui);
             });
         });
@@ -869,16 +990,99 @@ fn nav_row(
     );
     ui.painter().galley(at, galley, palette.text);
     let chevron = Rect::from_center_size(
-        pos2(rect.right() - 12.0 - 10.0, rect.center().y),
+        // The arrow is narrower than its box: its tip, not the box, ends on
+        // the line of the switches and pills above.
+        pos2(rect.right() - 12.0 - 5.0, rect.center().y),
         Vec2::splat(20.0),
     );
     theme::paint_icon(ui, Icon::ChevronRight, chevron, 20.0, palette.secondary);
     let thumb = Rect::from_center_size(
-        pos2(chevron.left() - 8.0 - 20.0, rect.center().y),
+        pos2(chevron.left() - 4.0 - 20.0, rect.center().y),
         vec2(40.0, 28.0),
     );
     // The preview draws into the 40 x 28 box.
     preview(ui, thumb);
+    response
+}
+
+// ----------------------------------------------------------------- sound
+
+/// The sound of this conversation's notifications: the choices, the file in
+/// use when there is one, and the way to choose another.
+fn sound_screen(app: &mut App, ui: &mut egui::Ui) {
+    let Some(chat) = app.look_chat.clone() else {
+        return;
+    };
+    let palette = app.palette;
+    let current = app
+        .chat(&chat)
+        .and_then(|chat| chat.notification_sound.clone());
+    let sounds = [
+        (None, tr(app, "Default")),
+        (Some(NotificationSound::Receive), "Pidgin".to_owned()),
+        (Some(NotificationSound::Alert), "Pidgin alert".to_owned()),
+        (Some(NotificationSound::System), tr(app, "System sound")),
+        (Some(NotificationSound::None), tr(app, "No sound")),
+    ];
+    for (sound, label) in sounds {
+        if choice_row(ui, &palette, &label, current == sound).clicked() {
+            app.actions.push(Action::SetChatSound {
+                chat: chat.clone(),
+                sound,
+            });
+        }
+    }
+    if let Some(NotificationSound::Custom(path)) = &current {
+        let name = path.file_name().map_or_else(
+            || tr(app, "Custom"),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        choice_row(ui, &palette, &name, true);
+    }
+    divider(ui, &palette);
+    if nav_row(
+        ui,
+        &palette,
+        Icon::Volume2,
+        &tr(app, "Choose a file…"),
+        |_, _| {},
+    )
+    .clicked()
+    {
+        app.actions.push(Action::PickChatSound(chat));
+    }
+}
+
+/// One choice of a list: the label, and a check at the right when it is on.
+fn choice_row(ui: &mut egui::Ui, palette: &Palette, label: &str, selected: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, label));
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(12),
+            theme::blend(palette.panel, palette.text, 0.05),
+        );
+    }
+    let line = super::widgets::line(
+        ui,
+        label,
+        theme::TextStyle::BodyLarge.font(),
+        palette.text,
+        rect.width() - 12.0 - 8.0 - 20.0 - 12.0,
+        1,
+    );
+    let at = pos2(rect.left() + 12.0, rect.center().y - line.size().y / 2.0);
+    line.paint(ui, at, palette.text);
+    if selected {
+        let check = Rect::from_center_size(
+            pos2(rect.right() - 12.0 - 10.0, rect.center().y),
+            Vec2::splat(20.0),
+        );
+        theme::paint_icon(ui, Icon::Check, check, 20.0, palette.brand());
+    }
     response
 }
 

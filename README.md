@@ -19,7 +19,7 @@
 <p align="center">
   <a href="#why-this-redesign">Why this redesign</a> ·
   <a href="#what-you-get">What you get</a> ·
-  <a href="https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-9">Screenshots</a> ·
+  <a href="https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-10">Screenshots</a> ·
   <a href="#what-comes-next">What comes next</a>
 </p>
 
@@ -49,12 +49,18 @@ its own releases and its own plan.
 
 - Your lists: names, colors, order and the chats inside them, in both directions
 - Pinned messages, reactions, edits and read status
+- Status: reply to a post or react to it with a heart
+- Groups: add members, search them and invite people by link
+- Covers of business accounts
 - Ticks that wait for WhatsApp: a clock stays until the message is confirmed
 
 **Made for daily use**
 
 - Send a location with address suggestions and a real map
 - React from the button next to a message
+- Start a chat by typing a phone number
+- Give each chat its own theme and notification sound
+- Copy only the part of a message you selected
 - Tell apart the voice messages you have played
 - Send JPEG and PNG photos without losing quality
 - Use more than one number, each with its own unread count
@@ -74,16 +80,16 @@ The app is available in 16 languages, including English, Portuguese and Spanish.
 <td width="50%"><strong>Pinned messages</strong><br>A bar at the top of the chat and a panel with every pinned message.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/106-fixadas-painel-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/106-fixadas-painel-claro.png" alt="Panel with the pinned messages of a chat"></picture></td>
 </tr>
 <tr>
-<td width="50%"><strong>Status</strong><br>New posts first, the ones you have seen below.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/117-status-aberto-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/117-status-aberto-claro.png" alt="A status post open next to the list of people"></picture></td>
+<td width="50%"><strong>Status</strong><br>Reply to a post or react to it without leaving the page.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/123-status-responder-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/123-status-responder-claro.png" alt="A status post with the reply box and quick reactions"></picture></td>
 <td width="50%"><strong>Edit with a preview</strong><br>See the message change as you type, then save it.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/102-editar-mensagem-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/102-editar-mensagem-claro.png" alt="Edit window with a live preview of the message"></picture></td>
 </tr>
 <tr>
 <td width="50%"><strong>Deleted messages you keep</strong><br>Turn it on in Settings &gt; Chats. Only you see the mark.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/101-apagada-mantida-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/101-apagada-mantida-claro.png" alt="A kept message marked as deleted for everyone"></picture></td>
-<td width="50%"><strong>Your own theme</strong><br>Pick the colors, or use a photo as the background.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/89-tema-personalizado-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/89-tema-personalizado-claro.png" alt="A chat with a custom theme"></picture></td>
+<td width="50%"><strong>A theme for each chat</strong><br>Pick the colors, the wallpaper and the sound of one chat.<br><br><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/137-tema-aplicado-escuro.png"><img src="https://raw.githubusercontent.com/vitorbrex/zapfast/redesign-docs/docs/screenshots/137-tema-aplicado-claro.png" alt="A chat with its own theme and the theme panel open"></picture></td>
 </tr>
 </table>
 
-[See every screenshot of this version](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-9)
+[See every screenshot of this version](https://github.com/vitorbrex/zapfast/tree/redesign-docs/docs/screenshots/v0.22.2-10)
 
 ## Download
 
@@ -113,13 +119,6 @@ Recent chats arrive from your phone. Older messages load as you scroll up.
 
 We keep updating this app. New versions come out on the
 [download page](https://github.com/vitorbrex/zapfast/releases/latest), each with its own list of changes and screenshots.
-
-We are working on these now:
-
-- Reply to a status and react to it
-- Start a chat by typing a phone number
-- A theme for each chat
-- Copy only the part of a message you selected
 
 ## How the project is organized
 

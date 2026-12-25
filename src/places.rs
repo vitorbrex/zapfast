@@ -295,7 +295,7 @@ fn read_place(feature: &serde_json::Value, query: &str) -> Option<Place> {
     if !spot.is_on_earth() {
         return None;
     }
-    let parts = Parts::of(feature);
+    let mut parts = Parts::of(feature);
     let door = parts.street.as_deref().map(|street| parts.door(street));
     let (name, door) = match (parts.name.clone(), door) {
         (Some(name), door) => (name, door),
@@ -307,6 +307,14 @@ fn read_place(feature: &serde_json::Value, query: &str) -> Option<Place> {
     let missing_number = (parts.is_street && parts.number.is_none())
         .then(|| typed_number(query, &name, address.as_deref().unwrap_or_default()))
         .flatten();
+    // The typed number still goes with the place: whoever gets it reads the
+    // door, though the pin is only on its street.
+    let name = if missing_number.is_some() {
+        parts.number.clone_from(&missing_number);
+        parts.door(&name)
+    } else {
+        name
+    };
     Some(Place {
         label: PlaceName {
             name: Some(name),
@@ -319,13 +327,19 @@ fn read_place(feature: &serde_json::Value, query: &str) -> Option<Place> {
 
 /// The house number in `query`, unless the street or its postcode has it.
 fn typed_number(query: &str, name: &str, address: &str) -> Option<String> {
+    // Whole words: a postcode that only holds the number's digits is not it.
+    let words = |text: &'_ str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .map(str::to_owned)
+            .collect()
+    };
+    let known = [words(name), words(address)].concat();
     query
         .split(|c: char| !c.is_alphanumeric())
         .find(|word| {
             word.starts_with(|c: char| c.is_ascii_digit())
                 && word.len() <= 5
-                && !name.contains(word)
-                && !address.contains(word)
+                && !known.iter().any(|part| part == word)
         })
         .map(str::to_owned)
 }
@@ -433,6 +447,30 @@ mod tests {
         assert_eq!(missing("rua exemplo 2, 1578").as_deref(), Some("1578"));
         assert_eq!(missing("rua exemplo 2"), None);
         assert_eq!(missing("rua exemplo 2 01310-200"), None);
+        // The postcode holds these digits, but not as a number of its own.
+        assert_eq!(missing("rua exemplo 2, 310").as_deref(), Some("310"));
+    }
+
+    #[test]
+    fn a_number_the_map_does_not_know_is_sent_with_the_street() {
+        let name = |country: &str, query: &str| {
+            let body = answer(&format!(
+                r#"{{"name":"Example Street","city":"Recife","countrycode":"{country}","osm_key":"highway"}}"#
+            ));
+            read_search(&body, query).unwrap()[0].label.name.clone()
+        };
+        assert_eq!(
+            name("BR", "example street 647").as_deref(),
+            Some("Example Street, 647")
+        );
+        assert_eq!(
+            name("GB", "647 example street").as_deref(),
+            Some("647 Example Street")
+        );
+        assert_eq!(
+            name("BR", "example street").as_deref(),
+            Some("Example Street")
+        );
     }
 
     #[test]

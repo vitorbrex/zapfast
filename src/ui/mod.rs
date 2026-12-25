@@ -11,6 +11,8 @@ mod chat_export;
 pub mod chats;
 pub mod communities;
 pub mod conversation;
+mod dial;
+pub(crate) use dial::field_id as dial_field_id;
 pub mod dialogs;
 pub(crate) mod edit_message;
 pub(crate) mod focus;
@@ -259,51 +261,57 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
     }
     let search_overlay = pane::show(app, ui);
     let info_overlay = info::show(app, ui);
+    // The open conversation is drawn in its own look, when it has one.
+    let look = matches!(app.page, Page::Chats | Page::Calls | Page::Communities)
+        .then(|| app.current_chat().map(|chat| chat.id.clone()))
+        .flatten();
     let pins_overlay = pins_panel::show(app, ui);
     // A narrow window has no room for gutters: the page fills it.
     let cards = widgets::cards(&app.palette) && !narrow(ui.ctx());
-    let frame = if cards {
-        // With no list beside it the card keeps its gutter on the left too.
-        widgets::card_frame(&app.palette, crowded, true)
-    } else {
-        central_frame(app)
-    };
-    egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-        let card = cards.then(|| widgets::paint_card(ui, central_background(app)));
-        // The top of every page drags the window, beneath its own
-        // widgets: the empty pane, Settings, and the Calls tab's start.
-        let top = ui.max_rect();
-        // The WDS poll composer centres on this column, not the window
-        // (`enquete-wds.md` §2: it opens in the conversation's place).
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(dialogs::conversation_rect_id(), top));
-        caption_drag(
-            ui,
-            egui::Rect::from_min_size(top.min, vec2(top.width(), theme::TOP_BAR_HEIGHT)),
-        );
-        match app.page {
-            Page::Settings => settings::show(app, ui),
-            Page::Chats => conversation::show(app, ui),
-            // The open chat stays beside the call history.
-            Page::Calls if app.current_chat().is_some() => conversation::show(app, ui),
-            Page::Calls => {
-                banner(app, ui);
-                calls::show(app, ui);
+    app.in_look(look, |app| {
+        let frame = if cards {
+            // With no list beside it the card keeps its gutter on the left too.
+            widgets::card_frame(&app.palette, crowded, true)
+        } else {
+            central_frame(app)
+        };
+        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
+            let card = cards.then(|| widgets::paint_card(ui, central_background(app)));
+            // The top of every page drags the window, beneath its own
+            // widgets: the empty pane, Settings, and the Calls tab's start.
+            let top = ui.max_rect();
+            // The WDS poll composer centres on this column, not the window
+            // (`enquete-wds.md` §2: it opens in the conversation's place).
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(dialogs::conversation_rect_id(), top));
+            caption_drag(
+                ui,
+                egui::Rect::from_min_size(top.min, vec2(top.width(), theme::TOP_BAR_HEIGHT)),
+            );
+            match app.page {
+                Page::Settings => settings::show(app, ui),
+                Page::Chats => conversation::show(app, ui),
+                // The open chat stays beside the call history.
+                Page::Calls if app.current_chat().is_some() => conversation::show(app, ui),
+                Page::Calls => {
+                    banner(app, ui);
+                    calls::show(app, ui);
+                }
+                Page::Updates => {
+                    banner(app, ui);
+                    updates::show(app, ui);
+                }
+                Page::Communities if app.current_chat().is_some() => conversation::show(app, ui),
+                Page::Communities => {
+                    banner(app, ui);
+                    communities::show(app, ui);
+                }
+                Page::Wallpaper => wallpaper::show(app, ui),
             }
-            Page::Updates => {
-                banner(app, ui);
-                updates::show(app, ui);
+            if let Some(card) = card {
+                widgets::paint_card_corners(ui, &app.palette, card);
             }
-            Page::Communities if app.current_chat().is_some() => conversation::show(app, ui),
-            Page::Communities => {
-                banner(app, ui);
-                communities::show(app, ui);
-            }
-            Page::Wallpaper => wallpaper::show(app, ui),
-        }
-        if let Some(card) = card {
-            widgets::paint_card_corners(ui, &app.palette, card);
-        }
+        });
     });
     if let Some(region) = search_overlay {
         pane::show_overlay(app, ui.ctx(), region);
@@ -434,7 +442,7 @@ fn central_background(app: &App) -> egui::Color32 {
         // The conversation paints its own translucent background.
         egui::Color32::TRANSPARENT
     } else if conversation {
-        app.settings.wallpaper_background(&app.palette)
+        app.look().wallpaper_background(&app.palette)
     } else if chats {
         // No chat is open: the theme's own chat colour, not a wallpaper
         // colour picked for conversations (#829). The showcase themes use

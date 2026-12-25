@@ -840,8 +840,15 @@ status privacy setting names: all contacts, only some, or everyone but some.
 A restricted audience that resolves to nobody refuses the post rather than
 sending it wider. If your phone has not sent its status privacy setting to
 this computer yet, or it excludes someone this computer cannot match to a
-contact yet, posting says so rather than guessing who may see it. Replying to
-a status is not supported yet.
+contact yet, posting says so rather than guessing who may see it.
+
+With no status open, the page offers the same two ways in: **Text status**
+and **Photo and video**. A video must be an MP4 file.
+
+While you watch someone's status, write in the field under it to reply, or
+pick a reaction. Both reach the person as WhatsApp's own apps send them. The
+whole strip beside each arrow is clickable, and after a person's last status
+the next person's begins.
 
 ## Copying
 
@@ -1082,8 +1089,9 @@ pencil beside its name and click its photo to change it. Clicking a
 ZapFast.
 
 A group's details list its first ten members; when it has more, **View all**
-opens a page with every member and a search by name or number. Click a
-member to see their details.
+opens a page with every member and a search by name or number. The magnifier
+beside the member count opens the same search. Click a member to see their
+details in the panel; the back arrow returns to the group.
 
 The details of a group you run (as one of its admins) also let you manage it,
 as WhatsApp's own apps do:
@@ -1093,7 +1101,9 @@ as WhatsApp's own apps do:
   example to gather friends for a call. **Reset link** asks first, then turns
   the old link off and makes a new one: anyone holding the old link can no
   longer join with it. Anyone with the link can join, so share it only with
-  people you would add yourself.
+  people you would add yourself. **Send link via WhatsApp** picks the chats
+  to send it to, and **Invite via email** opens Gmail or your email app with
+  the message written, for you to send.
 - **Add members** opens the same list as **New group**, without the people
   already in it: check the ones to add and choose **Add**. When someone's
   privacy settings do not let you add them, or they left the group recently,
@@ -1102,7 +1112,7 @@ as WhatsApp's own apps do:
   admins) may edit the group's settings, send messages and add other members,
   and whether admins approve new members before they join. A switch moves
   once WhatsApp accepts the change. Requests to join wait on your phone.
-- Each member's row has a **…** menu (also on right-click): **Make group
+- Each member's row has a menu under its arrow (also on right-click): **Make group
   admin**, **Dismiss as admin**, and **Remove from group**, which asks first.
   Admins are tagged **Group admin**. The group's creator cannot be dismissed
   or removed.
@@ -1316,6 +1326,11 @@ applies to the number on screen, and switching numbers switches the theme. A
 number linked later starts in the theme on screen, and the lock screen shows
 the theme of the number last on screen. A theme written to `settings.json`
 while ZapFast is closed becomes the theme of the number it opens on.
+One conversation can have a look of its own: open **Chat theme** in its info
+panel, or in its menu in the chat list, and pick a theme, a wallpaper, a bubble
+colour, the colour of its unread dot, and its notification sound. **Reset**
+gives it the general look back. The look stays on this computer: the other
+person does not see it.
 To keep messages off the screen, turn off **Show message content in
 notifications** in Settings: notifications then say only "New message".
 To hear less from busy chats, set **Limit repeat notifications** in

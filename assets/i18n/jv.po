@@ -210,6 +210,10 @@ msgstr "Pesen sementara"
 msgid "Yesterday"
 msgstr "Wingi"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "Dina iki jam {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4109,3 +4113,46 @@ msgstr "Siap dienggo"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "Desain ulang dening {name}"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "Ngirim wangsulanmu…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "Status iki wis ora kasedhiya"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "Ora bisa ngirim reaksi"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "Ketik wangsulan…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} reaksi"
+msgstr[1] "{} reaksi"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "Nomer telpon"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "Ora ana ing kontakmu"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "Lebokna nomer telpon kanggo miwiti obrolan"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "Busak angka"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "Tema obrolan"

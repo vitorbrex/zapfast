@@ -218,6 +218,10 @@ msgstr "Pesan sementara"
 msgid "Yesterday"
 msgstr "Kemarin"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "Hari ini pukul {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4329,6 +4333,49 @@ msgstr "Siap pakai"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "Desain ulang oleh {name}"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "Mengirim balasan Anda…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "Status ini sudah tidak tersedia"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "Tidak dapat mengirim reaksi"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "Ketik balasan…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} reaksi"
+msgstr[1] "{} reaksi"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "Nomor telepon"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "Tidak ada di kontak Anda"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "Masukkan nomor telepon untuk memulai chat"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "Hapus angka"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "Tema chat"
 
 #~ msgid "Back to the chats"
 #~ msgstr "Kembali ke chat"

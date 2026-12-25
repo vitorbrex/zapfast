@@ -3,7 +3,9 @@
 use egui::{Align, Frame, Key, Layout, Margin, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::App;
-use crate::model::{Action, Chat, ChatActivity, ChatFilter, Contact, Dialog, Message, Page};
+use crate::model::{
+    Action, Chat, ChatActivity, ChatFilter, Contact, Dialog, InfoView, Message, Page,
+};
 use crate::theme::{self, Icon, Palette};
 
 use super::conversation;
@@ -762,6 +764,18 @@ fn row_width(count: usize, edge: f32, spacing: f32) -> f32 {
 /// A list-pane header with a Back button and a title, for the panels that
 /// slide over the chat list (new chat, new group, new contact).
 pub(super) fn panel_header(app: &mut App, ui: &mut egui::Ui, title: &str, back: Action) {
+    panel_header_with(app, ui, title, back, None);
+}
+
+/// [`panel_header`] with a button at its end: an icon, its name and what it
+/// does.
+pub(super) fn panel_header_with(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    title: &str,
+    back: Action,
+    end: Option<(Icon, &str, Action)>,
+) {
     let palette = app.palette;
     Frame::new()
         .inner_margin(Margin {
@@ -807,8 +821,30 @@ pub(super) fn panel_header(app: &mut App, ui: &mut egui::Ui, title: &str, back: 
                         title,
                         theme::TextStyle::TitlePage.font(),
                         palette.text,
-                        room.right,
+                        room.right
+                            + if end.is_some() {
+                                theme::button::ICON_MD + ui.spacing().item_spacing.x
+                            } else {
+                                0.0
+                            },
                     );
+                    if let Some((icon, label, action)) = end {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(room.right);
+                            if theme::icon_button(
+                                ui,
+                                icon,
+                                20.0,
+                                palette.secondary,
+                                palette.text,
+                                label,
+                            )
+                            .clicked()
+                            {
+                                app.actions.push(action);
+                            }
+                        });
+                    }
                 },
             );
         });
@@ -2202,7 +2238,7 @@ fn person_row(
 }
 
 fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
-    let palette = app.palette;
+    let palette = app.palette_for(&chat.id);
     let locale = app.locale;
     let title = app.chat_title(chat);
     // While searching, the result reached with the arrows is the selection;
@@ -2992,7 +3028,7 @@ fn compact_locked_id() -> egui::Id {
 /// One avatar in the collapsed chat list: a click opens the chat, hovering
 /// names it, and unread chats carry the same badge as a full row.
 fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> egui::Response {
-    let palette = app.palette;
+    let palette = app.palette_for(&chat.id);
     let locale = app.locale;
     let title = app.chat_title(chat);
     let selected = app.open_chat.as_deref() == Some(chat.id.as_str());
@@ -3145,6 +3181,15 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
         mute_menu(app, ui, chat, now);
     }
     sound_menu(app, ui, chat);
+    if super::menu::item(
+        ui,
+        Some(Icon::Palette),
+        &crate::i18n::gettext(locale, "Chat theme"),
+    ) {
+        app.actions.push(Action::OpenChat(chat.id.clone()));
+        app.actions.push(Action::OpenInfo(chat.id.clone()));
+        app.actions.push(Action::ShowInfo(InfoView::ChatTheme));
+    }
     voice_speed_menu(app, ui, chat);
     ui.separator();
     if super::menu::item(ui, Some(Icon::Info), &crate::i18n::gettext(locale, "Info")) {
@@ -3550,6 +3595,7 @@ mod tests {
                     background: None,
                     viewed: false,
                     download_failed: false,
+                    reaction: None,
                 }];
             }
             let ctx = egui::Context::default();

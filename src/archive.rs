@@ -189,7 +189,8 @@ CREATE TABLE IF NOT EXISTS statuses (
     background INTEGER,
     viewed INTEGER NOT NULL DEFAULT 0,
     raw BLOB,
-    download_failed INTEGER NOT NULL DEFAULT 0
+    download_failed INTEGER NOT NULL DEFAULT 0,
+    reaction TEXT
 );
 CREATE INDEX IF NOT EXISTS statuses_by_sender_time ON statuses (sender, timestamp);
 CREATE TABLE IF NOT EXISTS meta (
@@ -393,6 +394,8 @@ const MIGRATIONS: &[(&str, &str, &str)] = &[
     // whether the last download failed.
     ("statuses", "raw", "BLOB"),
     ("statuses", "download_failed", "INTEGER NOT NULL DEFAULT 0"),
+    // The emoji we reacted to a status with.
+    ("statuses", "reaction", "TEXT"),
     // The broadcast list a received message came through, for its receipts.
     ("messages", "broadcast_list", "TEXT"),
     // WhatsApp Community hierarchy metadata on group chats.
@@ -3730,14 +3733,14 @@ impl Archive {
 
     /// Every status update in the archive, newest first.
     pub fn statuses(&self) -> Result<Vec<StatusUpdate>> {
-        self.query_statuses("SELECT id, sender, sender_name, timestamp, from_me, content, background, viewed, download_failed FROM statuses ORDER BY timestamp DESC")
+        self.query_statuses("SELECT id, sender, sender_name, timestamp, from_me, content, background, viewed, download_failed, reaction FROM statuses ORDER BY timestamp DESC")
     }
 
     /// One status update by id.
     pub fn status(&self, id: &str) -> Result<Option<StatusUpdate>> {
         self.connection
             .query_row(
-                "SELECT id, sender, sender_name, timestamp, from_me, content, background, viewed, download_failed FROM statuses WHERE id = ?1",
+                "SELECT id, sender, sender_name, timestamp, from_me, content, background, viewed, download_failed, reaction FROM statuses WHERE id = ?1",
                 params![id],
                 status_row,
             )
@@ -3805,6 +3808,15 @@ impl Archive {
     pub fn mark_status_viewed(&self, id: &str) -> Result<()> {
         self.connection
             .execute("UPDATE statuses SET viewed = 1 WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    /// Files our reaction to one status, or takes it back with `None`.
+    pub fn set_status_reaction(&self, id: &str, reaction: Option<&str>) -> Result<()> {
+        self.connection.execute(
+            "UPDATE statuses SET reaction = ?2 WHERE id = ?1",
+            params![id, reaction],
+        )?;
         Ok(())
     }
 
@@ -3959,6 +3971,7 @@ fn status_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StatusUpdate> {
         background: row.get::<_, Option<i64>>(6)?.map(|value| value as u32),
         viewed: row.get::<_, i64>(7)? != 0,
         download_failed: row.get::<_, i64>(8)? != 0,
+        reaction: row.get(9)?,
     })
 }
 
@@ -7904,6 +7917,7 @@ pub(crate) mod tests {
             background: None,
             viewed: false,
             download_failed: false,
+            reaction: None,
         };
         archive.put_status(&status).expect("stored");
         archive.mark_status_viewed("status-1").expect("viewed");
@@ -7916,9 +7930,18 @@ pub(crate) mod tests {
         if let Content::Image { media, .. } = &mut again.content {
             media.path = None;
         }
+        archive
+            .set_status_reaction("status-1", Some("❤️"))
+            .expect("reacted");
         archive.put_status(&again).expect("redelivered");
         let stored = archive.status("status-1").expect("read").expect("there");
         assert!(stored.viewed, "seen state survives");
+        assert_eq!(stored.reaction.as_deref(), Some("❤️"));
+        archive
+            .set_status_reaction("status-1", None)
+            .expect("taken back");
+        let bare = archive.status("status-1").expect("read").expect("there");
+        assert_eq!(bare.reaction, None);
         assert_eq!(
             stored
                 .content
@@ -7961,6 +7984,7 @@ pub(crate) mod tests {
             background: None,
             viewed: false,
             download_failed: false,
+            reaction: None,
         };
         archive.put_status(&status).expect("stored");
         let clip = std::path::Path::new("/cache/status-video.mp4");
@@ -7997,6 +8021,7 @@ pub(crate) mod tests {
                 background: None,
                 viewed: false,
                 download_failed: false,
+                reaction: None,
             })
             .expect("stored");
         archive.clear().expect("cleared");
@@ -8019,6 +8044,7 @@ pub(crate) mod tests {
                 background: None,
                 viewed: false,
                 download_failed: false,
+                reaction: None,
             })
             .expect("stored");
         archive.put_lid("42", "15550000001").expect("mapped");

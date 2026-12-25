@@ -663,6 +663,18 @@ pub enum Command {
     PickStatusImage {
         token: u64,
     },
+    /// Reacts to someone's status; an empty `emoji` takes the reaction back.
+    ReactStatus {
+        id: String,
+        emoji: String,
+    },
+    /// WhatsApp did not take a status reaction: `sent` goes back to
+    /// `previous`, unless the person has changed it since.
+    StatusReactionFailed {
+        id: String,
+        sent: Option<String>,
+        previous: Option<String>,
+    },
     /// Marks one status viewed here and, when `receipts`, tells WhatsApp.
     MarkStatusViewed {
         id: String,
@@ -1076,6 +1088,16 @@ pub enum Command {
         name: String,
         first_name: Option<String>,
         error: Option<String>,
+    },
+    /// Asks whether a typed number is on WhatsApp, to show who it is.
+    LookupNumber {
+        phone: String,
+    },
+    /// What WhatsApp said about a looked up number.
+    NumberLooked {
+        generation: u64,
+        phone: String,
+        result: Result<Option<(String, Option<String>)>, ()>,
     },
     /// Checks a number, optionally saves it, and opens its chat.
     NewContact {
@@ -1855,6 +1877,14 @@ pub enum Event {
         /// Whether the cover's file changed under the same name.
         cover_changed: bool,
     },
+    /// A looked up number: its chat and verified name, `None` when it is not
+    /// on WhatsApp, or an error when it could not be asked.
+    NumberChecked {
+        phone: String,
+        result: Result<Option<(String, Option<String>)>, ()>,
+    },
+    /// An account changed its business profile, so what was read is old.
+    BusinessStale(ChatId),
     /// Our cover was changed (its file and id) or taken off.
     CoverChanged {
         id: ChatId,

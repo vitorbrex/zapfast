@@ -210,6 +210,10 @@ msgstr "Pesen samentara"
 msgid "Yesterday"
 msgstr "Kamari"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "Dinten ieu jam {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4109,3 +4113,46 @@ msgstr "Siap paké"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "Desain ulang ku {name}"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "Ngirim balesan anjeun…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "Status ieu geus teu sadia"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "Teu bisa ngirim reaksi"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "Ketik balesan…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} réaksi"
+msgstr[1] "{} réaksi"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "Nomer telepon"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "Teu aya dina kontak anjeun"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "Asupkeun nomer telepon pikeun ngamimitian obrolan"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "Pupus angka"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "Téma obrolan"

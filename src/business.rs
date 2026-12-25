@@ -234,8 +234,9 @@ impl IqSpec for ProfileSpec {
     }
 }
 
-/// Reads a cover from attributes or from child elements: the shape is not
-/// documented, so anything unknown just means no cover.
+/// Reads a cover as WhatsApp Web does: the id is an attribute and the address
+/// is the element's own text. An address in an attribute or a child element
+/// is read too; anything else just means no cover.
 fn cover_ref(node: &NodeRef<'_>) -> CoverRef {
     let field = |name: &str| {
         filled(
@@ -251,22 +252,35 @@ fn cover_ref(node: &NodeRef<'_>) -> CoverRef {
     };
     CoverRef {
         id: field("id"),
-        url: field("url").filter(|url| is_whatsapp_url(url)),
+        url: filled(node.content_as_string().map(|value| value.to_string()))
+            .or_else(|| field("url"))
+            .map(|url| url.trim().to_owned())
+            .filter(|url| {
+                let known = is_whatsapp_url(url);
+                if !known {
+                    // The address itself stays out of the log.
+                    log::warn!("ignored a cover photo on an unknown host");
+                }
+                known
+            }),
     }
 }
 
-/// Whether a URL is HTTPS on WhatsApp's own media hosts.
+/// Whether a URL is HTTPS on the media hosts WhatsApp serves pictures from.
 fn is_whatsapp_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    host.strip_suffix(".whatsapp.net").is_some_and(|name| {
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.'))
-    })
+    [".whatsapp.net", ".fbcdn.net"]
+        .iter()
+        .find_map(|domain| host.strip_suffix(domain))
+        .is_some_and(|name| {
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.'))
+        })
 }
 
 /// The name an upload goes by: the picture's SHA-256 in URL-safe base64.
@@ -422,6 +436,21 @@ mod tests {
             .unwrap()
     }
 
+    /// The shape WhatsApp Web's own parser reads.
+    #[test]
+    fn a_cover_address_is_the_text_of_its_element() {
+        let url = "https://media.cdn.whatsapp.net/cover.jpg?oh=1&oe=2";
+        let cover = NodeBuilder::new("cover_photo")
+            .attr("id", "7")
+            .string_content(url)
+            .build();
+        let (_, cover) =
+            parse(NodeBuilder::new("profile").children([cover]).build()).expect("a business");
+        let cover = cover.expect("a cover");
+        assert_eq!(cover.id.as_deref(), Some("7"));
+        assert_eq!(cover.url.as_deref(), Some(url));
+    }
+
     #[test]
     fn a_cover_is_read_from_attributes_or_children() {
         let url = "https://media.cdn.whatsapp.net/cover.jpg";
@@ -459,6 +488,7 @@ mod tests {
     #[test]
     fn only_whatsapp_hosts_serve_a_cover() {
         assert!(is_whatsapp_url("https://pps.whatsapp.net/a.jpg?x=1"));
+        assert!(is_whatsapp_url("https://scontent.example.fbcdn.net/a.jpg"));
         for url in [
             "http://pps.whatsapp.net/a.jpg",
             "https://example.com/a.jpg",
@@ -467,6 +497,8 @@ mod tests {
             "https://user@pps.whatsapp.net/a.jpg",
             "https://example.com\\.whatsapp.net/a.jpg",
             "https://.whatsapp.net/a.jpg",
+            "https://evilfbcdn.net/a.jpg",
+            "https://fbcdn.net.example.com/a.jpg",
         ] {
             assert!(!is_whatsapp_url(url), "{url}");
         }

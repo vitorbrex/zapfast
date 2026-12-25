@@ -460,6 +460,13 @@ pub fn cover_uv(image: Vec2, area: Vec2) -> Rect {
     }
 }
 
+/// A number no other image has had: the general picture and the one of a
+/// conversation share the texture below.
+fn next_generation() -> u64 {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+
 fn image_texture_id() -> egui::Id {
     egui::Id::unique("chat-wallpaper-image")
 }
@@ -572,7 +579,7 @@ impl CustomImage {
     pub fn sync(&mut self, wanted: Option<&Path>, waker: &crate::backend::Waker) {
         if self.path.as_deref() != wanted {
             self.path = wanted.map(Path::to_path_buf);
-            self.generation += 1;
+            self.generation = next_generation();
             self.image = None;
             self.pending = None;
             if let Some(path) = self.path.clone() {
@@ -630,7 +637,7 @@ impl CustomImage {
     #[cfg(any(test, feature = "demo"))]
     pub fn show_now(&mut self, path: &Path, image: ColorImage) {
         self.path = Some(path.to_path_buf());
-        self.generation += 1;
+        self.generation = next_generation();
         self.image = Some(Arc::new(image));
         self.pending = None;
     }
@@ -1128,6 +1135,7 @@ mod contrast_tests {
                     ("text", themed.text, 4.5),
                     ("time", themed.secondary, 4.5),
                     ("dim", themed.dim, 4.5),
+                    ("link", themed.link, 4.5),
                     ("ticks", themed.read, 3.0),
                 ] {
                     let ratio = contrast(crate::theme::shown_on(fill, colour), fill);

@@ -216,6 +216,10 @@ msgstr "Süreli mesajlar"
 msgid "Yesterday"
 msgstr "Dün"
 
+#: src/util.rs:388
+msgid "Today at {time}"
+msgstr "Bugün {time}"
+
 #: src/util.rs:282
 #, rust-format
 msgid "Yesterday at {time}"
@@ -4398,6 +4402,49 @@ msgstr "Hazır"
 #: src/ui/widgets.rs:2243
 msgid "Redesign by {name}"
 msgstr "Yeniden tasarım: {name}"
+
+#: src/app.rs:9632
+msgid "Sending your reply…"
+msgstr "Yanıtınız gönderiliyor…"
+
+#: src/app.rs:9664
+msgid "This status is no longer available"
+msgstr "Bu durum artık kullanılamıyor"
+
+#: src/backend/worker/statuses.rs:581
+msgid "Could not send the reaction"
+msgstr "Tepki gönderilemedi"
+
+#: src/ui/updates.rs:873
+msgid "Type a reply…"
+msgstr "Bir yanıt yazın…"
+
+#: src/ui/conversation.rs:9428
+#, rust-format
+msgid "{} reaction"
+msgid_plural "{} reactions"
+msgstr[0] "{} tepki"
+msgstr[1] "{} tepki"
+
+#: src/ui/dial.rs
+msgid "Phone number"
+msgstr "Telefon numarası"
+
+#: src/ui/dial.rs
+msgid "Not in your contacts"
+msgstr "Kişilerinizde yok"
+
+#: src/ui/dial.rs
+msgid "Enter a phone number to start a chat"
+msgstr "Sohbet başlatmak için bir telefon numarası girin"
+
+#: src/ui/dial.rs
+msgid "Delete digit"
+msgstr "Rakamı sil"
+
+#: src/ui/info.rs:1249 src/ui/chats.rs:3187 src/ui/wallpaper.rs:123
+msgid "Chat theme"
+msgstr "Sohbet teması"
 
 #~ msgid "Back to the chats"
 #~ msgstr "Sohbetlere dön"
