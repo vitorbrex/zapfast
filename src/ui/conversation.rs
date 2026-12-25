@@ -3063,15 +3063,15 @@ const STRIP_RADIUS: u8 = 16;
 /// The frame of a strip above the composer (reply, edit, unsent voice).
 /// Like the composer it takes the incoming bubble's colour, which in the
 /// light theme is white on the chat rather than the grey interface surface.
-/// Its content starts 14 points in, so a reply's accent bar lines up with
-/// the composer's plus below it.
+/// Its content starts 16 points in, so its icon lines up with the composer's
+/// plus below it, and its cancel button centres over the round send button.
 fn strip_frame(palette: &Palette) -> Frame {
     Frame::new()
         .fill(palette.bubble_in)
         .corner_radius(CornerRadius::same(STRIP_RADIUS))
         .inner_margin(Margin {
-            left: 14,
-            right: 10,
+            left: 16,
+            right: 12,
             top: 6,
             bottom: 6,
         })
@@ -3212,7 +3212,10 @@ fn edit_strip(app: &mut App, ui: &mut egui::Ui) {
     widgets::raised(ui, &palette, strip_frame(&palette), |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            theme::icon(ui, Icon::Pencil, 16.0, palette.accent);
+            // An edit hides the composer's plus: the pencil, centred in a
+            // slot wider than its glyph, lines up with the text below.
+            let (slot, _) = ui.allocate_exact_size(vec2(20.0, 16.0), Sense::hover());
+            theme::paint_icon(ui, Icon::Pencil, slot, 16.0, palette.accent);
             theme::text(
                 ui,
                 crate::i18n::gettext(app.locale, "Editing message"),

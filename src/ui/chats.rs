@@ -701,7 +701,8 @@ fn list_menu(app: &mut App, button: &egui::Response, hide: &str) {
     let mut chosen = None;
     egui::Popup::menu(button)
         .id(popup_id)
-        .width(213.0)
+        // Wide enough for the longest English row with its shortcut.
+        .width(240.0)
         .frame(widgets::menu_frame(&palette))
         .show(|ui| {
             // Rows touch, 36 px apart, as on the reference.
