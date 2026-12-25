@@ -994,6 +994,9 @@ When the chips do not fit the chat list's width, the row fades at its edge:
 scroll it with the mouse wheel or a touchpad. The label row scrolls the same
 way.
 
+A ring around someone's picture means they posted a status: click the picture
+to open it. The rest of the row opens the chat.
+
 Right-click a chat to pin, favorite, archive, mark as unread, or mute it for
 eight hours, one week, or indefinitely. These changes also apply on your
 phone. **Clear chat** is in this menu and in the chat header's menu; it needs a

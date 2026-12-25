@@ -2221,10 +2221,11 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             row_announcement(app, &title, chat),
         )
     });
+    let status = super::updates::ring(&app.statuses, &chat.id);
+    let has_status = !status.is_empty();
     if ui.is_rect_visible(rect) {
         let picture = app.avatar(&chat.id);
         let community = super::communities::chat_badge(app, chat);
-        let status = super::updates::ring(&app.statuses, &chat.id);
         let RowLine {
             left,
             line_y,
@@ -2238,7 +2239,8 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
             rect,
             &RowHead {
                 selected,
-                hovered: response.hovered(),
+                // The picture of a chat with a status takes the pointer itself.
+                hovered: response.hovered() || (has_status && response.contains_pointer()),
                 title: &title,
                 id: &chat.id,
                 picture: picture.as_deref(),
@@ -2400,6 +2402,22 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     if response.clicked() {
         app.actions.push(Action::OpenChat(chat.id.clone()));
     }
+    let response = if has_status && ui.is_rect_visible(rect) {
+        // The ringed picture opens the status it announces. It takes no stop
+        // of its own on the keyboard, where Updates lists the same people.
+        let picture = ui
+            .interact(row_avatar(rect), response.id.with("status"), Sense::CLICK)
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(crate::i18n::gettext(locale, "View status"));
+        if picture.clicked() {
+            // Opening the page closes the viewer, so the sender comes after.
+            app.actions.push(Action::Open(Page::Updates));
+            app.actions.push(Action::OpenStatusSender(chat.id.clone()));
+        }
+        response.union(picture)
+    } else {
+        response
+    };
     // fastframe's menu measures its rows in the reader's language, so it is
     // as wide as its longest label there (#1162).
     let menu = fastframe_ui::Menu::new()
@@ -3044,6 +3062,8 @@ fn compact_badge_center(avatar: Rect) -> egui::Pos2 {
     pos2(avatar.right() - 10.0, avatar.top() + 2.0)
 }
 
+/// The chat's menu, in four groups: where the chat sits in the list, how it
+/// sounds, the chat itself, and what ends or removes it.
 fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     let locale = app.locale;
     if chat.looks_unread()
@@ -3090,6 +3110,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
                 .push(Action::SetFavorite(chat.id.clone(), !chat.favorite));
         }
     }
+    labels::chat_menu(app, ui, chat);
     let archive_label = if chat.archived {
         crate::i18n::gettext(locale, "Unarchive")
     } else {
@@ -3099,20 +3120,7 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
         app.actions
             .push(Action::SetArchived(chat.id.clone(), !chat.archived));
     }
-    // Bound before the call so the translated text outlives the borrow.
-    let leave_label = if chat.is_channel() {
-        crate::i18n::gettext(locale, "Leave channel")
-    } else {
-        crate::i18n::gettext(locale, "Leave group")
-    };
-    if chat.can_leave(&app.our_ids())
-        && super::menu::item_danger(ui, Some(Icon::LogOut), leave_label.as_ref())
-    {
-        app.actions
-            .push(Action::ShowDialog(Dialog::ConfirmLeaveGroup(
-                chat.id.clone(),
-            )));
-    }
+    ui.separator();
     let now = crate::util::now();
     if chat.muted(now) {
         if super::menu::item(
@@ -3127,7 +3135,21 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     }
     sound_menu(app, ui, chat);
     voice_speed_menu(app, ui, chat);
-    labels::chat_menu(app, ui, chat);
+    ui.separator();
+    if super::menu::item(ui, Some(Icon::Info), &crate::i18n::gettext(locale, "Info")) {
+        // The panel sits beside the conversation, so the chat opens first.
+        app.actions.push(Action::OpenChat(chat.id.clone()));
+        app.actions.push(Action::OpenInfo(chat.id.clone()));
+    }
+    if let Some(phone) = chat.phone()
+        && super::menu::item(
+            ui,
+            Some(Icon::Copy),
+            &crate::i18n::gettext(locale, "Copy number"),
+        )
+    {
+        app.actions.push(Action::CopyText(format!("+{phone}")));
+    }
     let lock_label = if chat.locked {
         crate::i18n::gettext(locale, "Unlock chat")
     } else {
@@ -3149,20 +3171,6 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
         });
     }
     ui.separator();
-    if let Some(phone) = chat.phone()
-        && super::menu::item(
-            ui,
-            Some(Icon::Copy),
-            &crate::i18n::gettext(locale, "Copy number"),
-        )
-    {
-        app.actions.push(Action::CopyText(format!("+{phone}")));
-    }
-    if super::menu::item(ui, Some(Icon::Info), &crate::i18n::gettext(locale, "Info")) {
-        // The panel sits beside the conversation, so the chat opens first.
-        app.actions.push(Action::OpenChat(chat.id.clone()));
-        app.actions.push(Action::OpenInfo(chat.id.clone()));
-    }
     // Blocking, clearing and deleting reach WhatsApp and need a connection.
     let connected = app.is_connected();
     super::blocking::menu(app, ui, &chat.id);
@@ -3174,6 +3182,20 @@ fn context_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     ) {
         app.actions
             .push(Action::ShowDialog(Dialog::ConfirmClearChat(
+                chat.id.clone(),
+            )));
+    }
+    // Bound before the call so the translated text outlives the borrow.
+    let leave_label = if chat.is_channel() {
+        crate::i18n::gettext(locale, "Leave channel")
+    } else {
+        crate::i18n::gettext(locale, "Leave group")
+    };
+    if chat.can_leave(&app.our_ids())
+        && super::menu::item_danger(ui, Some(Icon::LogOut), leave_label.as_ref())
+    {
+        app.actions
+            .push(Action::ShowDialog(Dialog::ConfirmLeaveGroup(
                 chat.id.clone(),
             )));
     }
@@ -3496,6 +3518,75 @@ mod tests {
 
     use crate::paths::AppDirs;
     use crate::settings::Settings;
+
+    /// The ringed picture opens the person's status; the rest of the row
+    /// still opens the chat, and so does the picture once there is none.
+    #[test]
+    fn a_ringed_picture_opens_the_status() {
+        for (posted, on_picture) in [(true, true), (true, false), (false, true)] {
+            let directory = tempfile::tempdir().unwrap();
+            let (mut app, _events) =
+                App::headless(AppDirs::under(directory.path()), Settings::default());
+            let chat = Chat::new("1@s.whatsapp.net".into(), "Ada".into());
+            if posted {
+                app.statuses = vec![crate::model::StatusUpdate {
+                    id: "status-1".into(),
+                    sender: chat.id.clone(),
+                    sender_name: Some("Ada".into()),
+                    timestamp: crate::util::now() - 60,
+                    from_me: false,
+                    content: crate::model::Content::text("hello"),
+                    background: None,
+                    viewed: false,
+                    download_failed: false,
+                }];
+            }
+            let ctx = egui::Context::default();
+            app.attach(&ctx);
+            let mut frame = |events| {
+                let mut rect = Rect::NOTHING;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            vec2(360.0, 800.0),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| rect = row(&mut app, ui, &chat).rect,
+                );
+                output.textures_delta.clear();
+                rect
+            };
+            let rect = frame(vec![]);
+            let position = if on_picture {
+                row_avatar(rect).center()
+            } else {
+                rect.center()
+            };
+            for pressed in [true, false] {
+                frame(vec![
+                    egui::Event::PointerMoved(position),
+                    egui::Event::PointerButton {
+                        pos: position,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+            }
+            let expected = if posted && on_picture {
+                vec![
+                    Action::Open(Page::Updates),
+                    Action::OpenStatusSender(chat.id.clone()),
+                ]
+            } else {
+                vec![Action::OpenChat(chat.id.clone())]
+            };
+            assert_eq!(app.actions, expected, "{posted} {on_picture}");
+        }
+    }
 
     #[test]
     fn chat_context_menu_stays_compact_in_wide_windows() {
