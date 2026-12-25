@@ -1003,16 +1003,16 @@ pub fn menu_width(ui: &Ui, labels: &[&str], icons: bool) -> f32 {
             ui.painter()
                 .layout_no_wrap(
                     label.to_string(),
-                    theme::TextStyle::Compact.font(),
+                    theme::TextStyle::Body.font(),
                     Color32::WHITE,
                 )
                 .size()
                 .x
         })
         .fold(0.0, f32::max);
-    // Text padding, then `menu_frame`'s margin and its 1-point stroke on each
+    // A row's insets around its text, then `menu_frame`'s margin and its 1-point stroke on each
     // side: without the stroke the widest label lost its last letters.
-    widest + if icons { 26.0 } else { 0.0 } + 20.0 + MENU_FRAME_EXTRA
+    widest + if icons { 52.0 } else { 22.0 } + MENU_FRAME_EXTRA
 }
 
 /// What `menu_frame` adds to a menu's width: its 6-point margin and its
@@ -1059,12 +1059,12 @@ pub fn submenu<R>(
             ui.painter().rect_filled(
                 rect,
                 CornerRadius::same(MENU_ROW_RADIUS),
-                palette.surface_hover,
+                palette.menu_hover(),
             );
         }
         let icon_rect =
-            Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), Vec2::splat(16.0));
-        icon.image(palette.secondary, 16.0).paint_at(ui, icon_rect);
+            Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(18.0));
+        icon.image(palette.text, 18.0).paint_at(ui, icon_rect);
         let chevron = Rect::from_center_size(
             pos2(rect.right() - 16.0, rect.center().y),
             Vec2::splat(16.0),
@@ -1072,10 +1072,10 @@ pub fn submenu<R>(
         Icon::ChevronRight
             .image(palette.secondary, 16.0)
             .paint_at(ui, chevron);
-        let x = rect.left() + 36.0;
+        let x = rect.left() + 40.0;
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.to_string(),
-            theme::TextStyle::Compact.font(),
+            theme::TextStyle::Body.font(),
             palette.text,
         );
         job.wrap = egui::text::TextWrapping {

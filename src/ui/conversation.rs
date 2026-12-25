@@ -5969,7 +5969,7 @@ pub(crate) fn open_reaction_picker_action(chat: &str, message: &str, from_list: 
 }
 
 /// Draws the Smile, Reply and Forward controls beside a hovered message; the
-/// Smile opens the existing picker.
+/// Smile opens the quick reactions, whose + opens the full picker.
 /// These hover controls are for the pointer only. They use `Sense::CLICK`, which
 /// is not focusable and adds no accessibility node; the message menu and the
 /// message keys give keyboard and screen-reader users the same actions.
@@ -6070,7 +6070,10 @@ fn reaction_affordance(
                 .data_mut(|data| data.remove::<String>(album_target));
         }
     }
-    if ui.is_rect_visible(rect) && uncovered && revealed {
+    let quick = bubble.id.with("quick-react");
+    // The bar may lie over the bubble; the Smile it belongs to stays.
+    let quick_open = egui::Popup::is_id_open(ui.ctx(), quick);
+    if ui.is_rect_visible(rect) && ((uncovered && revealed) || quick_open) {
         floating_circle(ui, &view.palette, rect, response.hovered());
         theme::paint_icon(
             ui,
@@ -6084,17 +6087,21 @@ fn reaction_affordance(
             },
         );
     }
-    if response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(crate::i18n::gettext(view.locale, "React"))
-        .clicked()
-    {
-        actions.push(open_reaction_picker_action(
-            &view.chat.id,
-            &message.id,
-            false,
-        ));
-    }
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = if quick_open {
+        response
+    } else {
+        response.on_hover_text(crate::i18n::gettext(view.locale, "React"))
+    };
+    egui::Popup::from_response(&response)
+        .id(quick)
+        .sense(Sense::CLICK)
+        .open_memory(response.clicked().then_some(egui::SetOpenCommand::Toggle))
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .align(egui::RectAlign::TOP)
+        .gap(8.0)
+        .frame(egui::Frame::NONE)
+        .show(|ui| reaction_bar(ui, view, message, false, actions));
     if reply_fits {
         let reply = ui.interact(reply_rect, bubble.id.with("reply"), Sense::CLICK);
         if ui.is_rect_visible(reply_rect) && uncovered && revealed {
@@ -7440,7 +7447,7 @@ fn bubble_frame(
             egui::PopupCloseBehavior::CloseOnClickOutside
         })
         .width(width)
-        .frame(widgets::menu_frame(&palette));
+        .frame(egui::Frame::NONE);
     let popup = if reacting {
         // Keep the menu next to the picker, anchored to this message rather
         // than whichever pointer position happened to open the emoji grid.
@@ -9169,25 +9176,30 @@ fn selection_delete_items(
     }
 }
 
-/// Offers actions supported by the selected message, including private replies for eligible group senders.
-fn context_menu(
+/// Half the reaction bar's height: 34 px buttons in a 4 px margin.
+const REACTION_BAR_RADIUS: u8 = 21;
+
+/// The quick reactions and the + that opens every emoji, in a bar of their
+/// own: above a message's menu (`beside_menu`), or alone over the Smile
+/// beside a bubble.
+fn reaction_bar(
     ui: &mut egui::Ui,
     view: &View<'_>,
     message: &Message,
-    origin: MenuOrigin,
+    beside_menu: bool,
     actions: &mut Vec<Action>,
 ) {
     let palette = view.palette;
     let chat = &view.chat.id;
-    if let Content::Call { group, .. } = message.content {
-        call_menu(ui, view, &message.id, group, actions);
-        return;
-    }
     let mine = own_reaction(message);
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), 34.0),
-        Layout::left_to_right(Align::Center),
-        |ui| {
+    // A row of its own keeps the bar as wide as its emoji, not as the menu.
+    ui.horizontal(|ui| {
+        let frame = egui::Frame::new()
+            .fill(palette.popover())
+            .stroke(Stroke::new(1.0, palette.popover_edge()))
+            .corner_radius(CornerRadius::same(REACTION_BAR_RADIUS))
+            .inner_margin(egui::Margin::same(4));
+        frame.show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             for emoji in quick_reactions(message, view.reaction_emoji) {
                 let chosen = mine == Some(emoji);
@@ -9237,6 +9249,9 @@ fn context_menu(
                 }
             }
             let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::click());
+            ui.ctx().data_mut(|data| {
+                data.insert_temp(bubble_id(chat, &message.id).with("react-more"), rect);
+            });
             // The tooltip doubles as the screen reader's label.
             let more = crate::i18n::gettext(view.locale, "React with any emoji").into_owned();
             response.widget_info(|| {
@@ -9266,17 +9281,51 @@ fn context_menu(
                 actions.push(Action::OpenReactionPicker {
                     chat: chat.clone(),
                     message: message.id.clone(),
-                    beside_menu: true,
+                    beside_menu,
                     from_list: false,
                 });
+                if !beside_menu {
+                    ui.close();
+                }
             }
-        },
-    );
-    widgets::menu_separator(ui, &palette);
-    // The first item below the reactions, which a menu opened from the
-    // keyboard focuses: Reply, or whichever comes first. A deleted message
-    // has none of the rows down to Select: its first entry, or Delete for
-    // me, which every message menu has, is its first.
+        });
+    });
+}
+
+/// A message's menu: the reaction bar, then the actions on a card of their
+/// own. Its popup draws no frame.
+fn context_menu(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    message: &Message,
+    origin: MenuOrigin,
+    actions: &mut Vec<Action>,
+) {
+    let frame = widgets::menu_frame(&view.palette);
+    if let Content::Call { group, .. } = message.content {
+        frame.show(ui, |ui| call_menu(ui, view, &message.id, group, actions));
+        return;
+    }
+    reaction_bar(ui, view, message, true, actions);
+    ui.add_space(8.0);
+    frame.show(ui, |ui| message_actions(ui, view, message, origin, actions));
+}
+
+/// The actions the message supports, including private replies for eligible
+/// group senders. Delete comes last, away from the everyday rows.
+fn message_actions(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    message: &Message,
+    origin: MenuOrigin,
+    actions: &mut Vec<Action>,
+) {
+    let palette = view.palette;
+    let chat = &view.chat.id;
+    // The first item, which a menu opened from the keyboard focuses: Message
+    // info, or whichever comes first. A deleted message has few of the rows:
+    // its first entry, or Delete for me, which every message menu has, is
+    // its first.
     let first = std::cell::Cell::new(None);
     let item = |ui: &mut egui::Ui, icon: Icon, label: &str| {
         let response = widgets::menu_item_response(ui, &palette, Some(icon), label, true);
@@ -9285,9 +9334,9 @@ fn context_menu(
         }
         response.clicked()
     };
-    // The rows come in groups, a line between two of them: answer, the
-    // bubble's own entries, keep or copy, the file, delete, details. A
-    // group with no row for this message draws no line.
+    // The rows come in groups, a line between two of them: what is done with
+    // the message, the bubble's own entries, its file, tools, delete. A group
+    // with no row for this message draws no line.
     let mut group_top = ui.cursor().top();
     let mut group_break = |ui: &mut egui::Ui| {
         if ui.cursor().top() > group_top + 0.5 {
@@ -9295,6 +9344,20 @@ fn context_menu(
             group_top = ui.cursor().top();
         }
     };
+    // The menu holds actions only. Sent, delivery, and read times, per member
+    // in a group, live in "Message info".
+    if has_message_info(message)
+        && item(
+            ui,
+            Icon::Info,
+            &crate::i18n::gettext(view.locale, "Message info"),
+        )
+    {
+        actions.push(Action::ShowDialog(Dialog::MessageInfo {
+            chat: chat.clone(),
+            message: message.id.clone(),
+        }));
+    }
     if can_reply(&message.content)
         && item(ui, Icon::Reply, &crate::i18n::gettext(view.locale, "Reply"))
     {
@@ -9321,85 +9384,6 @@ fn context_menu(
             message: message.id.clone(),
         });
     }
-    if crate::app::can_forward(message)
-        && item(
-            ui,
-            Icon::Forward,
-            &crate::i18n::gettext(view.locale, "Forward"),
-        )
-    {
-        actions.push(forward_action(chat, &message.id));
-    }
-    let age = view.now - message.timestamp;
-    let can_edit = message.from_me
-        && matches!(message.content, Content::Text { .. })
-        && age <= crate::app::EDIT_WINDOW.as_secs() as i64;
-    let can_revoke = revoke_blocker(message, view.now, view.chat.can_manage_group()).is_none();
-    if can_edit
-        && widgets::menu_item(
-            ui,
-            &palette,
-            Some(Icon::Pencil),
-            &crate::i18n::gettext(view.locale, "Edit"),
-        )
-    {
-        if matches!(origin, MenuOrigin::List) {
-            actions.push(Action::OpenMessage {
-                chat: chat.clone(),
-                message: message.id.clone(),
-            });
-        }
-        actions.push(Action::Edit(message.id.clone()));
-    }
-    group_break(ui);
-    // What else a pointer reaches in the bubble, above Copy, in a menu the
-    // keys opened: a card's buttons, the quote, the sender. A disabled entry
-    // takes no focus, as its row in the bubble.
-    let keys_menu = ui
-        .ctx()
-        .data(|data| data.get_temp::<bool>(keys_menu_id(ui.layer_id().id)))
-        .unwrap_or(false);
-    let entries = if keys_menu {
-        inner_entries(view, message)
-    } else {
-        Vec::new()
-    };
-    if !entries.is_empty() {
-        for entry in entries {
-            // Hover text is out of a screen reader's reach, so an unavailable
-            // entry says why in its name too: both read in this language.
-            let accessible = match entry.hint {
-                Some(hint) if !entry.enabled => crate::a11y::fill(
-                    &crate::i18n::gettext(view.locale, "{option}, unavailable: {reason}"),
-                    &[
-                        ("option", &entry.label),
-                        ("reason", &hint.said(view.locale)),
-                    ],
-                ),
-                _ => entry.label.clone(),
-            };
-            let response = widgets::menu_item_focusable(
-                ui,
-                &palette,
-                Some(entry.icon),
-                &entry.label,
-                &accessible,
-                entry.enabled,
-                entry.enabled,
-            );
-            if entry.enabled && first.get().is_none() {
-                first.set(Some(response.id));
-            }
-            let clicked = response.clicked();
-            if let Some(hint) = entry.hint {
-                response.on_hover_text(hint.said(view.locale));
-            }
-            if clicked && let Some(action) = entry.action {
-                actions.push(action);
-            }
-        }
-    }
-    group_break(ui);
     let context_link = ui
         .ctx()
         .data(|data| data.get_temp::<String>(context_link_id(ui.layer_id().id)));
@@ -9437,6 +9421,15 @@ fn context_menu(
     {
         let mentions = mentions_of(view, message);
         actions.push(Action::CopyText(markup::plain(&text, &mentions)));
+    }
+    if crate::app::can_forward(message)
+        && item(
+            ui,
+            Icon::Forward,
+            &crate::i18n::gettext(view.locale, "Forward"),
+        )
+    {
+        actions.push(forward_action(chat, &message.id));
     }
     let pinned = view.pins.is_some_and(|ids| ids.contains(&message.id));
     if matches!(message.content, Content::Revoked) || message.unsent_media() {
@@ -9490,11 +9483,17 @@ fn context_menu(
         });
         ui.close();
     }
-    if crate::app::can_select(&message.content)
-        && item(
+    let age = view.now - message.timestamp;
+    let can_edit = message.from_me
+        && matches!(message.content, Content::Text { .. })
+        && age <= crate::app::EDIT_WINDOW.as_secs() as i64;
+    let can_revoke = revoke_blocker(message, view.now, view.chat.can_manage_group()).is_none();
+    if can_edit
+        && widgets::menu_item(
             ui,
-            Icon::Check,
-            &crate::i18n::gettext(view.locale, "Select"),
+            &palette,
+            Some(Icon::Pencil),
+            &crate::i18n::gettext(view.locale, "Edit"),
         )
     {
         if matches!(origin, MenuOrigin::List) {
@@ -9503,7 +9502,7 @@ fn context_menu(
                 message: message.id.clone(),
             });
         }
-        actions.push(Action::SelectMessage(message.id.clone()));
+        actions.push(Action::Edit(message.id.clone()));
     }
     if let Content::Sticker { media, .. } = &message.content
         && let Some(path) = &media.path
@@ -9517,6 +9516,55 @@ fn context_menu(
     {
         actions.push(Action::SaveSticker(path.clone()));
     }
+    group_break(ui);
+    // What else a pointer reaches in the bubble, in a menu the
+    // keys opened: a card's buttons, the quote, the sender. A disabled entry
+    // takes no focus, as its row in the bubble.
+    let keys_menu = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(keys_menu_id(ui.layer_id().id)))
+        .unwrap_or(false);
+    let entries = if keys_menu {
+        inner_entries(view, message)
+    } else {
+        Vec::new()
+    };
+    if !entries.is_empty() {
+        for entry in entries {
+            // Hover text is out of a screen reader's reach, so an unavailable
+            // entry says why in its name too: both read in this language.
+            let accessible = match entry.hint {
+                Some(hint) if !entry.enabled => crate::a11y::fill(
+                    &crate::i18n::gettext(view.locale, "{option}, unavailable: {reason}"),
+                    &[
+                        ("option", &entry.label),
+                        ("reason", &hint.said(view.locale)),
+                    ],
+                ),
+                _ => entry.label.clone(),
+            };
+            let response = widgets::menu_item_focusable(
+                ui,
+                &palette,
+                Some(entry.icon),
+                &entry.label,
+                &accessible,
+                entry.enabled,
+                entry.enabled,
+            );
+            if entry.enabled && first.get().is_none() {
+                first.set(Some(response.id));
+            }
+            let clicked = response.clicked();
+            if let Some(hint) = entry.hint {
+                response.on_hover_text(hint.said(view.locale));
+            }
+            if clicked && let Some(action) = entry.action {
+                actions.push(action);
+            }
+        }
+    }
+    group_break(ui);
     group_break(ui);
     // A photo opens the viewer on its own click; a clip plays in its bubble
     // there, so this is how the album is reached from a chat that holds no
@@ -9619,6 +9667,43 @@ fn context_menu(
         speed_menu_row(ui, view, message, actions);
     }
     group_break(ui);
+    if crate::app::can_select(&message.content)
+        && item(
+            ui,
+            Icon::Check,
+            &crate::i18n::gettext(view.locale, "Select"),
+        )
+    {
+        if matches!(origin, MenuOrigin::List) {
+            actions.push(Action::OpenMessage {
+                chat: chat.clone(),
+                message: message.id.clone(),
+            });
+        }
+        actions.push(Action::SelectMessage(message.id.clone()));
+    }
+    if widgets::menu_item_enabled(
+        ui,
+        &palette,
+        Some(Icon::Refresh),
+        &crate::i18n::gettext(view.locale, "Reload earlier messages"),
+        view.connected && !matches!(message.status, Delivery::Pending | Delivery::Failed),
+    ) {
+        actions.push(Action::ReloadHistory {
+            chat: chat.clone(),
+            message: message.id.clone(),
+        });
+    }
+    // The id helps when looking a message up for a bug report.
+    if widgets::menu_item(
+        ui,
+        &palette,
+        Some(Icon::Copy),
+        &crate::i18n::gettext(view.locale, "Copy message ID"),
+    ) {
+        actions.push(Action::CopyText(message.id.clone()));
+    }
+    group_break(ui);
     if can_revoke
         && widgets::menu_item_danger(
             ui,
@@ -9647,43 +9732,6 @@ fn context_menu(
     });
     if delete_for_me.clicked() {
         actions.push(delete_for_me_action(chat, &message.id));
-    }
-    widgets::menu_separator(ui, &palette);
-    // The menu holds actions only. Sent, delivery, and read times, per member
-    // in a group, live in "Message info".
-    if has_message_info(message)
-        && widgets::menu_item(
-            ui,
-            &palette,
-            Some(Icon::Info),
-            &crate::i18n::gettext(view.locale, "Message info"),
-        )
-    {
-        actions.push(Action::ShowDialog(Dialog::MessageInfo {
-            chat: chat.clone(),
-            message: message.id.clone(),
-        }));
-    }
-    if widgets::menu_item_enabled(
-        ui,
-        &palette,
-        Some(Icon::Refresh),
-        &crate::i18n::gettext(view.locale, "Reload earlier messages"),
-        view.connected && !matches!(message.status, Delivery::Pending | Delivery::Failed),
-    ) {
-        actions.push(Action::ReloadHistory {
-            chat: chat.clone(),
-            message: message.id.clone(),
-        });
-    }
-    // The id helps when looking a message up for a bug report.
-    if widgets::menu_item(
-        ui,
-        &palette,
-        Some(Icon::Copy),
-        &crate::i18n::gettext(view.locale, "Copy message ID"),
-    ) {
-        actions.push(Action::CopyText(message.id.clone()));
     }
 }
 

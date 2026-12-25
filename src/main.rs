@@ -695,7 +695,9 @@ fn native_options(
     // size. Demo runs keep their fixed screenshot size.
     let viewport = viewport.with_inner_size(default_size);
     let viewport = if demo {
-        viewport
+        // A screenshot opens behind the keyboard: a window that took the
+        // focus also took what was being typed or pasted elsewhere.
+        viewport.with_active(!std::env::args().any(|arg| arg.starts_with("--demo-shot")))
     } else {
         geometry.apply(viewport)
     };
@@ -914,8 +916,16 @@ impl Shell {
     fn window_ui(&mut self, ui: &mut egui::Ui) {
         let app = &mut *self.app;
         #[cfg(feature = "demo")]
-        if let Some(popup) = self.open_popup.take() {
-            egui::Popup::open_id(ui.ctx(), popup);
+        if let Some(popup) = self.open_popup {
+            // A popup nothing draws closes a frame after it is asked for, as
+            // while the transcript is still scrolling to its message, so a
+            // screenshot asks for it until it is taken.
+            if !egui::Popup::is_id_open(ui.ctx(), popup) {
+                egui::Popup::open_id(ui.ctx(), popup);
+            }
+            if self.shot.is_none() {
+                self.open_popup = None;
+            }
         }
         app.frame_ui(ui);
         #[cfg(target_os = "macos")]

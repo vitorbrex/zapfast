@@ -5821,6 +5821,11 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     row.read_at = Some(row.timestamp + 60 * 60 * 7);
                 }
             }
+            // The pill the smile beside a bubble opens (`page_popup`).
+            "react-quick" => {
+                app.scroll_to_bottom = false;
+                app.scroll_anchor = Some("ada-link".into());
+            }
             "starred" => starred_sample(app, None),
             "star-menu" => starred_sample(app, Some("ada-link")),
             "react-picker" => {
@@ -5922,14 +5927,17 @@ fn phone_menu_sample(app: &mut App) {
     app.scroll_to_bottom = true;
 }
 
-/// The popup a demo page opens once the window is up: the phone menu, or
-/// the group photo's reaction list.
+/// The popup a demo page opens once the window is up: the phone menu, the
+/// group photo's reaction list, or the quick reactions beside a bubble.
 pub fn page_popup(page: &str) -> Option<egui::Id> {
     page.split(',').find_map(|part| match part.trim() {
         "phone-menu" => Some(phone_menu_popup_id()),
         choice if choice.starts_with("choice-menu=") => Some(crate::ui::widgets::choice_menu_id(
             &choice["choice-menu=".len()..],
         )),
+        "react-quick" => {
+            Some(crate::ui::conversation::bubble_id(SAMPLES[0].id, "ada-link").with("quick-react"))
+        }
         "reaction-list" => Some(
             crate::ui::conversation::bubble_id(SAMPLES[1].id, "group-photo").with("reaction-list"),
         ),
@@ -12388,6 +12396,7 @@ mod tests {
             "gifs-nokey",
             "gifs-badkey",
             "react-menu",
+            "react-quick",
             "starred",
             "star-menu",
             "react-picker",
@@ -23226,10 +23235,34 @@ mod tests {
             vec![egui::Event::PointerMoved(pos), press(true)],
         );
         frame_with(&mut app, &ctx, vec![press(false)]);
+        for _ in 0..3 {
+            render(&mut app, &ctx);
+        }
+        assert!(
+            egui::Popup::is_id_open(&ctx, id.with("quick-react")),
+            "the hover control opens the quick reactions"
+        );
+        assert!(app.reaction_target.is_none(), "not the full picker yet");
+        let more = ctx
+            .data(|data| data.get_temp::<egui::Rect>(id.with("react-more")))
+            .expect("the bar publishes its + button")
+            .center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: more,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(more), press(true)],
+        );
+        frame_with(&mut app, &ctx, vec![press(false)]);
         assert_eq!(
             app.reaction_target,
             Some((chat.clone(), message.to_owned())),
-            "the hover control opens the picker for this exact message"
+            "the + opens the picker for this exact message"
         );
         assert!(
             app.open_message_menu.is_none(),
@@ -23241,6 +23274,10 @@ mod tests {
         assert!(
             !egui::Popup::is_id_open(&ctx, id.with("popup")),
             "the context menu stays closed beside a picker opened from hover"
+        );
+        assert!(
+            !egui::Popup::is_id_open(&ctx, id.with("quick-react")),
+            "the quick reactions give way to the picker"
         );
         assert!(app.reaction_target.is_some(), "the picker stays open");
         assert!(app.reply_to.is_none(), "the click does not start a reply");
