@@ -97,11 +97,39 @@ impl Group {
     pub fn unseen(&self) -> usize {
         self.statuses.iter().filter(|status| !status.viewed).count()
     }
+
+    /// Whether the list keeps the poster above the "Viewed" heading.
+    fn fresh(&self, held: Option<&str>) -> bool {
+        self.unseen() > 0 || held == Some(self.sender.as_str())
+    }
+}
+
+/// Sorts the posters: ours first, then whoever has something unseen, then
+/// the rest, each part by its newest post. `held` counts as unseen.
+fn arrange(groups: &mut [Group], held: Option<&str>) {
+    groups.sort_by_key(|group| {
+        (
+            !group.ours(),
+            !group.fresh(held),
+            std::cmp::Reverse(group.latest()),
+        )
+    });
+}
+
+/// How many people, us aside, have a live status not shown here yet.
+pub fn unseen_people(statuses: &[StatusUpdate]) -> usize {
+    let now = crate::util::now();
+    statuses
+        .iter()
+        .filter(|status| !status.from_me && !status.viewed && status.is_live(now))
+        .map(|status| status.sender.as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len()
 }
 
 /// Groups the statuses still inside their 24 hours by poster: ours first,
-/// then the rest by their newest post, each run oldest first so the viewer
-/// plays them in order.
+/// then those with something unseen, then the seen ones, each run oldest
+/// first so the viewer plays them in order.
 pub fn grouped(statuses: &[StatusUpdate]) -> Vec<Group> {
     let now = crate::util::now();
     let mut groups: Vec<Group> = Vec::new();
@@ -121,12 +149,7 @@ pub fn grouped(statuses: &[StatusUpdate]) -> Vec<Group> {
     for group in &mut groups {
         group.statuses.sort_by_key(|status| status.timestamp);
     }
-    groups.sort_by(|left, right| {
-        right
-            .ours()
-            .cmp(&left.ours())
-            .then_with(|| right.latest().cmp(&left.latest()))
-    });
+    arrange(&mut groups, None);
     groups
 }
 
@@ -153,11 +176,58 @@ pub fn row_id(sender: &str) -> egui::Id {
     egui::Id::unique(("status-row", sender))
 }
 
+/// The poster being watched, if they had something unseen when their posts
+/// were opened: their row stays where it was clicked until the viewer moves
+/// on, rather than jumping under "Viewed" as the last post is drawn.
+fn held_sender(app: &App, ctx: &egui::Context, groups: &[Group]) -> Option<ChatId> {
+    let key = egui::Id::unique("status-held");
+    let before = ctx.data(|data| data.get_temp::<ChatId>(key));
+    let held = app.status_viewer.clone().filter(|sender| {
+        before.as_ref() == Some(sender)
+            || groups
+                .iter()
+                .any(|group| &group.sender == sender && group.unseen() > 0)
+    });
+    ctx.data_mut(|data| match &held {
+        Some(sender) => {
+            data.insert_temp(key, sender.clone());
+        }
+        None => data.remove::<ChatId>(key),
+    });
+    held
+}
+
+/// The height of the "Viewed" heading.
+const HEADING: f32 = 40.0;
+
+/// The heading over the posters with nothing left to see.
+fn viewed_heading(app: &App, ui: &mut egui::Ui) {
+    use super::chats::row_layout as layout;
+    let label = gettext(app.locale, "Viewed");
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), HEADING), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label.as_ref()));
+    let left = rect.left() + layout::AVATAR_CENTER - layout::AVATAR / 2.0;
+    let color = app.palette.secondary;
+    let line = widgets::line(
+        ui,
+        &label.to_uppercase(),
+        theme::TextStyle::MetaMedium.font(),
+        color,
+        (rect.right() - layout::RIGHT_INSET - left).max(0.0),
+        1,
+    );
+    let top = rect.center().y - line.size().y / 2.0;
+    line.paint(ui, pos2(left, top), color);
+}
+
 /// The list pane under the header: one row per poster.
 pub fn list(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     schedule_expiry(ui.ctx(), &app.statuses);
-    let groups = groups_for_app(app);
+    let mut groups = groups_for_app(app);
+    let held = held_sender(app, ui.ctx(), &groups);
+    arrange(&mut groups, held.as_deref());
     let mut actions = Vec::new();
     // The rows start right under the header, as the chat header's line.
     ui.spacing_mut().item_spacing.y = 0.0;
@@ -194,15 +264,20 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) {
                     });
                 return;
             }
+            let mut headed = false;
             for group in &groups {
+                if !headed && !group.ours() && !group.fresh(held.as_deref()) {
+                    headed = true;
+                    viewed_heading(app, ui);
+                }
                 row(app, ui, group, &mut actions);
             }
         });
     app.actions.extend(actions);
 }
 
-/// What a poster's row says under their name: how many posts, and how many
-/// of them are new.
+/// What a screen reader says of a poster's row, where the ring's segments
+/// show it: how many posts, and how many of them are new.
 fn row_summary(locale: Locale, group: &Group) -> String {
     let count = group.statuses.len();
     let summary = if count == 1 {
@@ -220,8 +295,8 @@ fn row_summary(locale: Locale, group: &Group) -> String {
 }
 
 /// One poster's row, laid out as a chat row is: their picture with a ring
-/// (the accent's while something is unseen), their name, what they posted,
-/// and when.
+/// (a segment per post, the accent's while unseen), their name, and when
+/// they last posted.
 fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action>) {
     use super::chats::row_layout as layout;
     let palette = app.palette;
@@ -235,7 +310,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     theme::reveal_focus(&response);
     let unseen = group.unseen() > 0;
-    let stamp = crate::util::chat_stamp(locale, group.latest());
+    let stamp = crate::util::status_stamp(locale, group.latest());
     let summary = row_summary(locale, group);
     let name = group.title(locale);
     let spoken = format!("{name}, {summary}, {stamp}");
@@ -276,26 +351,14 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     widgets::paint_status_ring(ui, &palette, avatar_rect, palette.panel, &seen);
     let left = rect.left() + layout::TEXT_LEFT;
     let right = rect.right() - layout::RIGHT_INSET;
-    let (stamp_color, line_color) = if unseen {
-        (palette.accent, palette.secondary)
-    } else {
-        (palette.dim, palette.dim)
-    };
-    let stamp = ui
-        .painter()
-        .layout_no_wrap(stamp, layout::STAMP.font(), stamp_color);
+    let line_color = palette.secondary;
     let name_top = rect.top() + layout::NAME_TOP;
-    ui.painter().galley(
-        pos2(right - stamp.size().x, name_top + 1.0),
-        stamp.clone(),
-        stamp_color,
-    );
     let name_font = if unseen {
         layout::NAME_UNREAD.font()
     } else {
         layout::NAME.font()
     };
-    let name_width = (right - stamp.size().x - 8.0 - left).max(0.0);
+    let name_width = (right - left).max(0.0);
     widgets::line(ui, &name, name_font, palette.text, name_width, 1).paint(
         ui,
         pos2(left, name_top),
@@ -303,7 +366,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, actions: &mut Vec<Action
     );
     widgets::line(
         ui,
-        &summary,
+        &stamp,
         layout::LINE.font(),
         line_color,
         (right - left).max(0.0),
@@ -1226,6 +1289,38 @@ mod tests {
         );
         assert_eq!(ada.unseen(), 1);
         assert_eq!(ada.latest(), now - 100);
+    }
+
+    /// Someone with a post left to see stays above everyone already seen,
+    /// however old it is, and the rail counts the people, not the posts.
+    #[test]
+    fn seen_posters_go_under_the_unseen_ones() {
+        let now = crate::util::now();
+        let statuses = vec![
+            status("seen", "bob@s.whatsapp.net", now - 50, true),
+            status("a-seen", "ada@s.whatsapp.net", now - 900, true),
+            status("a-new", "ada@s.whatsapp.net", now - 800, false),
+            status("a-newer", "ada@s.whatsapp.net", now - 700, false),
+            status("mine", "me@s.whatsapp.net", now - 950, false),
+            status(
+                "gone",
+                "eve@s.whatsapp.net",
+                now - STATUS_LIFE_SECS - 5,
+                false,
+            ),
+        ];
+        let order = |groups: &[Group]| {
+            groups
+                .iter()
+                .map(|group| group.sender.split('@').next().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let mut groups = grouped(&statuses);
+        assert_eq!(order(&groups), ["me", "ada", "bob"]);
+        // The one being watched keeps its place among the unseen.
+        arrange(&mut groups, Some("bob@s.whatsapp.net"));
+        assert_eq!(order(&groups), ["me", "bob", "ada"]);
+        assert_eq!(unseen_people(&statuses), 1);
     }
 
     #[test]

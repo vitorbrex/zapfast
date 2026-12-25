@@ -452,15 +452,19 @@ fn destination_button(
                 super::keys::label("Ctrl+Shift+2")
             ),
         ),
-        Destination::Updates => (
-            Icon::CircleDashed,
-            Stop::Updates,
-            format!(
-                "{} ({})",
-                gettext(app.locale, "Updates"),
-                super::keys::label("Ctrl+Shift+3")
-            ),
-        ),
+        Destination::Updates => {
+            // People with something to see, not their posts.
+            badge = super::updates::unseen_people(&app.statuses) as u32;
+            (
+                Icon::CircleDashed,
+                Stop::Updates,
+                format!(
+                    "{} ({})",
+                    gettext(app.locale, "Updates"),
+                    super::keys::label("Ctrl+Shift+3")
+                ),
+            )
+        }
         Destination::Communities => {
             badge = app
                 .communities

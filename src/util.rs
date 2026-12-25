@@ -357,6 +357,16 @@ pub fn editor_names(name: &str, first: Option<&str>) -> (String, String) {
     (name.to_owned(), String::new())
 }
 
+/// When a status was posted: "Today at" or "Yesterday at" its time.
+pub fn status_stamp(locale: Locale, unix_seconds: i64) -> String {
+    match zoned(unix_seconds) {
+        Some(when) if when.date() == today() => {
+            crate::i18n::gettext(locale, "Today at {time}").replace("{time}", &hour_minute(&when))
+        }
+        _ => moment_stamp(locale, unix_seconds),
+    }
+}
+
 /// Message-info timestamp with date and minute.
 pub fn moment_stamp(locale: Locale, unix_seconds: i64) -> String {
     let Some(when) = zoned(unix_seconds) else {

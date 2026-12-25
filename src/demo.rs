@@ -14725,7 +14725,12 @@ mod tests {
             .rect;
         assert_eq!(row.height(), crate::theme::ROW_HEIGHT);
         let name = find(SAMPLES[0].name);
-        let line = find("2 updates · 1 new");
+        // The line under the name says when they last posted.
+        let line = drawn
+            .iter()
+            .find(|(text, at)| text.contains(" at ") && row.contains(at.center()))
+            .map(|(_, at)| *at)
+            .expect("Ada's row says when");
         assert_eq!(name.left(), row.left() + layout::TEXT_LEFT);
         assert_eq!(name.top(), row.top() + layout::NAME_TOP);
         assert_eq!(line.left(), row.left() + layout::TEXT_LEFT);
@@ -14735,6 +14740,18 @@ mod tests {
         // Ours come first, as "My status".
         let mine = find("My status");
         assert!(mine.top() < name.top());
+        // Whoever has nothing left to see comes last, under a heading.
+        let viewed = find("VIEWED");
+        assert!(viewed.top() > name.bottom());
+        assert!(
+            ctx.data(
+                |data| data.get_temp::<egui::Rect>(crate::ui::rail::badge_rect_id(
+                    crate::ui::rail::Destination::Updates
+                ))
+            )
+            .is_some(),
+            "the rail counts the unseen"
+        );
     }
 
     #[test]

@@ -796,8 +796,11 @@ under their group, named by who called; they are started on the phone.
 
 **Updates** in the rail (`Ctrl+Shift+3`, Command on macOS) shows the
 number's status updates, the stories WhatsApp keeps for 24 hours. Each person
-who posted appears once, **My status** first and the rest by their newest
-post, with a green ring while there is something you have not seen. Both the
+who posted appears once, **My status** first, then whoever has something you
+have not seen, with a green ring, and then the rest under **Viewed**, with a
+grey one. The ring has a segment for each post, and the line under the name
+says when the newest one was posted. The icon in the rail counts the people
+with something you have not seen. Both the
 list and the viewer use the name saved in your contacts, if there is one.
 Click a row to open their posts and step through them with the arrows on the
 post or the left and right arrow keys. A post you see on screen is marked seen
