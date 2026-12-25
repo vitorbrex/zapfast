@@ -167,6 +167,8 @@ CREATE TRIGGER IF NOT EXISTS delete_motion_clips AFTER DELETE ON messages BEGIN
 END;
 CREATE INDEX IF NOT EXISTS messages_stickers ON messages (from_me, timestamp)
     WHERE json_extract(content, '$.kind') = 'sticker';
+CREATE INDEX IF NOT EXISTS messages_unsent ON messages (id)
+    WHERE from_me = 1 AND status = 1;
 CREATE INDEX IF NOT EXISTS messages_calls ON messages (timestamp)
     WHERE json_extract(content, '$.kind') = 'call';
 CREATE TABLE IF NOT EXISTS contacts (
@@ -3304,8 +3306,10 @@ impl Archive {
             .map(Option::flatten)
     }
 
-    /// Advances delivery state, except that `Failed` may replace it. Stores the
-    /// first timestamp for each delivery stage.
+    /// Advances delivery state, except that `Failed` may replace it. Proof that
+    /// WhatsApp has the message after all, an ack or a receipt naming it,
+    /// replaces `Failed` in turn. Stores the first timestamp for each delivery
+    /// stage.
     pub fn set_status(&self, chat: &str, id: &str, status: Delivery, at: i64) -> Result<bool> {
         let rank = status_rank(status);
         let changed = if status == Delivery::Failed {
@@ -3317,17 +3321,37 @@ impl Archive {
             self.connection.execute(
                 &format!(
                     "UPDATE messages SET status = ?3, {column} = COALESCE({column}, ?4)
-                     WHERE chat = ?1 AND id = ?2 AND status < ?3"
+                     WHERE chat = ?1 AND id = ?2 AND (status < ?3 OR status = ?5)"
                 ),
-                params![chat, id, rank, at],
+                params![chat, id, rank, at, status_rank(Delivery::Failed)],
             )?
         } else {
             self.connection.execute(
-                "UPDATE messages SET status = ?3 WHERE chat = ?1 AND id = ?2 AND status < ?3",
-                params![chat, id, rank],
+                "UPDATE messages SET status = ?3
+                 WHERE chat = ?1 AND id = ?2
+                   AND (status < ?3 OR (status = ?4 AND ?3 >= ?5))",
+                params![
+                    chat,
+                    id,
+                    rank,
+                    status_rank(Delivery::Failed),
+                    status_rank(Delivery::Sent)
+                ],
             )?
         };
         Ok(changed > 0)
+    }
+
+    /// Fails the sends an earlier run of the app left without WhatsApp's
+    /// confirmation: nothing resends them, so their clock would never end.
+    /// Only ids a linked computer makes count, since history can also bring
+    /// messages the phone itself is still sending.
+    pub fn fail_abandoned_sends(&self) -> Result<usize> {
+        self.connection.execute(
+            "UPDATE messages SET status = ?1
+             WHERE from_me = 1 AND status = 1 AND substr(id, 1, 4) = '3EB0'",
+            params![status_rank(Delivery::Failed)],
+        )
     }
 
     /// Replaces the local clock's stamp on a message we sent with the time
@@ -6488,6 +6512,41 @@ pub(crate) mod tests {
                 .set_status(chat, "m1", Delivery::Failed, 700)
                 .expect("status")
         );
+        // A receipt naming a failed message proves it arrived.
+        assert!(
+            !archive
+                .set_status(chat, "m1", Delivery::Pending, 750)
+                .expect("status")
+        );
+        assert!(
+            archive
+                .set_status(chat, "m1", Delivery::Delivered, 800)
+                .expect("status")
+        );
+    }
+
+    #[test]
+    fn a_new_run_fails_only_the_sends_this_computer_left_unconfirmed() {
+        let archive = Archive::in_memory().unwrap();
+        let chat = "1@s.whatsapp.net";
+        archive.ensure_chat(chat, "Fixture").unwrap();
+        for (id, from_me, status) in [
+            ("3EB0AA", true, Delivery::Pending),
+            ("3EB0BB", true, Delivery::Sent),
+            ("AC01", true, Delivery::Pending),
+        ] {
+            let mut row = message(chat, id, 100, from_me);
+            row.status = status;
+            archive.insert_message(&row, None).unwrap();
+        }
+        assert_eq!(archive.fail_abandoned_sends().unwrap(), 1);
+        for (id, expected) in [
+            ("3EB0AA", Delivery::Failed),
+            ("3EB0BB", Delivery::Sent),
+            ("AC01", Delivery::Pending),
+        ] {
+            assert_eq!(archive.message(chat, id).unwrap().unwrap().status, expected);
+        }
     }
 
     #[test]

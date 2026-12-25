@@ -151,6 +151,12 @@ would be on its own.
 **Delete chat** and **Clear chat** already sync in 0.19.0, as described under
 [Chats](#chats).
 
+**Development builds** keep the clock on a message until WhatsApp confirms it:
+one grey tick means WhatsApp has it, two mean it reached the other person, and
+two blue ones that it was read. A message WhatsApp refuses, or does not confirm
+within a few minutes, is marked as failed. If a confirmation arrives later, the
+ticks correct themselves. The chat list shows the same ticks.
+
 **Development builds** place a message you send at the time WhatsApp's
 server acknowledged it, so a reply no longer sorts above it when this
 computer's clock runs ahead. Until the server answers, and for a poll, the

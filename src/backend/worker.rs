@@ -366,6 +366,10 @@ fn failure_text(locale: crate::i18n::Locale, failure: &str) -> String {
             "Still fetching from your phone. Try again in a moment",
         ),
         "Upload cancelled" => crate::i18n::gettext(locale, "Upload cancelled"),
+        "WhatsApp did not accept it" => crate::i18n::gettext(locale, "WhatsApp did not accept it"),
+        "WhatsApp did not confirm it" => {
+            crate::i18n::gettext(locale, "WhatsApp did not confirm it")
+        }
         "The application is shutting down" => {
             crate::i18n::gettext(locale, "The application is shutting down")
         }
@@ -1525,6 +1529,7 @@ pub async fn run(
         older_ids_match: false,
         interactive_sending: HashMap::new(),
         awaiting_ack: HashMap::new(),
+        unconfirmed: HashMap::new(),
         send_turns: HashMap::new(),
         sticker_turns: HashMap::new(),
         sticker_filings: HashMap::new(),
@@ -1558,6 +1563,11 @@ pub async fn run(
     discard_attachment_staging(&worker.dirs.saved_sticker_dir());
     worker.start_bot().await;
     let mut wa_events = wa_events;
+    match worker.archive.fail_abandoned_sends() {
+        Ok(0) => {}
+        Ok(count) => log::info!("{count} sends from an earlier run were never confirmed"),
+        Err(error) => log::warn!("could not settle earlier sends: {error}"),
+    }
     let mut tick = tokio::time::interval(link_watch::CHECK_INTERVAL);
     'commands: loop {
         let deadline = worker.sync_deadline;
@@ -1658,6 +1668,7 @@ pub async fn run(
                 worker.pump_poll_history();
                 worker.pump_prefetch();
                 worker.expire_timer_acks();
+                worker.expire_unconfirmed_sends();
                 worker.prune_waiting_receipts();
                 worker.reconcile_call().await;
             }
@@ -1980,6 +1991,11 @@ struct FileSendOptions {
     view_once: bool,
 }
 
+/// How long a message may keep its clock after it was handed to the connection.
+/// Longer than a slow link needs, and long enough that a dropped connection is
+/// noticed first; a later ack or receipt still corrects the message.
+const SEND_CONFIRMATION_LIMIT: Duration = Duration::from_secs(150);
+
 /// What a server ack settles.
 #[derive(Clone)]
 enum AwaitingAck {
@@ -2054,6 +2070,9 @@ struct Worker {
     /// whose first ack's server time replaces their local stamp, and direct
     /// disappearing-timer changes, which are written only once accepted.
     awaiting_ack: HashMap<String, AwaitingAck>,
+    /// Messages handed to the connection that WhatsApp has not confirmed, by
+    /// id, with when to stop waiting and say so.
+    unconfirmed: HashMap<String, (ChatId, Instant)>,
     /// Per chat, resolved when the attachment queued last has gone out.
     send_turns: HashMap<ChatId, oneshot::Receiver<()>>,
     /// Stickers keep their own line, so one never waits behind a video.
@@ -3205,24 +3224,83 @@ impl Worker {
         }
     }
 
+    /// Confirms a message we sent once WhatsApp's server has it, or fails it
+    /// when the server refused it. Until one of the two, it keeps its clock.
+    /// The entry outlives both, for the ack that carries the server's time.
+    fn place_sent_message(&mut self, chat: ChatId, ack: &wa_events::ServerAck) {
+        if let Some(code) = &ack.error {
+            log::warn!("WhatsApp refused a message: {code}");
+            self.fail_unconfirmed(&chat, &ack.id, "WhatsApp did not accept it");
+            return;
+        }
+        self.unconfirmed.remove(&ack.id);
+        let confirmed = self
+            .archive
+            .set_status(&chat, &ack.id, Delivery::Sent, crate::util::now())
+            .unwrap_or_else(|error| {
+                log::warn!("could not confirm a sent message: {error}");
+                false
+            });
+        if self.restamp_sent_message(&chat, ack) || confirmed {
+            self.emit_message(&chat, &ack.id);
+            self.emit_chat(&chat);
+        }
+    }
+
+    /// Fails a message still waiting for WhatsApp, and says why. One already
+    /// confirmed is left alone: a refused resend does not undo the first send.
+    fn fail_unconfirmed(&mut self, chat: &str, id: &str, reason: &str) {
+        self.unconfirmed.remove(id);
+        if !matches!(self.archive.message(chat, id), Ok(Some(row)) if row.status == Delivery::Pending)
+        {
+            return;
+        }
+        let _ = self
+            .archive
+            .set_status(chat, id, Delivery::Failed, crate::util::now());
+        self.emit_message(chat, id);
+        self.emit_chat(chat);
+        self.emit(Event::Error(
+            crate::i18n::gettext(self.locale, "Message not sent: {error}")
+                .replace("{error}", &failure_text(self.locale, reason)),
+        ));
+    }
+
+    /// Stops waiting for confirmations that are overdue, as when the
+    /// connection died with the message still in it.
+    fn expire_unconfirmed_sends(&mut self) {
+        let now = Instant::now();
+        let due: Vec<(String, ChatId)> = self
+            .unconfirmed
+            .iter()
+            .filter(|(_, (_, deadline))| *deadline <= now)
+            .map(|(id, (chat, _))| (id.clone(), chat.clone()))
+            .collect();
+        for (id, chat) in due {
+            let chat = self.canonical_str(&chat);
+            self.fail_unconfirmed(&chat, &id, "WhatsApp did not confirm it");
+        }
+    }
+
     /// Moves a message we sent to the time WhatsApp's server acknowledged it.
     /// Only the first ack with a time counts: a resend after a retry receipt
     /// is acked again, later, and must not move the message down the chat.
-    /// An ack without a usable time leaves the message waiting for one.
-    fn place_sent_message(&mut self, chat: ChatId, ack: &wa_events::ServerAck) {
-        let Some(at) = ack.timestamp.filter(|_| ack.error.is_none()) else {
-            return;
+    /// An ack without a time leaves the message waiting for one. Returns
+    /// whether the message moved.
+    fn restamp_sent_message(&mut self, chat: &str, ack: &wa_events::ServerAck) -> bool {
+        let Some(at) = ack.timestamp else {
+            return false;
         };
-        match self.archive.restamp_sent(&chat, &ack.id, at.as_secs()) {
+        match self.archive.restamp_sent(chat, &ack.id, at.as_secs()) {
             Ok(changed) => {
                 self.awaiting_ack.remove(&ack.id);
-                if changed {
-                    self.emit_message(&chat, &ack.id);
-                    self.emit_chat(&chat);
-                }
+                changed
             }
             // Still awaited, so a later ack can place it.
-            Err(error) => log::warn!("could not move a sent message to the server's time: {error}"),
+            Err(error) => {
+                log::warn!("could not move a sent message to the server's time: {error}");
+                false
+            }
         }
     }
 
@@ -5818,6 +5896,7 @@ impl Worker {
         // cannot clear the saving state itself, so the interface drops that
         // with the rest of the account's state on logout.
         self.awaiting_ack.clear();
+        self.unconfirmed.clear();
         self.early_acks.clear();
         self.account_session = self.account_session.wrapping_add(1);
         self.group_pictures_sent.clear();
@@ -10594,17 +10673,22 @@ impl Worker {
                 // A row filed before its upload may have moved to the chat's
                 // phone number since.
                 let chat = self.canonical_str(&chat);
-                let status = match &error {
-                    Some(_) => Delivery::Failed,
-                    None => Delivery::Sent,
-                };
                 if error.is_some() {
                     // A failed send is never acked; a retry stores the row again.
                     self.awaiting_ack.remove(&id);
+                    self.unconfirmed.remove(&id);
+                    let _ =
+                        self.archive
+                            .set_status(&chat, &id, Delivery::Failed, crate::util::now());
+                } else if matches!(self.archive.message(&chat, &id), Ok(Some(row)) if row.status == Delivery::Pending)
+                {
+                    // Handed to the connection, which is not yet proof that
+                    // WhatsApp has it: only its ack or a receipt is.
+                    self.unconfirmed.insert(
+                        id.clone(),
+                        (chat.clone(), Instant::now() + SEND_CONFIRMATION_LIMIT),
+                    );
                 }
-                let _ = self
-                    .archive
-                    .set_status(&chat, &id, status, crate::util::now());
                 self.emit_message(&chat, &id);
                 self.emit_chat(&chat);
                 self.advance_serial_forward(&id);
@@ -24252,6 +24336,7 @@ mod receipt_tests {
             older_ids_match: false,
             interactive_sending: HashMap::new(),
             awaiting_ack: HashMap::new(),
+            unconfirmed: HashMap::new(),
             send_turns: HashMap::new(),
             sticker_turns: HashMap::new(),
             sticker_filings: HashMap::new(),
@@ -28157,6 +28242,108 @@ mod receipt_tests {
                 .timestamp,
             140
         );
+    }
+
+    /// Stores one of our messages and reports it handed to the connection.
+    async fn hand_over(worker: &mut Worker, id: &str) {
+        worker.store_message(
+            Message {
+                status: Delivery::Pending,
+                ..own_message(id, 200)
+            },
+            None,
+            None,
+        );
+        worker
+            .handle_command(Command::Sent {
+                chat: PEER.into(),
+                id: id.into(),
+                error: None,
+            })
+            .await;
+    }
+
+    fn delivery(worker: &Worker, id: &str) -> Delivery {
+        worker.archive.message(PEER, id).unwrap().unwrap().status
+    }
+
+    fn message_ack(id: &str, error: Option<&str>) -> wa_events::ServerAck {
+        wa_events::ServerAck::builder()
+            .id(id.to_owned())
+            .class("message".to_owned())
+            .maybe_error(error.map(str::to_owned))
+            .build()
+    }
+
+    #[tokio::test]
+    async fn a_message_keeps_its_clock_until_whatsapp_confirms_it() {
+        let (mut worker, events, _inbox, _wa) = worker();
+        hand_over(&mut worker, "mine").await;
+        assert_eq!(delivery(&worker, "mine"), Delivery::Pending);
+        while events.try_recv().is_ok() {}
+        worker.server_ack(&message_ack("mine", None));
+        assert_eq!(delivery(&worker, "mine"), Delivery::Sent);
+        let seen: Vec<Event> = events.try_iter().collect();
+        assert!(seen.iter().any(
+            |event| matches!(event, Event::MessageUpdated(row) if row.status == Delivery::Sent)
+        ));
+        // Confirmed, so the deadline has nothing left to fail.
+        assert!(worker.unconfirmed.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_ack_that_outruns_the_send_still_confirms_it() {
+        let (mut worker, _events, _inbox, _wa) = worker();
+        worker.store_message(
+            Message {
+                status: Delivery::Pending,
+                ..own_message("mine", 200)
+            },
+            None,
+            None,
+        );
+        worker.server_ack(&message_ack("mine", None));
+        worker
+            .handle_command(Command::Sent {
+                chat: PEER.into(),
+                id: "mine".into(),
+                error: None,
+            })
+            .await;
+        assert_eq!(delivery(&worker, "mine"), Delivery::Sent);
+        assert!(worker.unconfirmed.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refused_message_fails_and_a_refused_resend_does_not() {
+        let (mut worker, events, _inbox, _wa) = worker();
+        hand_over(&mut worker, "refused").await;
+        while events.try_recv().is_ok() {}
+        worker.server_ack(&message_ack("refused", Some("463")));
+        assert_eq!(delivery(&worker, "refused"), Delivery::Failed);
+        assert!(
+            events
+                .try_iter()
+                .any(|event| matches!(event, Event::Error(text) if text.contains("not accept")))
+        );
+
+        hand_over(&mut worker, "resent").await;
+        worker.server_ack(&message_ack("resent", None));
+        worker.server_ack(&message_ack("resent", Some("479")));
+        assert_eq!(delivery(&worker, "resent"), Delivery::Sent);
+    }
+
+    #[tokio::test]
+    async fn an_unconfirmed_message_fails_in_time_and_a_late_ack_corrects_it() {
+        let (mut worker, _events, _inbox, _wa) = worker();
+        hand_over(&mut worker, "mine").await;
+        worker.expire_unconfirmed_sends();
+        assert_eq!(delivery(&worker, "mine"), Delivery::Pending);
+        worker.unconfirmed.get_mut("mine").unwrap().1 = Instant::now();
+        worker.expire_unconfirmed_sends();
+        assert_eq!(delivery(&worker, "mine"), Delivery::Failed);
+        worker.server_ack(&message_ack("mine", None));
+        assert_eq!(delivery(&worker, "mine"), Delivery::Sent);
     }
 
     /// A message the phone already read still reaches the interface, without
