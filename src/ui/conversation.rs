@@ -3652,7 +3652,7 @@ fn estimated_height(message: &Message, width: f32, new_day: bool, notices: usize
     };
     let body = match &message.content {
         Content::Text { text, preview } => {
-            text_rows(text) * 19.0 + if preview.is_some() { 60.0 } else { 0.0 }
+            text_rows(text) * 19.0 + if preview.is_some() { 100.0 } else { 0.0 }
         }
         Content::Interactive { text, .. } => text_rows(text) * 19.0 + 60.0,
         Content::Image { caption, .. } | Content::Video { caption, .. } => {
@@ -6960,6 +6960,44 @@ fn opens_with_box(message: &Message) -> bool {
         }
 }
 
+/// The thin rim of bubble left around a link's or a file's card.
+const CARD_INSET: i8 = 4;
+
+/// Whether a message shares a link or a file as a card, which reaches past
+/// the text's margin to a thin rim of the bubble.
+fn carries_card(message: &Message) -> bool {
+    match &message.content {
+        Content::Text { preview, .. } => preview.is_some(),
+        Content::Document { .. } => true,
+        Content::Interactive {
+            card: Some(card), ..
+        } => card.document.is_some() && card.image.is_none() && card.carousel.is_empty(),
+        Content::Video { note, media, .. } => {
+            !note && message.thumbnail.is_none() && media.path.is_none()
+        }
+        _ => false,
+    }
+}
+
+/// How far a card reaches past the bubble's text on either side. A quote
+/// above a card reaches as far, so the two share their edges.
+fn card_bleed(palette: &Palette, message: &Message) -> f32 {
+    if carries_card(message) {
+        f32::from(text_margin(palette).left - CARD_INSET)
+    } else {
+        0.0
+    }
+}
+
+/// How round such a card is: concentric with a Messages bubble's corners.
+fn card_radius(palette: &Palette) -> u8 {
+    if palette.bubbles == theme::BubbleStyle::Messages {
+        widgets::MESSAGES_BUBBLE_RADIUS - CARD_INSET.unsigned_abs()
+    } else {
+        6
+    }
+}
+
 /// Room around a text bubble's words: Messages' insets in its style,
 /// WhatsApp's otherwise.
 fn text_margin(palette: &Palette) -> Margin {
@@ -7026,7 +7064,18 @@ fn bubble_frame(
     // from the bubble's top as from its side, so the two read as one even
     // frame; the bubble's text margin above a line of words would crowd it.
     if !(show_sender && view.chat.is_group()) && !message.forwarded && opens_with_box(message) {
-        margin.top = margin.left;
+        margin.top = if carries_card(message) {
+            CARD_INSET
+        } else {
+            margin.left
+        };
+    }
+    // A file alone closes on its time, as near the bubble's end as the card
+    // is to its top.
+    if let Content::Document { caption, .. } = &message.content
+        && caption.as_deref().is_none_or(str::is_empty)
+    {
+        margin.bottom = CARD_INSET;
     }
     // `max_width` is the room the bubble may take. The frame adds its margin
     // around the contents, so in a column the bubble fills (the call's chat),
@@ -7855,8 +7904,10 @@ fn quote_block(
             3.0,
         )
     });
+    let bleed = card_bleed(&palette, message);
     let response = Frame::new()
         .fill(colours.fill)
+        .outer_margin(Margin::symmetric(-(bleed as i8), 0))
         .corner_radius(CornerRadius::same(QUOTE_RADIUS))
         .inner_margin(Margin {
             left: QUOTE_BAR as i8 + 7,
@@ -7867,7 +7918,7 @@ fn quote_block(
         .show(ui, |ui| {
             // Include frame margins in the settled width. Use a bounded,
             // left-aligned layout because own bubbles inherit right-to-left flow.
-            let inner_width = (width - QUOTE_BAR - 17.0).max(0.0);
+            let inner_width = (width + 2.0 * bleed - QUOTE_BAR - 17.0).max(0.0);
             ui.allocate_ui_with_layout(
                 vec2(inner_width, 0.0),
                 Layout::top_down(Align::Min),
@@ -7891,7 +7942,8 @@ fn quote_block(
         })
         .response;
     // The bar runs the quote's full height along its rounded left edge.
-    let bar = Rect::from_min_size(response.rect.min, vec2(QUOTE_BAR, response.rect.height()));
+    let card = response.rect.expand2(vec2(bleed, 0.0));
+    let bar = Rect::from_min_size(card.min, vec2(QUOTE_BAR, card.height()));
     ui.painter().rect_filled(
         bar,
         CornerRadius {
@@ -7903,14 +7955,11 @@ fn quote_block(
         colours.bar,
     );
     ui.ctx().data_mut(|data| {
-        data.insert_temp(
-            bubble_id(&view.chat.id, &message.id).with("quote"),
-            response.rect,
-        );
+        data.insert_temp(bubble_id(&view.chat.id, &message.id).with("quote"), card);
     });
     let response = ui
         .interact(
-            response.rect,
+            card,
             ui.scope_id().with(("quote", &message.id, &quoted.id)),
             Sense::click(),
         )
@@ -10328,6 +10377,7 @@ fn content(
         Content::Text { text, preview } => {
             if let Some(preview) = preview {
                 preview_card(ui, view, message, preview, width, actions);
+                ui.add_space(4.0);
             }
             let span = (message.quoted.is_some() || preview.is_some()).then_some(width);
             rich_body(ui, view, message, text, width, Some(reserve), span, actions)
@@ -12199,7 +12249,21 @@ fn document_row(
     );
 }
 
-/// Link preview with image, title, and description.
+/// The host a link leads to, as its preview names it.
+fn preview_domain(url: &str) -> &str {
+    url.split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+}
+
+/// Width of the picture that fills the start of a link's card.
+const PREVIEW_PICTURE: f32 = 96.0;
+
+/// A link's card in a bubble: its picture along the start, then the title,
+/// the description and the domain, centred on the picture.
 fn preview_card(
     ui: &mut egui::Ui,
     view: &View<'_>,
@@ -12213,30 +12277,95 @@ fn preview_card(
         .thumbnail
         .as_deref()
         .map(|bytes| (message.chat.as_str(), message.id.as_str(), bytes));
-    let response = Frame::new()
-        .fill(palette.bubble_inset_fill())
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            // Include margins in the settled card width.
-            let card_width = (width - 16.0).max(0.0);
-            ui.set_width(card_width);
-            preview_layout(ui, &palette, preview, thumbnail, card_width);
-        })
-        .response;
-    ui.ctx().data_mut(|data| {
-        data.insert_temp(
-            bubble_id(&view.chat.id, &message.id).with("preview"),
-            response.rect,
+    let bleed = card_bleed(&palette, message);
+    let outer = width + 2.0 * bleed;
+    let radius = card_radius(&palette);
+    // The picture fills the card's start from top to bottom; a narrow column
+    // (the call's chat) gives it less, so the words keep most of the card.
+    let picture = match thumbnail {
+        Some(_) if outer < 280.0 => 72.0,
+        Some(_) => PREVIEW_PICTURE,
+        None => 0.0,
+    };
+    let lead = if thumbnail.is_some() { 12.0 } else { 8.0 };
+    let column = (outer - picture - lead - 8.0).max(0.0);
+    let domain = preview_domain(&preview.url);
+    let words: Vec<(widgets::Line, Color32)> = [
+        preview
+            .title
+            .as_deref()
+            .map(|title| (title, theme::TextStyle::CompactStrong, palette.text, 2)),
+        preview
+            .description
+            .as_deref()
+            .map(|description| (description, theme::TextStyle::Caption, palette.secondary, 2)),
+        // A site without a title of its own is already named by its domain.
+        (preview.title.as_deref() != Some(domain)).then_some((
+            domain,
+            theme::TextStyle::Caption,
+            palette.secondary,
+            1,
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(text, style, colour, rows)| {
+        (
+            widgets::role_line(ui, text, style, colour, column, rows),
+            colour,
+        )
+    })
+    .collect();
+    let words_height = words.iter().map(|(line, _)| line.size().y).sum::<f32>()
+        + 2.0 * words.len().saturating_sub(1) as f32;
+    let height = (words_height + 16.0).max(picture);
+    let (slot, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let card = slot.expand2(vec2(bleed, 0.0));
+    // Off-screen cards are laid out too; only a visible one keeps its
+    // thumbnail resident.
+    if ui.is_rect_visible(card) {
+        ui.painter()
+            .rect_filled(card, radius, palette.bubble_inset_fill());
+        if let Some((chat, id, bytes)) = thumbnail {
+            let uri = thumbnail_uri(ui.ctx(), chat, id, bytes);
+            paint_cover(
+                ui,
+                uri,
+                Rect::from_min_size(card.min, vec2(picture, height)),
+                CornerRadius {
+                    nw: radius,
+                    sw: radius,
+                    ne: 0,
+                    se: 0,
+                },
+            );
+        }
+        let mut at = pos2(
+            card.left() + picture + lead,
+            card.center().y - words_height / 2.0,
         );
+        for (line, colour) in &words {
+            line.paint(ui, at, *colour);
+            at.y += line.size().y + 2.0;
+        }
+    }
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(bubble_id(&view.chat.id, &message.id).with("preview"), card);
     });
     let response = ui
         .interact(
-            response.rect,
+            card,
             ui.scope_id().with(("preview", &message.id)),
             Sense::click(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Link,
+            true,
+            preview.title.as_deref().unwrap_or(domain),
+        )
+    });
     if response.clicked() {
         actions.push(Action::OpenUrl(preview.url.clone()));
     }
@@ -12252,7 +12381,7 @@ fn preview_card(
     }
 }
 
-/// The inside of a link preview card, a bubble's or the composer's: a
+/// The inside of the composer's link preview: a
 /// 64-point thumbnail (from `thumbnail`'s chat, image id and JPEG), then the
 /// title, up to two lines of description and the domain, `card_width` wide.
 /// Returns where it was laid out.
@@ -12263,15 +12392,7 @@ fn preview_layout(
     thumbnail: Option<(&str, &str, &[u8])>,
     card_width: f32,
 ) -> Rect {
-    let domain = preview
-        .url
-        .split("://")
-        .nth(1)
-        .unwrap_or(&preview.url)
-        .split('/')
-        .next()
-        .unwrap_or_default()
-        .to_owned();
+    let domain = preview_domain(&preview.url);
     // Limit text to the space beside the thumbnail and keep it
     // left-aligned in own bubbles.
     let column = (card_width - if thumbnail.is_some() { 72.0 } else { 0.0 }).max(0.0);
@@ -12313,7 +12434,7 @@ fn preview_layout(
                     let (rect, _) = ui.allocate_exact_size(line.size(), Sense::hover());
                     line.paint(ui, rect.min, palette.secondary);
                 }
-                theme::text(ui, &domain, theme::TextStyle::Meta.font(), palette.dim);
+                theme::text(ui, domain, theme::TextStyle::Meta.font(), palette.dim);
             });
         });
     })
@@ -12581,7 +12702,7 @@ fn paint_map_pin(ui: &egui::Ui, tip: egui::Pos2, size: f32, colour: Color32) {
 /// it and cut to the middle, never stretched to another shape. A video's
 /// poster can have another shape than the video it stands for (#1191).
 /// Until the picture has loaded and its shape is known, nothing is painted.
-pub(crate) fn paint_cover(ui: &egui::Ui, uri: String, rect: Rect, radius: f32) {
+pub(crate) fn paint_cover(ui: &egui::Ui, uri: String, rect: Rect, radius: impl Into<CornerRadius>) {
     let image = egui::Image::new(uri);
     let Ok(egui::load::TexturePoll::Ready { texture }) = image.load_for_size(ui.ctx(), rect.size())
     else {
@@ -13834,8 +13955,11 @@ fn fit_within(size: Vec2, rect: Rect) -> Rect {
 const ATTACHMENT_NAME_ROWS: usize = 2;
 
 /// The disc and the action share one 36 slot, so the action sits on the
-/// disc's axis and its gap to the card's edge equals the disc's.
+/// disc's axis; its glyph ends the slot, as far from the card's edge as the
+/// disc and over the ticks below.
 const ATTACHMENT_SLOT: f32 = 36.0;
+/// Height of an attachment card's row with a name on one line.
+const ATTACHMENT_ROW: f32 = 44.0;
 
 /// The width of an attachment card's name in a card `card` points wide: what
 /// the disc, the action and the two 8-point gaps between them leave.
@@ -13856,8 +13980,10 @@ fn attachment(
     actions: &mut Vec<Action>,
 ) {
     let palette = view.palette;
-    // Include margins in the settled row width.
-    let card = (width - 20.0).max(0.0);
+    // The card reaches past the text's margin; what it holds lines up with
+    // the words under it.
+    let bleed = card_bleed(&palette, message);
+    let card = (width + 2.0 * bleed - 16.0).max(0.0);
     // The name takes a second line before it is cut, so files whose long
     // names share their start can be told apart; one still cut shows whole
     // under the pointer.
@@ -13867,10 +13993,10 @@ fn attachment(
     } else {
         ATTACHMENT_NAME_ROWS
     };
-    let name = widgets::line(
+    let name = widgets::role_line(
         ui,
         title,
-        theme::TextStyle::LabelButton.font(),
+        theme::TextStyle::CompactStrong,
         palette.text,
         attachment_name_width(card),
         name_rows,
@@ -13880,8 +14006,9 @@ fn attachment(
     let cut = name.galley.elided;
     let response = Frame::new()
         .fill(palette.bubble_inset_fill())
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(12, 8))
+        .outer_margin(Margin::symmetric(-(bleed as i8), 0))
+        .corner_radius(CornerRadius::same(card_radius(&palette)))
+        .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(card);
 
@@ -13898,6 +14025,7 @@ fn attachment(
             let action = |ui: &mut egui::Ui| {
                 let (slot, _) =
                     ui.allocate_exact_size(Vec2::splat(ATTACHMENT_SLOT), Sense::hover());
+                let slot = slot.with_min_x(slot.right() - 20.0);
                 match (&media.path, &media.state) {
                     (Some(_), _) => {
                         theme::paint_icon(ui, Icon::ExternalLink, slot, 20.0, palette.secondary);
@@ -13929,29 +14057,32 @@ fn attachment(
                     }
                     _ => detail.to_owned(),
                 };
-                let detail = ui.painter().layout_no_wrap(
-                    detail,
-                    theme::TextStyle::Meta.font(),
+                let detail = widgets::role_line(
+                    ui,
+                    &detail,
+                    theme::TextStyle::Caption,
                     palette.secondary,
+                    attachment_name_width(card),
+                    1,
                 );
                 // The name and the detail are centred together on the
                 // disc's axis, whatever the number of rows the name takes.
-                let row = 52.0 + taller;
-                let gap = 1.0;
+                let row = ATTACHMENT_ROW + taller;
+                let gap = 2.0;
                 let (slot, _) =
                     ui.allocate_exact_size(vec2(attachment_name_width(card), row), Sense::hover());
                 let top =
                     slot.top() + ((row - name.size().y - gap - detail.size().y) / 2.0).max(0.0);
                 name.paint(ui, pos2(slot.left(), top), palette.text);
-                ui.painter().galley(
+                detail.paint(
+                    ui,
                     pos2(slot.left(), top + name.size().y + gap),
-                    detail,
                     palette.secondary,
                 );
             };
             // Fix the row left-to-right at the card width in own bubbles.
             ui.allocate_ui_with_layout(
-                vec2(card, 52.0 + taller),
+                vec2(card, ATTACHMENT_ROW + taller),
                 Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     disc(ui);
@@ -13961,7 +14092,8 @@ fn attachment(
             );
         })
         .response;
-    let auto = ui.is_rect_visible(response.rect)
+    let rect = response.rect.expand2(vec2(bleed, 0.0));
+    let auto = ui.is_rect_visible(rect)
         && media.path.is_none()
         && matches!(media.state, MediaState::Idle)
         && auto_download_allowed(media, false, view.auto_download);
@@ -13974,14 +14106,11 @@ fn attachment(
         });
     }
     ui.ctx().data_mut(|data| {
-        data.insert_temp(
-            bubble_id(&view.chat.id, &message.id).with("card"),
-            response.rect,
-        );
+        data.insert_temp(bubble_id(&view.chat.id, &message.id).with("card"), rect);
     });
     let response = ui
         .interact(
-            response.rect,
+            rect,
             ui.scope_id().with(("attachment", &message.id)),
             Sense::click(),
         )
@@ -15320,6 +15449,15 @@ END:VCARD"
             })),
         });
         row.chat = "1@s.whatsapp.net".into();
+        row.quoted = Some(crate::model::Quoted {
+            labelled: None,
+            chat: None,
+            id: "original".into(),
+            sender: "1@s.whatsapp.net".into(),
+            sender_name: None,
+            summary: "Hi".into(),
+            mentions: Vec::new(),
+        });
         let run = |row: &Message, events: Vec<egui::Event>| {
             let mut actions = Vec::new();
             let mut shapes = Vec::new();
@@ -15369,6 +15507,23 @@ END:VCARD"
         let rect = ctx
             .data(|data| data.get_temp::<Rect>(id.with("card")))
             .unwrap();
+        // The card and the quote above it leave the same thin rim of bubble.
+        let bubble = ctx
+            .data(|data| data.get_temp::<Rect>(id.with("rect")))
+            .unwrap();
+        let quote = ctx
+            .data(|data| data.get_temp::<Rect>(id.with("quote")))
+            .unwrap();
+        for part in [rect, quote] {
+            assert!(
+                (part.left() - bubble.left() - 4.0).abs() < 1.0,
+                "{part:?} {bubble:?}"
+            );
+            assert!(
+                (bubble.right() - part.right() - 4.0).abs() < 1.0,
+                "{part:?} {bubble:?}"
+            );
+        }
         assert!(
             ctx.data(|data| data.get_temp::<Rect>(id.with(("interactive-button", 0usize))))
                 .is_some()

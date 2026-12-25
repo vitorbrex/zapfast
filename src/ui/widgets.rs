@@ -99,9 +99,38 @@ pub fn line(
     width: f32,
     max_rows: usize,
 ) -> Line {
+    let format = egui::TextFormat::simple(font, color);
+    formatted_line(ui, text, format, width, max_rows)
+}
+
+/// [`line`] in a text role, with the role's own line height: for a block of
+/// several lines, which the font's bare height sets too tight.
+pub fn role_line(
+    ui: &Ui,
+    text: &str,
+    style: theme::TextStyle,
+    color: Color32,
+    width: f32,
+    max_rows: usize,
+) -> Line {
+    let format = egui::TextFormat {
+        line_height: Some(style.line_height()),
+        valign: Align::Center,
+        ..egui::TextFormat::simple(style.font(), color)
+    };
+    formatted_line(ui, text, format, width, max_rows)
+}
+
+fn formatted_line(
+    ui: &Ui,
+    text: &str,
+    format: egui::TextFormat,
+    width: f32,
+    max_rows: usize,
+) -> Line {
     let single = text.lines().next().unwrap_or_default();
     if max_rows == 1 && single.chars().any(bidi::is_strong_rtl) {
-        return rtl_line(ui, text, single, font, color, width);
+        return rtl_line(ui, text, single, format, width);
     }
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = width;
@@ -110,7 +139,6 @@ pub fn line(
     job.wrap.break_anywhere = max_rows == 1;
     job.wrap.overflow_character = Some('…');
     let mut placements = Vec::new();
-    let format = egui::TextFormat::simple(font, color);
     emoji::append(
         ui,
         &mut job,
@@ -134,15 +162,7 @@ pub fn line(
 /// letter mid-line and the reordered line overflowed its width (#72). The
 /// longest start of the text that fits beside an ellipsis is laid out
 /// whole instead, so the ellipsis ends the text as a reader expects.
-fn rtl_line(
-    ui: &Ui,
-    text: &str,
-    single: &str,
-    font: egui::FontId,
-    color: Color32,
-    width: f32,
-) -> Line {
-    let format = egui::TextFormat::simple(font, color);
+fn rtl_line(ui: &Ui, text: &str, single: &str, format: egui::TextFormat, width: f32) -> Line {
     let layout = |shown: &str| {
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = f32::INFINITY;

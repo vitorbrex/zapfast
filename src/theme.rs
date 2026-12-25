@@ -261,14 +261,16 @@ impl Palette {
     }
 
     /// The fill of a card inside a bubble: a quoted reply, a link preview,
-    /// a document. In the dark it is the window at 35%, a shade below the
+    /// a document. In the dark it is the window at 30%, a shade below the
     /// bubble. In the light the window wash vanished on the pale bubbles
     /// (1.02:1), so the card is lifted with a 70% white wash instead: it
     /// stands apart from the bubble and the secondary text on it gains
     /// contrast (5.0:1 to 5.6:1 on your own bubble). Messages keeps its own.
     pub fn bubble_inset_fill(&self) -> Color32 {
-        if self.dark || self.bubbles == BubbleStyle::Messages {
+        if self.bubbles == BubbleStyle::Messages {
             self.window.gamma_multiply(0.35)
+        } else if self.dark {
+            self.window.gamma_multiply(0.3)
         } else {
             Color32::WHITE.gamma_multiply(0.7)
         }
