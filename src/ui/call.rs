@@ -68,7 +68,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     // The whole window, minus the strip macOS keeps for the traffic lights.
     let screen = ctx.content_rect();
     let screen = screen.with_min_y(screen.top() + theme::titlebar_inset(ctx));
-    egui::Area::new(egui::Id::unique(SURFACE))
+    let response = egui::Area::new(egui::Id::unique(SURFACE))
         .order(egui::Order::Foreground)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
@@ -140,6 +140,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             });
         });
+    if app.call_surface_raise {
+        app.call_surface_raise = false;
+        ctx.move_to_top(response.response.layer_id);
+    }
 }
 
 /// Whether the call can chat: it is up, it belongs to a chat, and it is not a
@@ -505,7 +509,7 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui) {
                             app.call_more_open = !open;
                         }
                         if app.call_more_open && live {
-                            more_menu(ui, app, &palette, response.rect);
+                            more_menu(ui, app, &call, &palette, response.rect);
                         }
                     });
                 });
@@ -877,7 +881,7 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
             } else {
                 (Icon::Mic, gettext(locale, "Mute"), neutral)
             };
-            if pill(ui, PILL, icon, colors, &tip, live).clicked() {
+            if pill(ui, PILL, icon, colors, &tip, connected).clicked() {
                 app.actions.push(Action::SetCallMuted(!call.muted));
             }
             if camera {
@@ -894,8 +898,15 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
             }
             let open = app.call_devices_open;
             let tip = gettext(locale, "Devices");
-            let colors = if open { active } else { neutral };
-            if pill(ui, PILL, Icon::Volume2, colors, &tip, live).clicked() {
+            // The same button says when this computer's sound is off.
+            let (icon, colors) = if call.speaker_muted {
+                (Icon::VolumeX, alert)
+            } else if open {
+                (Icon::Volume2, active)
+            } else {
+                (Icon::Volume2, neutral)
+            };
+            if pill(ui, PILL, icon, colors, &tip, live).clicked() {
                 app.call_devices_open = !open;
             }
             let open = app.call_more_open;
@@ -938,12 +949,12 @@ fn footer_bar(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Pal
     }
 
     if app.call_more_open && live {
-        more_menu(ui, app, palette, more_at);
+        more_menu(ui, app, call, palette, more_at);
     }
 }
 
 /// The menu of more options: only what ZapFast has.
-fn more_menu(ui: &mut egui::Ui, app: &mut App, palette: &Palette, anchor: Rect) {
+fn more_menu(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palette, anchor: Rect) {
     let locale = app.locale;
     let ctx = ui.ctx().clone();
     let (full_icon, full_label) = if app.call_fullscreen {
@@ -951,10 +962,19 @@ fn more_menu(ui: &mut egui::Ui, app: &mut App, palette: &Palette, anchor: Rect) 
     } else {
         (Icon::Maximize, gettext(locale, "Full screen"))
     };
-    let items = [
+    let mut items = vec![
         (full_icon, full_label.into_owned(), 0),
-        (Icon::Volume2, gettext(locale, "Devices").into_owned(), 1),
+        (Icon::Settings, gettext(locale, "Devices").into_owned(), 1),
     ];
+    // Silences what this computer plays of the call, without telling the peer.
+    if call.phase.is_connected() {
+        let (icon, label) = if call.speaker_muted {
+            (Icon::Volume2, gettext(locale, "Turn the speaker on"))
+        } else {
+            (Icon::VolumeX, gettext(locale, "Turn the speaker off"))
+        };
+        items.push((icon, label.into_owned(), 2));
+    }
     let response = egui::Area::new(egui::Id::unique("zapfast-call-more"))
         .order(egui::Order::Tooltip)
         .pivot(egui::Align2::CENTER_BOTTOM)
@@ -1000,6 +1020,9 @@ fn more_menu(ui: &mut egui::Ui, app: &mut App, palette: &Palette, anchor: Rect) 
                         if row.clicked() {
                             if which == 0 {
                                 app.actions.push(Action::ToggleCallFullscreen);
+                            } else if which == 2 {
+                                app.actions
+                                    .push(Action::SetCallSpeakerMuted(!call.speaker_muted));
                             } else if app.call_surface_hidden {
                                 // From the small card the pickers have no room:
                                 // the call screen opens with them up.
@@ -1174,7 +1197,7 @@ fn control(
     .inner
 }
 
-/// Mute, the device pickers, and hang up.
+/// Mute, the camera, the speaker, the device pickers, the chat, and hang up.
 fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palette) {
     let locale = app.locale;
     let live = call.phase.is_live();
@@ -1183,7 +1206,7 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
     // offers it.
     let camera = call.group.is_none() || call.video;
     let chat = chat_available(call);
-    let buttons = 3.0 + f32::from(u8::from(camera)) + f32::from(u8::from(chat));
+    let buttons = 4.0 + f32::from(u8::from(camera)) + f32::from(u8::from(chat));
     {
         ui.spacing_mut().item_spacing.x = CONTROL_GAP;
         let width = buttons * CONTROL + (buttons - 1.0) * CONTROL_GAP;
@@ -1205,7 +1228,7 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
                 palette.text,
             )
         };
-        if control(ui, icon, fill, tint, &tip, live).clicked() {
+        if control(ui, icon, fill, tint, &tip, call.phase.is_connected()).clicked() {
             app.actions.push(Action::SetCallMuted(!call.muted));
         }
 
@@ -1237,6 +1260,29 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
             app.actions.push(Action::SetCallCamera(!call.camera_on));
         }
 
+        // The speaker: silences what this computer plays of the call, or
+        // lets it play again, without telling the peer.
+        let (icon, tip, fill, tint) = if call.speaker_muted {
+            (
+                Icon::VolumeX,
+                gettext(locale, "Turn the speaker on"),
+                palette.text,
+                palette.window,
+            )
+        } else {
+            (
+                Icon::Volume2,
+                gettext(locale, "Turn the speaker off"),
+                palette.surface_active,
+                palette.text,
+            )
+        };
+        if control(ui, icon, fill, tint, &tip, call.phase.is_connected()).clicked() {
+            app.actions
+                .push(Action::SetCallSpeakerMuted(!call.speaker_muted));
+        }
+
+        // The device pickers, shown above the controls.
         let open = app.call_devices_open;
         let tip = gettext(locale, "Devices");
         let (fill, tint) = if open {
@@ -1244,7 +1290,7 @@ fn controls(ui: &mut egui::Ui, app: &mut App, call: &CallUpdate, palette: &Palet
         } else {
             (palette.surface_active, palette.text)
         };
-        if control(ui, Icon::Volume2, fill, tint, &tip, live).clicked() {
+        if control(ui, Icon::Settings, fill, tint, &tip, live).clicked() {
             app.call_devices_open = !open;
         }
 
@@ -1474,30 +1520,89 @@ fn ringing(
     area: Rect,
 ) {
     let locale = app.locale;
-    ui.vertical_centered(|ui| {
-        ui.add_space(area.height() * 0.18);
-        let size = (area.height() * 0.24).clamp(96.0, 160.0);
-        widgets::avatar(ui, palette, who.peer, &call.chat, size, who.picture);
-        ui.add_space(20.0);
-        theme::text(
-            ui,
-            who.peer,
-            theme::TextStyle::TitlePage.font(),
-            palette.text,
-        );
-        ui.add_space(8.0);
-        theme::text(
-            ui,
-            incoming_text(locale, call, who.caller),
-            theme::TextStyle::ListTitle.font(),
-            palette.secondary,
-        );
-        // Who is on the group call already, by their pictures.
-        let joined: Vec<&CallPerson> = who.people.iter().filter(|person| person.joined).collect();
-        if !joined.is_empty() {
-            ui.add_space(16.0);
-            faces(ui, palette, &joined);
-        }
+    if let Some(proxy) = app.call_proxy_confirmation() {
+        confirm_answer_without_proxy(ui, app, call.generation, proxy, palette, area);
+        return;
+    }
+    let proxy_note = app
+        .call_proxy_to_confirm()
+        .map(|_| super::dialogs::proxy_skipped_by_calls(locale));
+    // Everything above the answers stays above them: in a short window it
+    // scrolls rather than running into Accept and Decline.
+    let above = Rect::from_min_max(
+        area.min,
+        egui::pos2(area.right(), area.bottom() - CONTROL - 26.0 - CONTROL_GAP),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(above), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("ringing")
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    // In a short window the picture and the space above it
+                    // give way first, so the name and the note stay in view.
+                    let note = proxy_note.as_ref().map_or(0.0, |note| {
+                        let width = ui.available_width();
+                        10.0 + ui.fonts_mut(|fonts| {
+                            fonts
+                                .layout(
+                                    note.clone(),
+                                    theme::TextStyle::Compact.font(),
+                                    palette.secondary,
+                                    width,
+                                )
+                                .size()
+                                .y
+                        })
+                    });
+                    let pictures = if who.people.iter().any(|person| person.joined) {
+                        16.0 + FACE
+                    } else {
+                        0.0
+                    };
+                    // The name, the call line, and the gaps egui keeps between them.
+                    let words = 120.0 + note + pictures;
+                    let room = (above.height() - words).max(0.0);
+                    let size = (area.height() * 0.24).clamp(96.0, 160.0).min(room);
+                    ui.add_space((area.height() * 0.18).min(room - size));
+                    // Too short even for a small picture: the words matter more.
+                    if size >= 40.0 {
+                        widgets::avatar(ui, palette, who.peer, &call.chat, size, who.picture);
+                        ui.add_space(20.0);
+                    }
+                    theme::text(
+                        ui,
+                        who.peer,
+                        theme::TextStyle::TitlePage.font(),
+                        palette.text,
+                    );
+                    ui.add_space(8.0);
+                    theme::text(
+                        ui,
+                        incoming_text(locale, call, who.caller),
+                        theme::TextStyle::ListTitle.font(),
+                        palette.secondary,
+                    );
+                    // Answering would go around the proxy, so the prompt
+                    // says so first.
+                    if let Some(note) = proxy_note {
+                        ui.add_space(12.0);
+                        theme::paragraph(
+                            ui,
+                            note,
+                            theme::TextStyle::Compact.font(),
+                            palette.secondary,
+                        );
+                    }
+                    // Who is on the group call already, by their pictures.
+                    let joined: Vec<&CallPerson> =
+                        who.people.iter().filter(|person| person.joined).collect();
+                    if !joined.is_empty() {
+                        ui.add_space(16.0);
+                        faces(ui, palette, &joined);
+                    }
+                });
+            });
     });
     bottom_row(ui, area, CONTROL + 26.0, |ui| {
         let gap = 72.0;
@@ -1526,13 +1631,65 @@ fn ringing(
             palette.on_accent,
             &accept,
             palette,
-            // Answering takes a few seconds; a second click would only ask again.
+            // Keep Accept disabled while the answer is pending.
             !app.call_being_answered(),
         )
         .clicked()
         {
             app.actions.push(Action::AnswerCall);
         }
+    });
+}
+
+/// The warning comes before the explicit answer in the same scroll area.
+fn confirm_answer_without_proxy(
+    ui: &mut egui::Ui,
+    app: &mut App,
+    generation: u64,
+    proxy: crate::proxy::CallProxyKey,
+    palette: &Palette,
+    area: Rect,
+) {
+    let locale = app.locale;
+    let width = area.width().min(380.0);
+    let content = Rect::from_center_size(area.center(), vec2(width, area.height()));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("answer-without-proxy", generation))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                theme::paragraph(
+                    ui,
+                    gettext(locale, "Answer without the proxy?"),
+                    theme::TextStyle::TitleCard.font(),
+                    palette.text,
+                );
+                ui.add_space(8.0);
+                theme::paragraph(
+                    ui,
+                    super::dialogs::proxy_skipped_by_calls(locale),
+                    theme::TextStyle::Compact.font(),
+                    palette.text,
+                );
+                ui.add_space(12.0);
+                ui.horizontal_wrapped(|ui| {
+                    let decline = gettext(locale, "Decline");
+                    if widgets::text_pill(ui, palette, &decline, false).clicked() {
+                        app.actions.push(Action::DeclineCall);
+                    }
+                    let answer = gettext(locale, "Answer anyway");
+                    let enabled = !app.call_being_answered();
+                    let response = ui
+                        .add_enabled_ui(enabled, |ui| {
+                            widgets::text_pill(ui, palette, &answer, true)
+                        })
+                        .inner;
+                    if response.clicked() {
+                        app.actions
+                            .push(Action::AnswerCallWithoutProxy(generation, proxy));
+                    }
+                });
+            });
     });
 }
 

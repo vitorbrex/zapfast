@@ -484,12 +484,13 @@ fn message_controls(
     tip: impl Fn(&'static str) -> String,
     chat: &str,
     message: &str,
+    forwardable: bool,
 ) -> Vec<Control> {
     let button =
         |icon: Icon, tip: String, actions: Vec<Action>| Control::Button { icon, tip, actions };
     // The viewer closes first when the action opens something of the chat's
     // own: the viewer draws after them and would cover them.
-    vec![
+    let mut controls = vec![
         button(
             Icon::Smile,
             tip("React"),
@@ -508,7 +509,10 @@ fn message_controls(
             tip("Reply"),
             vec![Action::CloseImagePreview, Action::Reply(message.to_owned())],
         ),
-        button(
+    ];
+    // A message that cannot be forwarded has no arrow for it.
+    if forwardable {
+        controls.push(button(
             Icon::Forward,
             tip("Forward"),
             vec![
@@ -518,19 +522,20 @@ fn message_controls(
                     messages: vec![message.to_owned()],
                 }),
             ],
-        ),
-        // Closing leaves the chat where it was, so the message the viewer was
-        // showing is brought into view. `ScrollTo` also pages older archive
-        // history toward it when it is not in the transcript yet.
-        button(
-            Icon::MessageCircle,
-            tip("Show in the chat"),
-            vec![
-                Action::CloseImagePreview,
-                Action::ScrollTo(message.to_owned()),
-            ],
-        ),
-    ]
+        ));
+    }
+    // Closing leaves the chat where it was, so the message the viewer was
+    // showing is brought into view. `ScrollTo` also pages older archive
+    // history toward it when it is not in the transcript yet.
+    controls.push(button(
+        Icon::MessageCircle,
+        tip("Show in the chat"),
+        vec![
+            Action::CloseImagePreview,
+            Action::ScrollTo(message.to_owned()),
+        ],
+    ));
+    controls
 }
 
 fn header(
@@ -595,6 +600,12 @@ fn header(
     // again and leaving the viewer.
     let saved = item.and_then(|item| item.path.clone());
     let has_message = item.is_some();
+    // A message the viewer does not hold in memory is left to the worker's check.
+    let forwardable = app
+        .conversations
+        .get(chat)
+        .and_then(|conversation| conversation.message(&message))
+        .is_none_or(crate::app::can_forward);
     // A motion photo's clip, when the photo on screen has one.
     let motion = app
         .conversations
@@ -645,7 +656,7 @@ fn header(
     // picture opened on its own has nothing to act on.
     let mut acts = Vec::new();
     if has_message {
-        acts = message_controls(tip, chat, &message);
+        acts = message_controls(tip, chat, &message, forwardable);
     }
 
     // 3. The file: a motion photo's clip, download or save, copy, open outside.
@@ -690,16 +701,19 @@ fn header(
         });
     }
     if let Some(path) = preview.path() {
-        // A clip is played, never decoded as an image, so copying it could
-        // only fail: the action is left out here, and the shortcut is gated on
-        // the same rule in `keys`.
-        if !clip {
-            file.push(button(
-                Icon::Copy,
-                format!("{} ({})", tip("Copy image"), super::keys::label("Ctrl+C")),
-                vec![Action::CopyImage(path.to_owned())],
-            ));
-        }
+        // A clip is played, never decoded as an image, so it is copied as a
+        // file, by the same rule as the shortcut in `keys`.
+        let (copy, copied) = if clip {
+            let video = preview.clip_path().unwrap_or(path);
+            (tip("Copy video"), Action::CopyFile(video.to_owned()))
+        } else {
+            (tip("Copy image"), Action::CopyImage(path.to_owned()))
+        };
+        file.push(button(
+            Icon::Copy,
+            format!("{copy} ({})", super::keys::label("Ctrl+C")),
+            vec![copied],
+        ));
         file.push(button(
             Icon::ExternalLink,
             tip("Open in another app"),
@@ -2477,7 +2491,7 @@ mod tests {
 
     #[test]
     fn the_message_group_puts_react_first_and_the_arrows_together() {
-        let icons: Vec<Icon> = message_controls(|text| text.to_owned(), "chat", "msg")
+        let icons: Vec<Icon> = message_controls(|text| text.to_owned(), "chat", "msg", true)
             .iter()
             .filter_map(|c| match c {
                 Control::Button { icon, .. } => Some(*icon),

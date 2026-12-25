@@ -12,7 +12,7 @@
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::App;
-use crate::model::{Action, Contact, Dialog};
+use crate::model::{Action, Dialog};
 use crate::new_group::{Draft, Stage};
 use crate::theme::{self, Icon, Palette};
 
@@ -231,103 +231,110 @@ fn root(app: &mut App, ui: &mut egui::Ui) {
     let contacts = super::dialogs::contact_choices(app, &needle);
     let typed = typed_number(app, &contacts);
     if field.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-        if let Some(contact) = contacts.first() {
-            start_chat(app, contact);
+        if let Some(id) = contacts.first() {
+            start_chat(app, id);
         } else if let Some(phone) = &typed {
             start_number_chat(app, phone);
         }
     }
-    egui::ScrollArea::vertical()
+    let mut list = egui::ScrollArea::vertical()
         .id_salt("new-chat-panel-list")
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let pointer = pointer_inside(ui);
-            if needle.is_empty() {
-                let group = crate::i18n::gettext(app.locale, "New group");
-                if action_row(ui, &palette, Icon::Users, &group, pointer).clicked() {
-                    app.actions.push(Action::StartNewGroup);
-                }
-                let contact = crate::i18n::gettext(app.locale, "New contact");
-                if action_row(ui, &palette, Icon::UserPlus, &contact, pointer).clicked() {
-                    app.new_contact_from_list = true;
-                    app.actions.push(Action::ShowDialog(Dialog::NewContact));
-                }
-                if let Some(me) = app.me.clone() {
-                    let name = app.self_title();
-                    let detail = crate::i18n::gettext(app.locale, "Message yourself");
-                    let picture = app.avatar(&me);
-                    if person_row(
-                        ui,
-                        &palette,
-                        &me,
-                        &name,
-                        Some(detail.as_ref()),
-                        picture.as_deref(),
-                        pointer,
-                    )
-                    .clicked()
-                    {
-                        app.actions.push(Action::MessageYourself);
-                    }
-                }
+        .auto_shrink([false, false]);
+    // Enter opens the first match, so each new search shows the list from its
+    // top. Holding it there every frame would fight the reader.
+    let searched = egui::Id::unique("new-chat-panel-searched");
+    let last = ui.data(|data| data.get_temp::<String>(searched));
+    if last.as_deref() != Some(needle.as_str()) {
+        list = list.vertical_scroll_offset(0.0);
+        ui.data_mut(|data| data.insert_temp(searched, needle.clone()));
+    }
+    list.show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let pointer = pointer_inside(ui);
+        if needle.is_empty() {
+            let group = crate::i18n::gettext(app.locale, "New group");
+            if action_row(ui, &palette, Icon::Users, &group, pointer).clicked() {
+                app.actions.push(Action::StartNewGroup);
             }
-            let mut letter = None;
-            for contact in &contacts {
-                let name = app.display_name(&contact.id);
-                let first = initial(&name);
-                if letter != Some(first) {
-                    letter = Some(first);
-                    letter_row(ui, &palette, first);
-                }
-                let picture = app.avatar(&contact.id);
+            let contact = crate::i18n::gettext(app.locale, "New contact");
+            if action_row(ui, &palette, Icon::UserPlus, &contact, pointer).clicked() {
+                app.new_contact_from_list = true;
+                app.actions.push(Action::ShowDialog(Dialog::NewContact));
+            }
+            if let Some(me) = app.me.clone() {
+                let name = app.self_title();
+                let detail = crate::i18n::gettext(app.locale, "Message yourself");
+                let picture = app.avatar(&me);
                 if person_row(
                     ui,
                     &palette,
-                    &contact.id,
+                    &me,
                     &name,
-                    None,
+                    Some(detail.as_ref()),
                     picture.as_deref(),
                     pointer,
                 )
                 .clicked()
                 {
-                    start_chat(app, contact);
+                    app.actions.push(Action::MessageYourself);
                 }
             }
-            if let Some(phone) = &typed {
-                let label = crate::i18n::gettext(app.locale, "Message {number}")
-                    .replace("{number}", &crate::util::phone(phone));
-                if action_row(ui, &palette, Icon::MessageCircle, &label, pointer).clicked() {
-                    start_number_chat(app, phone);
-                }
+        }
+        // Rows a view's height or more away only take their room: drawing
+        // hundreds of unseen contacts each frame stalls the panel. Those
+        // near it stay, for Tab to reach the next.
+        let near = ui.clip_rect();
+        let near = near.expand2(vec2(0.0, near.height()));
+        let mut letter = None;
+        for id in &contacts {
+            let name = app.display_name(id);
+            let first = initial(&name);
+            if letter != Some(first) {
+                letter = Some(first);
+                letter_row(ui, &palette, first);
             }
-            if contacts.is_empty() && typed.is_none() {
-                ui.add_space(24.0);
-                inset(ui, |ui| {
-                    ui.add_space(PAD);
-                    theme::text(
-                        ui,
-                        crate::i18n::gettext(app.locale, "No matching contacts"),
-                        theme::TextStyle::Body.font(),
-                        palette.secondary,
-                    );
-                });
+            let room = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), ROW_HEIGHT));
+            if !near.intersects(room) {
+                ui.allocate_space(room.size());
+                continue;
             }
-            ui.add_space(8.0);
-        });
+            let picture = app.avatar(id);
+            if person_row(ui, &palette, id, &name, None, picture.as_deref(), pointer).clicked() {
+                start_chat(app, id);
+            }
+        }
+        if let Some(phone) = &typed {
+            let label = crate::i18n::gettext(app.locale, "Message {number}")
+                .replace("{number}", &crate::util::phone(phone));
+            if action_row(ui, &palette, Icon::MessageCircle, &label, pointer).clicked() {
+                start_number_chat(app, phone);
+            }
+        }
+        if contacts.is_empty() && typed.is_none() {
+            ui.add_space(24.0);
+            inset(ui, |ui| {
+                ui.add_space(PAD);
+                theme::text(
+                    ui,
+                    crate::i18n::gettext(app.locale, "No matching contacts"),
+                    theme::TextStyle::Body.font(),
+                    palette.secondary,
+                );
+            });
+        }
+        ui.add_space(8.0);
+    });
 }
 
 /// The number typed in the search, when it is a valid phone number that no
 /// listed contact has: someone to message who is not in the contacts.
-fn typed_number(app: &App, contacts: &[Contact]) -> Option<String> {
+fn typed_number(app: &App, contacts: &[String]) -> Option<String> {
     let phone = crate::util::international_phone_with_default(
         app.new_chat_search.trim(),
         app.home_region(),
     )?;
     let known = |id: &str| crate::model::phone_of(id) == Some(phone.as_str());
-    (!contacts.iter().any(|contact| known(&contact.id)) && !app.me.as_deref().is_some_and(known))
-        .then_some(phone)
+    (!contacts.iter().any(|id| known(id)) && !app.me.as_deref().is_some_and(known)).then_some(phone)
 }
 
 /// Opens the chat with a typed number, as with a contact.
@@ -342,10 +349,10 @@ fn start_number_chat(app: &mut App, phone: &str) {
     });
 }
 
-fn start_chat(app: &mut App, contact: &Contact) {
-    let name = app.display_name(&contact.id);
+fn start_chat(app: &mut App, id: &str) {
+    let name = app.display_name(id);
     app.actions.push(Action::StartChat {
-        id: contact.id.clone(),
+        id: id.to_owned(),
         name,
         dismiss_dialog: true,
     });
@@ -565,8 +572,8 @@ fn members(app: &mut App, ui: &mut egui::Ui) {
         .show_rows(ui, ROW_HEIGHT, contacts.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let pointer = pointer_inside(ui);
-            for contact in &contacts[range] {
-                member_row(app, ui, &contact.id, picked.contains(&contact.id), pointer);
+            for id in &contacts[range] {
+                member_row(app, ui, id, picked.contains(id), pointer);
             }
         });
     if contacts.is_empty() {

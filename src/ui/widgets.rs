@@ -19,11 +19,16 @@ pub struct Line {
     pub galley: std::sync::Arc<egui::Galley>,
     placements: Vec<String>,
     accessible_text: String,
+    elided: bool,
 }
 
 impl Line {
     pub fn size(&self) -> Vec2 {
         self.galley.size()
+    }
+
+    pub fn is_elided(&self) -> bool {
+        self.elided
     }
 
     pub fn paint(&self, ui: &Ui, pos: egui::Pos2, fallback: Color32) {
@@ -75,10 +80,13 @@ pub fn paragraph(
     let mut placements = Vec::new();
     let format = egui::TextFormat::simple(font, color);
     emoji::append(ui, &mut job, &mut placements, text, &format);
+    let galley = bidi::layout_job(ui, job);
+    let elided = galley.elided;
     Line {
-        galley: bidi::layout_job(ui, job),
+        galley,
         placements,
         accessible_text: text.to_owned(),
+        elided,
     }
 }
 
@@ -111,10 +119,12 @@ pub fn line(
         &format,
     );
     let galley = bidi::layout_job(ui, job);
+    let elided = galley.elided;
     Line {
         galley,
         placements,
         accessible_text: text.to_owned(),
+        elided,
     }
 }
 
@@ -142,7 +152,8 @@ fn rtl_line(
         (bidi::layout_job(ui, job), placements)
     };
     let (mut galley, mut placements) = layout(single);
-    if galley.size().x > width {
+    let elided = galley.size().x > width;
+    if elided {
         let ends: Vec<usize> = single
             .char_indices()
             .map(|(at, _)| at)
@@ -169,6 +180,7 @@ fn rtl_line(
         galley,
         placements,
         accessible_text: text.to_owned(),
+        elided,
     }
 }
 
@@ -6191,14 +6203,29 @@ pub fn action_tile(
 // ---------------------------------------------------------------------------
 
 /// What the recording bar asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RecordingBarAction {
     /// Throw the recording away.
     Discard,
     /// Pause the recording, or resume it.
     TogglePause,
+    /// Play the paused recording back, or pause that playback.
+    TogglePlayback,
+    /// Move the playback to this part of the recording, 0.0 to 1.0.
+    Seek(f32),
     /// Send the recording.
     Send,
+}
+
+/// Where the playback of a paused recording stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RecordingPlayback {
+    /// It is sounding now.
+    pub playing: bool,
+    /// The position while it plays or waits midway; `None` at rest.
+    pub position: Option<std::time::Duration>,
+    /// The part already played, 0.0 to 1.0.
+    pub fraction: f32,
 }
 
 /// What [`recording_bar`] shows.
@@ -6211,6 +6238,8 @@ pub struct RecordingBar<'a> {
     pub listening: bool,
     /// The recording is paused.
     pub paused: bool,
+    /// The playback of the recording, offered while it is paused.
+    pub playback: RecordingPlayback,
     /// Height of the row, the one-line composer's.
     pub row_height: f32,
     /// Space before the first button: the composer's plus sits this far from
@@ -6224,6 +6253,10 @@ pub struct RecordingBar<'a> {
     pub pause_label: &'a str,
     /// Tooltip of the pause button while paused.
     pub resume_label: &'a str,
+    /// Tooltip of the playback button.
+    pub play_label: &'a str,
+    /// Tooltip of the playback button while it plays.
+    pub pause_playback_label: &'a str,
     /// Tooltip of the send button.
     pub send_label: &'a str,
 }
@@ -6238,7 +6271,8 @@ pub struct RecordingBarResponse {
 
 /// The bar that replaces the composer while recording, as in WhatsApp Web:
 /// discard, a red light with the time, a dotted line that the live waveform
-/// fills from the right, pause, and send. Every button sits on the
+/// fills from the right, pause, and send. While paused, the light gives way
+/// to playback and the waveform shows the whole take, to scrub. Every button sits on the
 /// [`theme::button`] scale, so none is taller than 40.
 pub fn recording_bar(
     ui: &mut Ui,
@@ -6268,42 +6302,95 @@ pub fn recording_bar(
             {
                 action = Some(RecordingBarAction::Discard);
             }
-            recording_light(
-                ui,
-                palette,
-                bar.elapsed.as_secs_f32(),
-                bar.listening,
-                bar.paused,
-            );
+            if bar.paused {
+                let (icon, label) = if bar.playback.playing {
+                    (Icon::Pause, bar.pause_playback_label)
+                } else {
+                    (Icon::Play, bar.play_label)
+                };
+                if theme::circle_button_sized(
+                    ui,
+                    icon,
+                    side,
+                    theme::button::GLYPH_LG,
+                    Color32::TRANSPARENT,
+                    palette.surface_hover,
+                    palette.secondary,
+                    label,
+                )
+                .clicked()
+                {
+                    action = Some(RecordingBarAction::TogglePlayback);
+                }
+            } else {
+                recording_light(
+                    ui,
+                    palette,
+                    bar.elapsed.as_secs_f32(),
+                    bar.listening,
+                    bar.paused,
+                );
+            }
+            let time = bar.playback.position.filter(|_| bar.paused);
             theme::text(
                 ui,
-                crate::util::duration(bar.elapsed.as_secs() as u32),
+                crate::util::duration(time.unwrap_or(bar.elapsed).as_secs() as u32),
                 theme::tabular(fastframe_fonts::Weight::Medium, 14.0),
                 palette.text,
             );
             let spacing = ui.spacing().item_spacing.x;
             let wave_width = (ui.available_width() - 2.0 * (side + spacing) - bar.trail).max(0.0);
-            let (rect, _) =
-                ui.allocate_exact_size(vec2(wave_width, theme::voice::BAR_HEIGHT), Sense::hover());
+            let sense = if bar.paused {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(wave_width, theme::voice::BAR_HEIGHT), sense);
             wave = rect;
-            recording_waveform(ui, palette, rect, bar.levels);
+            if bar.paused {
+                let progress = bar.playback.position.map(|_| bar.playback.fraction);
+                let count = (rect.width() / theme::voice::PITCH).floor() as usize;
+                voice_waveform(
+                    ui,
+                    palette,
+                    rect,
+                    &take_peaks(bar.levels, count),
+                    progress,
+                    progress.map(|_| response.hovered()),
+                );
+                let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                if response.clicked()
+                    && rect.width() > 0.0
+                    && let Some(pointer) = response.interact_pointer_pos()
+                {
+                    let fraction = ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+                    action = Some(RecordingBarAction::Seek(fraction));
+                }
+            } else {
+                recording_waveform(ui, palette, rect, bar.levels);
+            }
             let (icon, label, color) = if bar.paused {
                 (Icon::Mic, bar.resume_label, palette.danger)
             } else {
                 (Icon::Pause, bar.pause_label, palette.secondary)
             };
-            if theme::circle_button_sized(
-                ui,
-                icon,
-                side,
-                theme::button::GLYPH_LG,
-                Color32::TRANSPARENT,
-                palette.surface_hover,
-                color,
-                label,
-            )
-            .clicked()
-            {
+            // Nothing to pause until the microphone delivers sound.
+            let pause = ui
+                .add_enabled_ui(bar.paused || bar.listening, |ui| {
+                    theme::circle_button_sized(
+                        ui,
+                        icon,
+                        side,
+                        theme::button::GLYPH_LG,
+                        Color32::TRANSPARENT,
+                        palette.surface_hover,
+                        color,
+                        label,
+                    )
+                })
+                .inner;
+            if pause.clicked() {
                 action = Some(RecordingBarAction::TogglePause);
             }
             if theme::circle_button_sized(
@@ -6324,6 +6411,22 @@ pub fn recording_bar(
         },
     );
     RecordingBarResponse { action, wave }
+}
+
+/// A whole take's levels as `count` bars, each the peak of its stretch, 0 to
+/// 100 for [`voice_waveform`].
+fn take_peaks(levels: &[f32], count: usize) -> Vec<u8> {
+    if levels.is_empty() {
+        return Vec::new();
+    }
+    (0..count)
+        .map(|index| {
+            let from = index * levels.len() / count;
+            let to = ((index + 1) * levels.len() / count).clamp(from + 1, levels.len());
+            let peak = levels[from..to].iter().copied().fold(0.0_f32, f32::max);
+            ((peak * 4.0).min(1.0) * 100.0) as u8
+        })
+        .collect()
 }
 
 /// The recording light: it pulses red once sound arrives, and stays dim

@@ -16,7 +16,7 @@
 //! | 4.3 - 4.7   | Ada answered: Connecting…                                        |
 //! | 4.7 - 6.4   | Active: Ada's video fills the window, the timer runs             |
 //! | 6.4 - 8.0   | Mute, then Unmute                                                |
-//! | 9.2 - 10.8  | The device pickers, open and closed                              |
+//! | 9.2 - 10.8  | A device menu, open and closed                                   |
 //! | 12.0        | Hang up: straight back to the chat                               |
 //! | 12.1 - 14.0 | The call's entry at the end of Ada's chat                        |
 //! | 14.0 - 16.4 | Grace Hopper's voice call rings: Decline and Accept              |
@@ -261,7 +261,7 @@ pub(super) fn script() -> Vec<Cue> {
     add(4.3, Remote(accepted));
     add(VIDEO_UP, Remote(up));
 
-    // Mute and unmute, then the device pickers.
+    // Mute and unmute, then the device pickers, opened and closed.
     add(5.9, Move(Button("Mute")));
     add(6.4, Click(left));
     add(7.6, Move(Button("Unmute")));

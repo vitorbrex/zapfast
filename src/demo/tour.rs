@@ -1232,8 +1232,26 @@ mod tests {
         for _ in 0..3 {
             frame(&mut app, &mut tour, &ctx, Vec::new());
         }
-        // The header's name is painted after the chat list's, so the click
-        // lands on the header.
+        // The name is also in the chat list and over messages; the header's is
+        // the topmost one right of the list.
+        let mut spots = Vec::new();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180.0, 780.0))),
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            app.frame_ui(ui);
+            // The shapes are only there until the frame ends.
+            spots = super::super::tests::painted_label_centers(&ctx, "Ada Lovelace");
+        })
+        .textures_delta
+        .clear();
+        let header = spots
+            .into_iter()
+            .filter(|spot| spot.y < crate::theme::TOP_BAR_HEIGHT)
+            .max_by(|a, b| a.x.total_cmp(&b.x))
+            .expect("the chat header names the chat");
+        tour.labels.insert("Ada Lovelace".to_owned(), header);
         click(&mut app, &mut tour, &ctx, "Ada Lovelace");
         assert_eq!(shown(&app), Some(ada.clone()), "the header opens it");
         assert!(app.dialog.is_none(), "as a panel, not a modal");
@@ -2105,7 +2123,7 @@ mod tests {
             "ringing",
             "video call with both pictures",
             "muted",
-            "device pickers",
+            "device menu",
             "entry in the chat",
             "incoming voice call",
             "voice call answered",

@@ -184,9 +184,9 @@ pub(super) fn saved_chips(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// Keeps only the people the chosen chip shows.
-pub(super) fn keep_saved(app: &App, contacts: &mut Vec<crate::model::Contact>) {
+pub(super) fn keep_saved(app: &App, contacts: &mut Vec<String>) {
     if let Some(saved) = app.new_group.as_ref().and_then(|draft| draft.saved) {
-        contacts.retain(|contact| app.is_saved_contact(&contact.id) == saved);
+        contacts.retain(|id| app.is_saved_contact(id) == saved);
     }
 }
 
@@ -233,7 +233,7 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
     let mut contacts = super::dialogs::contact_choices(app, &needle);
     if let Some(draft) = app.new_group.as_ref() {
         // Adding offers only people outside the group.
-        contacts.retain(|contact| draft.offers(&contact.id));
+        contacts.retain(|id| draft.offers(id));
     }
     keep_saved(app, &mut contacts);
     let max_height = (height - (ui.cursor().top() - top)).clamp(ROW_HEIGHT, 420.0);
@@ -245,7 +245,7 @@ fn member_picker(app: &mut App, ui: &mut egui::Ui, members: &[String], adding: b
         .show_rows(ui, ROW_HEIGHT, contacts.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for contact in &contacts[range] {
-                member_row(app, ui, &contact.id, members.contains(&contact.id));
+                member_row(app, ui, contact, members.contains(contact));
             }
         });
     if contacts.is_empty() {
