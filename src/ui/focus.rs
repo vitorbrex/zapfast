@@ -52,6 +52,10 @@ pub enum Stop {
     /// The list header's menu, beside its Hide the chat list.
     ListMenu,
     Search,
+    /// The recent searches under an empty search field: Clear all, then
+    /// each person by position.
+    RecentClear,
+    RecentPerson(u8),
     /// The first chip, All, on the chat list and on the Calls page.
     All,
     /// The Calls page's Missed chip.

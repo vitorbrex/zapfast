@@ -494,6 +494,7 @@ fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
         app.focus_search = false;
         response.request_focus();
     }
+    super::recent_searches::show(app, ui, &response);
     filter_chips(app, ui);
 }
 

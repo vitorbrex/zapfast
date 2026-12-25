@@ -37,6 +37,7 @@ pub mod picker;
 pub mod pins_panel;
 pub mod polls;
 pub mod rail;
+pub mod recent_searches;
 pub mod settings;
 pub mod settings_list;
 pub mod update;

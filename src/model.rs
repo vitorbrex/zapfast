@@ -4593,6 +4593,8 @@ pub enum Action {
     GoToReplied(String),
     /// Updates chat-list search text.
     Search(String),
+    /// Forgets every chat kept under the search field.
+    ClearRecentSearches,
     ShowUpdate,
     CloseUpdate,
     DownloadUpdate,

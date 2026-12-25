@@ -1066,6 +1066,9 @@ pub struct AccountSettings {
     /// The chip or label the chat list last showed, as
     /// [`crate::model::ListFilter::key`] writes it; `None` shows every chat.
     pub list_filter: Option<String>,
+    /// The chats last opened from a search, newest first. WhatsApp does not
+    /// share its own list with linked devices, so this one stays here.
+    pub recent_searches: Vec<String>,
     /// The chip the Calls page last showed, as
     /// [`crate::model::CallFilter::key`] writes it; `None` shows every call.
     pub call_filter: Option<String>,
@@ -1140,6 +1143,7 @@ impl Default for AccountSettings {
             wallpaper_image: None,
             history_prefetch: false,
             list_filter: None,
+            recent_searches: Vec::new(),
             call_filter: None,
             theme: None,
         }
@@ -1160,6 +1164,7 @@ impl AccountSettings {
             wallpaper_image: settings.wallpaper_image.clone(),
             history_prefetch: false,
             list_filter: None,
+            recent_searches: Vec::new(),
             call_filter: None,
             theme: Some(settings.account_theme()),
         }

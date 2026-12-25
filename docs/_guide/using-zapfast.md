@@ -993,6 +993,12 @@ message or call with, though your phone sends their chats along with the
 others. One stays listed while it is pinned, a favorite, labeled, unread,
 locked, open, or holds an unsent draft. Search still finds them, and the
 first message or call brings one into the list.
+Click the empty search field to see your recent searches: the last ten people
+and groups you opened from a search, newest first. Click one to open it, or
+**Clear all** to forget them. They go away when you type or leave the field.
+WhatsApp does not share this list between devices, so it stays on this
+computer. Locked chats never appear in it, and signing out clears it.
+
 When the chips do not fit the chat list's width, the row fades at its edge:
 scroll it with the mouse wheel or a touchpad. The label row scrolls the same
 way.

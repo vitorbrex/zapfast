@@ -3620,6 +3620,54 @@ impl App {
         }
     }
 
+    /// Keeps `id` among the recent searches when it is about to open from the
+    /// search results. A locked chat leaves no trace there.
+    fn remember_search(&mut self, id: &str) {
+        if self.page != Page::Chats
+            || self.search.trim().is_empty()
+            || self.locked_folder_open()
+            || self.secret_code_matched()
+            || self.chat(id).is_some_and(|chat| chat.locked)
+        {
+            return;
+        }
+        // A notification clicked while a search is typed opens a chat the
+        // search did not find.
+        let found = self.visible_chats().iter().any(|chat| chat.id == id)
+            || self.search_hits.iter().any(|hit| hit.chat == id)
+            || (self.chat(id).is_none() && self.contacts.contains_key(id));
+        if !found {
+            return;
+        }
+        let mut recent = self.account().settings.recent_searches.clone();
+        recent.retain(|known| known != id);
+        recent.insert(0, id.to_owned());
+        recent.truncate(RECENT_SEARCHES);
+        self.set_recent_searches(recent);
+    }
+
+    fn set_recent_searches(&mut self, recent: Vec<ChatId>) {
+        if self.account().settings.recent_searches != recent {
+            self.account_mut().settings.recent_searches = recent;
+            self.account_mut().mark_settings_dirty();
+        }
+    }
+
+    /// The recent searches that can still be opened, newest first. A chat
+    /// locked since then is left out.
+    pub fn recent_searches(&self) -> Vec<ChatId> {
+        self.account()
+            .settings
+            .recent_searches
+            .iter()
+            .filter(|id| match self.chat(id) {
+                Some(chat) => !chat.locked,
+                None => self.contacts.contains_key(id.as_str()),
+            })
+            .cloned()
+            .collect()
+    }
+
     /// The label the active account's chat list showed when it was last
     /// used, which waits for the account's labels to arrive.
     fn remembered_label(&self) -> Option<String> {
@@ -6373,6 +6421,7 @@ impl App {
                 self.poll_creating = false;
                 self.poll_draft = Default::default();
                 self.notifications.clear_account(&account);
+                self.set_recent_searches(Vec::new());
                 self.chats.clear();
                 self.forward_titles.borrow_mut().clear();
                 self.conversations.clear();
@@ -9048,6 +9097,7 @@ impl App {
                 self.apply(Action::Open(page), ctx);
             }
             Action::OpenChat(id) => {
+                self.remember_search(&id);
                 // A chat where someone mentioned us opens at the mention, as
                 // on WhatsApp, rather than at the first unread message.
                 let mention = self
@@ -9187,6 +9237,7 @@ impl App {
                 name,
                 dismiss_dialog,
             } => {
+                self.remember_search(&id);
                 if self.chat(&id).is_none() {
                     self.chats.push(Chat::new(id.clone(), name.clone()));
                     self.backend.send(Command::EnsureChat {
@@ -9240,6 +9291,7 @@ impl App {
                 }
             }
             Action::OpenMessage { chat, message } => {
+                self.remember_search(&chat);
                 // A stored cross-chat quote may outlive its locally deleted source.
                 if self.chat(&chat).is_none() {
                     return;
@@ -11497,6 +11549,7 @@ impl App {
                     self.announcer.say(crate::announcer::Category::Status, text);
                 }
             }
+            Action::ClearRecentSearches => self.set_recent_searches(Vec::new()),
             Action::Search(text) => {
                 let closing = text.trim().is_empty();
                 self.search = text;
@@ -14938,6 +14991,9 @@ fn notification_sound(
         None => settings.message_sound.clone(),
     }
 }
+
+/// How many recent searches an account keeps.
+const RECENT_SEARCHES: usize = 10;
 
 /// What may still happen while the app lock is on: the lock screen's own
 /// actions, the window and the tray, and settings results that show
@@ -22669,6 +22725,53 @@ mod tests {
         app.apply(Action::SetChatFilter(ChatFilter::Groups), &ctx);
         assert!(app.label_filter.is_none());
         assert_eq!(app.chat_filter, ChatFilter::Groups);
+    }
+
+    /// Chats opened from a search are kept, newest first and once each; a
+    /// chat opened without a search, a locked one, or one the search did not
+    /// find is not. Signing out forgets them.
+    #[test]
+    fn recent_searches_keep_what_a_search_opened() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        for index in 0..12 {
+            app.chats.push(Chat::new(
+                format!("49170000{index:04}@s.whatsapp.net"),
+                format!("Forsaken {index}"),
+            ));
+        }
+        let id = |index: usize| format!("49170000{index:04}@s.whatsapp.net");
+        app.apply(Action::OpenChat(id(0)), &ctx);
+        assert!(app.recent_searches().is_empty(), "no search was typed");
+
+        for index in [1, 2, 1] {
+            app.apply(Action::Search("forsaken".into()), &ctx);
+            app.apply(Action::OpenChat(id(index)), &ctx);
+        }
+        assert_eq!(app.recent_searches(), [id(1), id(2)]);
+
+        app.apply(Action::Search("forsaken 3".into()), &ctx);
+        app.apply(Action::OpenChat(id(4)), &ctx);
+        assert_eq!(app.recent_searches(), [id(1), id(2)], "not a result");
+
+        app.chat_mut(&id(2)).unwrap().locked = true;
+        assert_eq!(app.recent_searches(), [id(1)]);
+
+        for index in 0..12 {
+            app.apply(Action::Search("forsaken".into()), &ctx);
+            app.apply(Action::OpenChat(id(index)), &ctx);
+        }
+        assert_eq!(app.recent_searches().len(), RECENT_SEARCHES);
+        assert_eq!(app.recent_searches()[0], id(11));
+
+        app.apply(Action::ClearRecentSearches, &ctx);
+        assert!(app.account().settings.recent_searches.is_empty());
+
+        app.apply(Action::Search("forsaken".into()), &ctx);
+        app.apply(Action::OpenChat(id(5)), &ctx);
+        assert!(!app.account().settings.recent_searches.is_empty());
+        app.apply_backend_event(Event::Link(LinkStatus::LoggedOut), true);
+        assert!(app.account().settings.recent_searches.is_empty());
     }
 
     /// The chip or label the list showed comes back at the next start, with

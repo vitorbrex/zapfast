@@ -5662,6 +5662,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 }
             }
             "chat-search" => chat_search_sample(app, "engine"),
+            // The search field with the keyboard and nothing typed yet.
+            "recent-searches" => {
+                app.account_mut().settings.recent_searches = SAMPLES
+                    .iter()
+                    .filter(|sample| !sample.locked)
+                    .take(7)
+                    .map(|sample| sample.id.to_owned())
+                    .collect();
+                app.focus_search = true;
+            }
             // A search typed without accents finds the words written with
             // them, and in capitals.
             "chat-search-accents" => {
@@ -12307,6 +12317,7 @@ mod tests {
             "community-chat",
             "community-chat,light",
             "chat-search",
+            "recent-searches",
             "chat-search-day",
             "chat-search-rtl",
             "chat-search-accents",
@@ -21024,6 +21035,80 @@ mod tests {
 
         assert!(app.composer.is_empty(), "Ctrl+Enter still sends");
         assert!(app.emoji_start.is_none());
+    }
+
+    /// The recent searches show only while the empty search field has the
+    /// keyboard, a click opens one, and Clear all empties them.
+    #[test]
+    fn recent_searches_follow_the_search_field() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        let person = SAMPLES[1].id.to_owned();
+        app.account_mut().settings.recent_searches = vec![person.clone()];
+        let drawn = |ctx: &egui::Context| {
+            crate::ui::focus::control(ctx, crate::ui::focus::Stop::RecentPerson(0))
+        };
+        let settle = |app: &mut App, ctx: &egui::Context| {
+            for _ in 0..30 {
+                frame_with(app, ctx, Vec::new());
+            }
+        };
+        settle(&mut app, &ctx);
+        assert!(drawn(&ctx).is_none(), "hidden until the field is chosen");
+
+        let search = || vec![key(egui::Key::K, egui::Modifiers::COMMAND)];
+        frame_with(&mut app, &ctx, search());
+        settle(&mut app, &ctx);
+        let rect = ctx.read_response(drawn(&ctx).expect("shown")).unwrap().rect;
+        for _ in 0..30 {
+            frame_with_window_focus(&mut app, &ctx, false);
+        }
+        assert!(drawn(&ctx).is_some(), "stays with the field's outline");
+        settle(&mut app, &ctx);
+        frame_with(&mut app, &ctx, vec![egui::Event::Text("a".into())]);
+        settle(&mut app, &ctx);
+        assert!(drawn(&ctx).is_none(), "typing shows the results instead");
+        app.apply(crate::model::Action::Search(String::new()), &ctx);
+        settle(&mut app, &ctx);
+        assert!(drawn(&ctx).is_some());
+
+        let at = rect.center();
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame_with(&mut app, &ctx, vec![egui::Event::PointerMoved(at)]);
+        frame_with(&mut app, &ctx, vec![button(true)]);
+        // A slow press must not lose the section under the pointer.
+        settle(&mut app, &ctx);
+        frame_with(&mut app, &ctx, vec![button(false)]);
+        settle(&mut app, &ctx);
+        assert_eq!(app.open_chat.as_deref(), Some(person.as_str()));
+        assert!(drawn(&ctx).is_none(), "gone with the keyboard");
+
+        // Tab walks into the section without closing it.
+        frame_with(&mut app, &ctx, search());
+        settle(&mut app, &ctx);
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        settle(&mut app, &ctx);
+        let clear = crate::ui::focus::control(&ctx, crate::ui::focus::Stop::RecentClear);
+        assert!(clear.is_some());
+        assert_eq!(ctx.memory(|memory| memory.focused()), clear);
+        frame_with(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        settle(&mut app, &ctx);
+        assert!(app.recent_searches().is_empty());
+        assert!(drawn(&ctx).is_none());
     }
 
     #[test]
